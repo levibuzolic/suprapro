@@ -1,6 +1,6 @@
 """Offline package checks. No SSH, signing keys or Manager connection."""
 import unittest
-from package_policy import check_inventory, manifest_fields
+from package_policy import LIVE_SETTINGS, check_inventory, manifest_fields
 
 DEMO = b"APPS\t1\nsuprapro\tdemo-2\t2\t0\n"
 BOTH = DEMO.replace(b"APPS\t1", b"APPS\t2") + b"suprapro-live\tlive-1\t1\t0\n"
@@ -36,6 +36,12 @@ class PackageTest(unittest.TestCase):
         most = most.replace(b"controller,diag", b"controller,most").replace(
             b"bridge-diag=12:read", b"bridge-most=rx:06.F0.050,tx:06.F0.050,ctl:06.F0")
         manifest_fields(most, "live", 2)
+        five = most.replace(b"live-2", b"live-5").replace(b"sequence=2", b"sequence=5")
+        settings = b"".join(f"setting={line}\n".encode() for line in LIVE_SETTINGS)
+        manifest_fields(five + settings, "live", 5)
+        for invalid in (b"", settings + settings, settings.replace(b"kmh", b"mph")):
+            with self.assertRaises(ValueError):
+                manifest_fields(five + invalid, "live", 5)
         for grant in (b"tx:*.*.*", b"tx:06.F0.*", b"tx:06.F0.050,tx:01.00.111"):
             with self.assertRaises(ValueError):
                 manifest_fields(most.replace(b"tx:06.F0.050", grant), "live", 2)

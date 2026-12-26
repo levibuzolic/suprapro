@@ -35,13 +35,29 @@ def validate(fields, kind, sequence):
     return profile
 
 
+LIVE_SETTINGS = [
+    "temperature|Temperature|celsius|celsius,fahrenheit",
+    "speed|Speed|kmh|kmh,mph",
+    "boost|Boost pressure|psi|psi,bar,kpa",
+    "oil|Oil pressure|psi|psi,bar,kpa",
+    "boost_max|Boost scale max (PSI)|30|20,25,30,40",
+    "first|Opening page|overview|overview,sprint,signals,session",
+]
+
+
 def manifest_fields(manifest, kind, sequence):
     fields = {}
+    settings = []
     for line in manifest.decode("ascii").splitlines():
         key, value = line.split("=", 1)
+        if key == "setting":
+            settings.append(value)
+            continue
         if key in fields and key not in ("property", "text"):
             raise ValueError(f"Repeated {key}")
         fields[key] = value
+    if settings != (LIVE_SETTINGS if kind == "live" and int(sequence) >= 5 else []):
+        raise ValueError("Unexpected app settings")
     profile = validate(fields, kind, sequence)
     if fields["compat"] != profile.compat or fields["platform"] != "qnx6.5-armv7le":
         raise ValueError("Unexpected compatibility family or platform")

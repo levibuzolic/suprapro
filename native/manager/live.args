@@ -17,4 +17,16 @@ Display|1280 x 480
 --text
 Parked test. Only engine readings via MOST. Close other diagnostic dashboards before starting.
 --text
-Turn the dial for signal ages. Back closes the app.
+Turn for pages. Press on Session to reset counts. Back exits. Options apply on restart.
+--setting
+temperature|Temperature|celsius|celsius,fahrenheit
+--setting
+speed|Speed|kmh|kmh,mph
+--setting
+boost|Boost pressure|psi|psi,bar,kpa
+--setting
+oil|Oil pressure|psi|psi,bar,kpa
+--setting
+boost_max|Boost scale max (PSI)|30|20,25,30,40
+--setting
+first|Opening page|overview|overview,sprint,signals,session

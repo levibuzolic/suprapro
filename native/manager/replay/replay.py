@@ -78,7 +78,7 @@ def main():
         subprocess.run([BUILD/"render"], stdin=stream, stdout=frames, check=True)
         frames.seek(0)
         for ms in times:
-            for page in ("overview", "signals"):
+            for page in ("overview", "sprint", "signals", "session"):
                 data = frames.read(1280 * 480 * 4)
                 image = Image.frombytes("RGB", (1280, 480), data, "raw", "BGRX")
                 path = BUILD / f"{page}-{ms}.png"

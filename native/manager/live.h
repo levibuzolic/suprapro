@@ -1,5 +1,7 @@
 #pragma once
-#include "canvas.h"
+#include "live_options.h"
+#include "live_sprint.h"
+#include "session.h"
 #include "telemetry.h"
 #include "nbt/app/clock.hpp"
 #include <unistd.h>
@@ -9,16 +11,15 @@
 #endif
 
 namespace suprapro {
-inline void liveFooter(Canvas &out,const View &v,bool signals) {
+inline void liveFooter(Canvas &out,const View &v,LivePage page) {
     out.box(0,426,Width,54,surface);
     out.box(0,426,Width,1,divider);
-    int x=signals?640:480;
-    out.box(x,427,160,53,selectedTab);
-    out.box(x,426,160,3,red);
-    out.text("Overview",560,453,18,signals?muted:ink,Centre);
-    out.text("Signals",720,453,18,signals?ink:muted,Centre);
+    out.box(360+140*page,427,140,53,selectedTab);
+    out.box(360+140*page,426,140,3,red);
+    for(int i=0;i<LivePages;i++)
+        out.text(liveNames[i],430+140*i,453,18,i==page?ink:muted,Centre);
     out.text(v.status,24,453,20,v.s.valid?muted:amber);
-    out.text("BACK TO EXIT",1256,453,16,muted,Right);
+    out.text(page==SessionPage?"PRESS TO RESET":"BACK TO EXIT",1256,453,16,muted,Right);
 }
 
 inline const char *issueName(Issue issue) {
@@ -32,6 +33,51 @@ inline const char *issueName(Issue issue) {
     }
 }
 
+struct SignalRow { unsigned channel; const char *name; };
+const SignalRow rows[]={{BOOST,"Boost"},{RPM,"Engine speed"},{PEDAL,"Accelerator"},
+        {AFR,"Air–fuel ratio"},{SPEED,"Speed"},{PRESSURE,"Oil pressure"},
+        {OIL,"Engine oil"},{COOLANT,"Coolant"},{TRANS,"Gearbox"},{INTAKE,"Intake air"},{OUTSIDE,"Outside"}};
+static_assert(sizeof rows/sizeof rows[0]==InstrumentCount,"Missing signal row");
+
+inline void drawSession(Canvas &out,const View &v,const Session &stats) {
+    char buf[64];
+    unsigned elapsed=stats.started && v.s.time>=stats.start?unsigned((v.s.time-stats.start)/1000):0;
+    out.text("Session",24,33,26,ink);
+    snprintf(buf,sizeof buf,"%02u:%02u",elapsed/60,elapsed%60);
+    out.text(buf,165,34,22,muted,Left,true);
+    out.text("Gap between valid samples    /    Max request time",1256,34,19,muted,Right);
+    for(int col=0;col<2;col++) {
+        int x=22+624*col;
+        out.box(x,65,612,344,surface,PanelRadius);
+        out.text(col?"TEMPERATURES":"DRIVING",x+22,88,15,muted);
+        out.text("VALID",x+254,88,15,muted,Right);
+        out.text("MISSED",x+355,88,15,muted,Right);
+        out.text("GAP (ms)",x+469,88,15,muted,Right);
+        out.text("MAX (ms)",x+590,88,15,muted,Right);
+        out.box(x+22,110,568,1,divider);
+    }
+    unsigned total=0,valid=0;
+    for(unsigned i=0;i<InstrumentCount;i++) {
+        const auto &r=stats.row[rows[i].channel];
+        total+=r.attempts;
+        valid+=r.valid;
+        int x=i<6?22:646,y=135+49*(i%6);
+        out.text(rows[i].name,x+22,y,20,ink);
+        if(r.attempts) snprintf(buf,sizeof buf,"%u%%",unsigned(100ULL*r.valid/r.attempts));
+        out.text(r.attempts?buf:"–",x+254,y,20,!r.attempts?muted:r.errors?amber:green,Right,true);
+        auto metric=[&](unsigned n,int dx,bool available) {
+            snprintf(buf,sizeof buf,n>99999?"99999+":"%u",n);
+            out.text(available?buf:"–",x+dx,y,20,available?ink:muted,Right,true);
+        };
+        metric(r.errors,355,r.attempts);
+        metric(r.intervalMs,469,r.valid>=2);
+        metric(r.slowestMs,590,r.attempts);
+    }
+    out.box(668,356,568,1,divider);
+    snprintf(buf,sizeof buf,"%u of %u requests returned usable readings",valid,total);
+    out.text(buf,668,382,17,muted);
+}
+
 inline void drawSignals(Canvas &out,const View &v) {
     char buf[48];
     out.text("Engine signals",24,33,26,ink);
@@ -42,11 +88,6 @@ inline void drawSignals(Canvas &out,const View &v) {
         snprintf(buf,sizeof buf,"Last request    %s    %u ms",info.route==Diag::kViaMost?"MOST":"Gateway",info.latency);
         out.text(buf,1256,34,19,muted,Right);
     }
-    struct Row { unsigned channel; const char *name; };
-    const Row rows[]={{BOOST,"Boost"},{RPM,"Engine speed"},{PEDAL,"Accelerator"},
-        {AFR,"Air–fuel ratio"},{SPEED,"Speed"},{PRESSURE,"Oil pressure"},
-        {OIL,"Engine oil"},{COOLANT,"Coolant"},{TRANS,"Gearbox"},{INTAKE,"Intake air"},{OUTSIDE,"Outside"}};
-    static_assert(sizeof rows/sizeof rows[0]==InstrumentCount,"Missing signal row");
     for(int col=0;col<2;col++) {
         int x=22+624*col;
         out.box(x,65,612,344,surface,PanelRadius);
@@ -76,16 +117,18 @@ inline void drawSignals(Canvas &out,const View &v) {
     out.text("Age starts when the request is sent.",668,382,17,muted);
 }
 
-inline bool drawLive(uint32_t *pixels,const View &view,bool signals=false) {
+inline bool drawLive(uint32_t *pixels,const View &view,LivePage page=OverviewPage,
+                     const Settings &opts=Settings(),const Session &stats=Session()) {
     Canvas out(pixels);
     const snapshot &s=view.s;
-    Settings opts;
     Trail trail;
     Frame<Canvas> frame={out,s,opts,trail,false,false,view.peak,{}};
     out.box(0,0,Width,Height,bg);
-    liveFooter(out,view,signals);
-    if(signals) {
-        drawSignals(out,view);
+    liveFooter(out,view,page);
+    if(page!=OverviewPage) {
+        if(page==SprintPage) drawSprint(out,view,opts);
+        if(page==SignalsPage) drawSignals(out,view);
+        if(page==SessionPage) drawSession(out,view,stats);
         return !out.missingGlyph;
     }
     frame.unavailable=!(s.valid&BIT(RPM));
@@ -120,7 +163,10 @@ class Live {
     Telemetry data;
     pthread_t thread;
     pthread_mutex_t mutex;
-    bool running=false,stop=false,signals=false;
+    bool running=false,stop=false;
+    Session session;
+    const LiveOptions options=LiveOptions::load();
+    LivePage page=options.first;
 
     static void *worker(void *context) {
         static_cast<Live *>(context)->poll();
@@ -149,6 +195,7 @@ class Live {
                 uint64_t received=nbt::app::monotonic_ms();
                 schedule.complete(r->channel,sent,received,reading);
                 pthread_mutex_lock(&mutex);
+                session.update(r->channel,sent,received,reading);
                 data.update(r->channel,sent,received,reading,route);
                 pthread_mutex_unlock(&mutex);
                 if(reading.status==Diag::kCancelled || reading.status==Diag::kNoChannel ||
@@ -178,12 +225,19 @@ public:
         else if(pthread_create(&thread,nullptr,worker,this)) data.problem="Worker unavailable";
         else running=true;
     }
-    void turn(int steps) { if(steps%2) signals=!signals; }
+    void turn(int steps) { page=LivePage((page+steps%LivePages+LivePages)%LivePages); }
+    void press() {
+        if(page!=SessionPage) return;
+        pthread_mutex_lock(&mutex);
+        session=Session{};
+        pthread_mutex_unlock(&mutex);
+    }
     bool draw(uint32_t *pixels) {
         pthread_mutex_lock(&mutex);
+        Session stats=session;
         View view=data.view(nbt::app::monotonic_ms());
         pthread_mutex_unlock(&mutex);
-        return drawLive(pixels,view,signals);
+        return drawLive(pixels,view,page,options.units,stats);
     }
 };
 }

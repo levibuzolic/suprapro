@@ -33,10 +33,11 @@ static Reading exchange(Diag &diag,unsigned ch,unsigned raw,int length=0,unsigne
     return result;
 }
 
-static void capture(const char *path,const View &v,bool signals=false) {
-    assert(drawLive(pixels,v,signals));
+static void capture(const char *path,const View &v,LivePage page=OverviewPage,
+                    const Settings &opts=Settings(),const Session &stats=Session()) {
+    assert(drawLive(pixels,v,page,opts,stats));
     Canvas canvas(pixels);
-    canvas.text("SIMULATED",910,453,20,amber);
+    canvas.text("SIMULATED",936,453,18,amber);
     FILE *out=fopen(path,"wb");
     assert(out && fwrite(pixels,sizeof pixels,1,out)==1 && !fclose(out));
 }
@@ -122,13 +123,32 @@ int main() {
     recovery();
     alarm(10);
     unsetenv("NBT_DIAG_FD");
+    for(auto key:{"NBT_SETTING_FIRST","NBT_SETTING_SPEED","NBT_SETTING_TEMPERATURE",
+                  "NBT_SETTING_OIL","NBT_SETTING_BOOST","NBT_SETTING_BOOST_MAX"}) unsetenv(key);
+    auto defaults=LiveOptions::load();
+    assert(defaults.first==OverviewPage && defaults.units.temperature==Celsius &&
+           defaults.units.speed==Kmh && defaults.units.boost==Psi && defaults.units.oil==Psi &&
+           defaults.units.scale.maximum==30);
     Live missing;
     missing.start();
-    assert(missing.draw(pixels) && pixels[427*Width+480]==red);
-    missing.turn(1);
-    assert(missing.draw(pixels) && pixels[427*Width+640]==red);
-    missing.turn(-1);
-    assert(missing.draw(pixels) && pixels[427*Width+480]==red);
+    for(int i=0;i<=LivePages;i++) {
+        assert(missing.draw(pixels) && pixels[427*Width+360+140*(i%LivePages)]==red);
+        missing.turn(1);
+    }
+    missing.turn(-2);
+    missing.press();
+    assert(missing.draw(pixels) && pixels[427*Width+780]==red);
+    setenv("NBT_SETTING_FIRST","sprint",1);
+    setenv("NBT_SETTING_SPEED","mph",1);
+    setenv("NBT_SETTING_TEMPERATURE","fahrenheit",1);
+    setenv("NBT_SETTING_OIL","kpa",1);
+    setenv("NBT_SETTING_BOOST","bar",1);
+    setenv("NBT_SETTING_BOOST_MAX","25",1);
+    auto prefs=LiveOptions::load();
+    assert(prefs.first==SprintPage && prefs.units.temperature==Fahrenheit && prefs.units.speed==Mph &&
+           prefs.units.oil==KPa && prefs.units.boost==Bar && prefs.units.scale.maximum==25);
+    setenv("NBT_SETTING_BOOST_MAX","0",1);
+    assert(LiveOptions::load().units.scale.maximum==30);
     int ends[2];
     assert(socketpair(AF_UNIX,SOCK_DGRAM,0,ends)==0);
     peer=ends[1];
@@ -157,6 +177,32 @@ int main() {
     assert(full.peak.valid && full.peak.psi>14.31 && full.peak.psi<14.32);
     assert(full.s.value[PEDAL]==55 && full.s.value[OUTSIDE]==24);
     capture("live.bgra",full);
+    capture("live-sprint.bgra",full,SprintPage);
+    capture("live-units.bgra",full,OverviewPage,prefs.units);
+    for(auto top:{20,25,30,40}) for(auto boost:{Psi,Bar,KPa}) for(auto oil:{Psi,Bar,KPa}) {
+        Settings opts=prefs.units;
+        opts.boost=boost;
+        opts.oil=oil;
+        assert(opts.scale.set(top,0));
+        assert(drawLive(pixels,full,OverviewPage,opts) && drawLive(pixels,full,SprintPage,opts));
+    }
+    Session stats;
+    Schedule sessionSchedule;
+    Telemetry sessionData;
+    for(unsigned sent=0;sent<30000;) {
+        const scalar *r=sessionSchedule.next(sent);
+        if(!r) { sent+=RequestGap; continue; }
+        unsigned ch=r->channel;
+        unsigned received=sent+17+(sent+ch)%19;
+        bool valid=ch!=AFR || sent>=24000;
+        Reading result{Diag::kOk,full.s.value[ch],valid,valid?Issue::None:Issue::OutOfRange};
+        sessionSchedule.complete(ch,sent,received,result);
+        stats.update(ch,sent,received,result);
+        sessionData.update(ch,sent,received,result,Diag::kViaMost);
+        sent=received+RequestGap;
+    }
+    View timed=sessionData.view(30050);
+    capture("live-session.bgra",timed,SessionPage,Settings(),stats);
     {
         Telemetry test=data;
         auto bad=exchange(diag,AFR,65535);
@@ -165,7 +211,7 @@ int main() {
         View ten=test.view(1625);
         assert(ten.fresh==10 && !(ten.s.valid&BIT(AFR)));
         assert(ten.info.issue[AFR]==Issue::OutOfRange);
-        capture("live-afr.bgra",ten,true);
+        capture("live-afr.bgra",ten,SignalsPage);
         test.update(AFR,1850,1875,exchange(diag,AFR,4096),Diag::kViaMost);
         View back=test.view(1875);
         assert(back.fresh==11 && back.info.issue[AFR]==Issue::None);
@@ -191,8 +237,9 @@ int main() {
     assert(!(data.view(1775).s.valid&BIT(RPM)));
     View partial=data.view(2600);
     assert(!partial.peak.valid && !(partial.s.valid&BIT(BOOST)) && partial.s.valid&BIT(OIL));
+    assert(drawLive(pixels,partial,SprintPage));
     capture("live-partial.bgra",partial);
-    capture("live-signals.bgra",partial,true);
+    capture("live-signals.bgra",partial,SignalsPage);
     assert(!data.view(7000).s.valid);
     data.update(BOOST,7000,9000,exchange(diag,BOOST,30000));
     assert(!data.view(9000).peak.valid);

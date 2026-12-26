@@ -45,12 +45,12 @@ The command rebuilds, checks the gallery, runs the [0.43.0 packager](https://git
 
 ```sh
 ./tools/package-manager.sh --check 3
-./tools/package-manager.sh --check --live 4
+./tools/package-manager.sh --check --live 5
 ```
 
 Both checks run the host tests, compare the gallery and build the ARM payload. The pinned packager assembles the assets and manifest in a temporary directory. The check examines the signature request and stops before signing. No developer key is needed and no transfer folder is created. Use `python3 -B native/manager/test_package.py` for just the identity, permission and inventory tests.
 
-The red **SP** icon identifies the simulated app. The blue **LIVE** icon identifies the independent telemetry app. After separate authorisation, `./tools/package-manager.sh --live 4` signs Live build 4 using the local developer key and verifies the signed package. It writes `build/manager/transfer-live-4/SupraPro-live-4.nbt` and the public PEM. Live has its own increasing sequence, independent of demo builds. Check the exact app name and permissions before any transfer. The packaging command has no vehicle access.
+The red **SP** icon identifies the simulated app. The blue **LIVE** icon identifies the independent telemetry app. After separate authorisation, `./tools/package-manager.sh --live 5` signs Live build 5 using the local developer key and verifies the signed package. It writes `build/manager/transfer-live-5/SupraPro-live-5.nbt` and the public PEM. Live has its own increasing sequence, independent of demo builds. Check the exact app name and permissions before any transfer. The packaging command has no vehicle access.
 
 ## Handoff for a separately authorised parked session
 
@@ -68,13 +68,24 @@ Use the companion Supra project for the vehicle record. Check its `AGENTS.md`, `
 ./tools/build-manager.sh --live --check-gallery
 ```
 
-This builds **SupraPro Live** at `build/manager/suprapro-live`, an unsigned ARM QNX executable with Overview and Signals pages. Turn the dial to switch pages and press Back to exit. It runs the host tests with the real SDK diagnostics client and synthetic replies over a local Unix socket pair. [All five fixture frames](gallery/manager/README.md#live-overview-fixtures) carry a host-only simulation label. The build does no signing, installation or vehicle I/O. The default packaging command still targets only the demo.
+This builds **SupraPro Live** at `build/manager/suprapro-live`, an unsigned ARM QNX executable with Overview, Sprint, Signals and Session pages. Turn the dial to switch pages and press Back to exit. It runs the host tests with the real SDK diagnostics client and synthetic replies over a local Unix socket pair. [All eight fixture frames](gallery/manager/README.md#live-overview-fixtures) carry a host-only simulation label. The build does no signing, installation or vehicle I/O. The default packaging command still targets only the demo.
 
-The [live descriptor](../native/manager/live.args) uses the independent app ID `suprapro-live`. Live-1 used Manager’s diagnostic bridge with `12:read`. Manager 0.43 can keep selecting a connected Ethernet gateway even when engine reads time out. Live-2 through Live-4 use the [Manager MOST bridge](https://github.com/NBTFoundry/manager/blob/v0.43.0/docs/most-bridge.md) with `show,controller,most` and exactly `rx:06.F0.050,tx:06.F0.050,ctl:06.F0`. Manager enforces the function boundary. Its review includes command transmission. The app enforces the narrower engine-read restriction.
+The [live descriptor](../native/manager/live.args) uses the independent app ID `suprapro-live`. Live-1 used Manager’s diagnostic bridge with `12:read`. Manager 0.43 can keep selecting a connected Ethernet gateway even when engine reads time out. Live-2 through Live-5 use the [Manager MOST bridge](https://github.com/NBTFoundry/manager/blob/v0.43.0/docs/most-bridge.md) with `show,controller,most` and exactly `rx:06.F0.050,tx:06.F0.050,ctl:06.F0`. Manager enforces the function boundary. Its review includes command transmission. The app enforces the narrower engine-read restriction.
 
 The [reader](../native/manager/most_reader.h) reuses SupraLink’s [tunnel framing](../native/src/most/most_proto.c) and [scalar decoders](../native/supralink/dashboard.h). It only accepts the eleven fixed single-identifier DME reads, service `0x22` and ECU `0x12`. It acquires the same cooperative diagnostic lease as stock around each request. Use Back to exit fully before opening another dashboard. Health checks never start the reader. The live app never substitutes simulated data for missing signals.
 
 Live-3 accepts outer routing and padding variations while checking the inner routine, ECU, identifier, payload width and decoded value. Its first sixteen request summaries log transport status and match counts without sensor values. A synthetic reply can reproduce a Live-2 timeout. That alone cannot identify why a particular vehicle request timed out.
+
+### Live-5 parked checks
+
+1. Close other diagnostic dashboards. Start Live and turn to **Signals**. Check the fresh count, route and the exact air–fuel ratio state. Note whether the engine is running. If AFR comes back, check that Overview replaces the dash with a reading.
+2. On **Session**, press the controller once after connection settles. Wait 30 seconds and compare AFR with RPM and boost. Valid is the percentage of completed attempts that returned a usable value within its lifetime. Missed counts all other attempts. Gap is the time between the last two successful request starts. Max is the longest request duration, including failures. A valid reply can still expire before the next one. Use Signals for current freshness.
+3. Turn between **Overview** and **Sprint**. Check speed, RPM, pedal, boost and its rolling 30-second peak. Sprint uses the same readings. Check legibility at native resolution and that missing readings clear.
+4. Exit with Back. With Live stopped, use OPTION on its entry in Manager. Change the opening page and one unit, then relaunch twice to check persistence. Restore the preferred choices afterwards.
+
+Manager stores choices for temperature (°C or °F), speed (km/h or mph), boost and oil pressure (independently PSI, bar or kPa), scale maximum (20, 25, 30 or 40 PSI) and opening page. Defaults are °C, km/h, PSI for both pressures, −15 to 30 PSI and Overview. Scale limits are display settings only. Session counters run on all pages in memory and reset on exit. Pressing on Session only resets counters and elapsed time. These features add no requests or permissions.
+
+### Reading the diagnostics
 
 Turn to **Signals** to check which channels are fresh. Age starts at the request, including the wait for the reply. Expired readings have passed their limit. Readings that fail validation stay hidden. A dash on Signals means there is no sample to age. The last request label gives the route and response time reported for that request alone. No extra requests are made for this screen.
 

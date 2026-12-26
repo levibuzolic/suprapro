@@ -6,11 +6,11 @@
 using namespace suprapro;
 
 static uint32_t pixels[Width*Height];
-static bool render(const View &view, bool signals) {
-    if(!drawLive(pixels,view,signals)) return false;
+static bool render(const View &view, LivePage page,const Session &stats) {
+    if(!drawLive(pixels,view,page,Settings(),stats)) return false;
     Canvas canvas(pixels);
     // Replace the in-car exit hint and make provenance explicit on every frame.
-    canvas.box(808,427,472,53,surface);
+    canvas.box(920,427,360,53,surface);
     char stamp[48];
     snprintf(stamp,sizeof stamp,"REPLAY   %llu ms",(unsigned long long)view.s.time);
     canvas.text(stamp,1256,453,20,amber,Right);
@@ -19,6 +19,7 @@ static bool render(const View &view, bool signals) {
 
 int main() {
     Telemetry data;
+    Session stats;
     // Match the Python driver's order. Convert km/h to the snapshot's internal mph.
     const unsigned channels[]={BOOST,RPM,PEDAL,AFR,SPEED,PRESSURE,OIL,COOLANT,TRANS,INTAKE,OUTSIDE};
     static_assert(sizeof channels/sizeof channels[0]==InstrumentCount,"Check replay channel list");
@@ -27,7 +28,7 @@ int main() {
     while(std::cin>>action>>now) {
         if(action=="frame") {
             const View view=data.view(now);
-            if(!render(view,false) || !render(view,true)) return 1;
+            for(int i=0;i<LivePages;i++) if(!render(view,LivePage(i),stats)) return 1;
             continue;
         }
         unsigned index;
@@ -38,6 +39,7 @@ int main() {
         auto ch=channels[index];
         auto status=action=="busy"?Diag::kBusy:action=="timeout"?Diag::kTimeout:Diag::kOk;
         if(ch==SPEED) value/=1.609344;
+        stats.update(ch,sent,now,{status,value,action=="sample"});
         data.update(ch,sent,now,{status,value,action=="sample"},
                     route=="most"?Diag::kViaMost:Diag::kViaGateway);
     }
