@@ -9,6 +9,8 @@
 <p>
 <a href="https://github.com/kchan438/supralink/releases/tag/v0.1.0-beta.9"><b>Download v0.1.0-beta.9</b></a>
 &nbsp;&nbsp;|&nbsp;&nbsp;
+<a href="docs/gallery/README.md"><b>Dashboard gallery</b></a>
+&nbsp;&nbsp;|&nbsp;&nbsp;
 <a href="docs/INSTALL.md"><b>Installation guide</b></a>
 &nbsp;&nbsp;|&nbsp;&nbsp;
 <a href="#using-supralink">Using it</a>
@@ -22,6 +24,12 @@ Open **My Vehicle → SupraLink** on the Toyota GR Supra's NBT Evo (iDrive 6) he
 
 > [!WARNING]
 > SupraLink is an experimental pre-release and still far from complete. It changes the software of your head unit. Install, configure and test it only while parked, and keep the backup path the Windows installer shows you. You use SupraLink at your own risk. It is provided as is, without warranty: see the [MIT license](LICENSE).
+
+## Desktop preview
+
+[Browse the dashboard gallery](docs/gallery/README.md) for the three Sport screens, the five original pages and fullscreen comparisons. These are simulated 1280 × 480 frames. Sport runs in the [Mac preview](desktop/README.md) only.
+
+[![Sport Overview with simulated boost, engine, tyre and pedal readings](docs/gallery/sport-1-0.png)](docs/gallery/README.md)
 
 ## Highlights of [v0.1.0-beta.9](https://github.com/kchan438/supralink/releases/tag/v0.1.0-beta.9)
 

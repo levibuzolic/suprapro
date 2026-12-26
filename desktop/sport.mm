@@ -9,6 +9,68 @@ namespace preview {
 namespace {
 using namespace sport;
 constexpr double rad=M_PI/180;
+// Tabular advances, a foot on 1 and straight sides on 6 and 9.
+NSFont *instrumentFont(int size) {
+    static NSMutableDictionary<NSNumber *,NSFont *> *cache=[NSMutableDictionary dictionary];
+    if(!cache[@(size)]) {
+        CGFloat points=round(size*.94);
+        auto base=[NSFont monospacedDigitSystemFontOfSize:points weight:NSFontWeightSemibold];
+        auto descriptor=[base.fontDescriptor fontDescriptorWithSymbolicTraits:NSFontDescriptorTraitCondensed];
+        auto features=@[
+            @{(__bridge NSString *)kCTFontOpenTypeFeatureTag:@"tnum", (__bridge NSString *)kCTFontOpenTypeFeatureValue:@1},
+            @{(__bridge NSString *)kCTFontOpenTypeFeatureTag:@"cv12", (__bridge NSString *)kCTFontOpenTypeFeatureValue:@1},
+            @{(__bridge NSString *)kCTFontOpenTypeFeatureTag:@"ss01", (__bridge NSString *)kCTFontOpenTypeFeatureValue:@1}
+        ];
+        descriptor=[descriptor fontDescriptorByAddingAttributes:@{NSFontFeatureSettingsAttribute:features}];
+        cache[@(size)]=[NSFont fontWithDescriptor:descriptor size:points] ?: base;
+    }
+    return cache[@(size)];
+}
+
+// Cache shaped glyphs so the alternate 1 survives. The system font can
+// still vary by fractions of a pixel with tnum enabled at small sizes.
+CTLineRef symbol(NSFont *font,unichar ch) {
+    static NSMutableDictionary *cache=[NSMutableDictionary dictionary];
+    NSNumber *key=@(int(font.pointSize)*65536+ch);
+    if(!cache[key]) {
+        auto attr=@{NSFontAttributeName:font, NSKernAttributeName:@0,
+            (__bridge NSString *)kCTForegroundColorFromContextAttributeName:@YES};
+        NSString *value=[NSString stringWithCharacters:&ch length:1];
+        auto string=[[NSAttributedString alloc] initWithString:value attributes:attr];
+        cache[key]=CFBridgingRelease(CTLineCreateWithAttributedString((__bridge CFAttributedStringRef)string));
+    }
+    return (__bridge CTLineRef)cache[key];
+}
+
+double advance(CTLineRef glyph) {
+    return CTLineGetTypographicBounds(glyph,nullptr,nullptr,nullptr);
+}
+
+// Measuring and drawing use identical cells. Signs, separators and units
+// keep their natural widths. The optional context also allows layout tests.
+double numberLine(NSFont *font,NSString *value,Align align,CGContextRef c=nullptr,int x=0,int y=0) {
+    double cell=advance(symbol(font,'0'));
+    double width=0;
+    for(NSUInteger i=0;i<value.length;i++) {
+        unichar ch=[value characterAtIndex:i];
+        width+=(ch>='0' && ch<='9')?cell:advance(symbol(font,ch));
+    }
+    double offset=align*width*.5;
+    if(c) {
+        double pen=x-offset;
+        for(NSUInteger i=0;i<value.length;i++) {
+            unichar ch=[value characterAtIndex:i];
+            auto glyph=symbol(font,ch);
+            double w=advance(glyph);
+            double slot=ch>='0' && ch<='9'?cell:w;
+            CGContextSetTextPosition(c,round(pen),round(y+font.capHeight*.5));
+            CTLineDraw(glyph,c);
+            pen+=slot;
+        }
+    }
+    return offset;
+}
+
 struct Canvas {
     CGContextRef c;
     void color(Color rgb) {
@@ -49,18 +111,20 @@ struct Canvas {
     }
     // Align cap heights to the same physical row even with mixed sizes.
     void text(const char *str,int x,int y,int size,Color col,Align align=Left,bool number=false) {
-        NSFont *font=[NSFont fontWithName:number?@"DINAlternate-Bold":@"AvenirNext-DemiBold" size:size];
+        color(col);
+        CGContextSetTextMatrix(c,CGAffineTransformMakeScale(1,-1));
+        if(number) {
+            numberLine(instrumentFont(size),@(str),align,c,x,y);
+            return;
+        }
+        NSFont *font=[NSFont fontWithName:@"AvenirNext-DemiBold" size:size];
         if(!font) font=[NSFont monospacedDigitSystemFontOfSize:size weight:NSFontWeightMedium];
-        NSDictionary *attr=@{NSFontAttributeName:font, NSKernAttributeName:number?@0:@0.65,
+        NSDictionary *attr=@{NSFontAttributeName:font, NSKernAttributeName:@0.65,
             (__bridge NSString *)kCTForegroundColorFromContextAttributeName:@YES};
         auto string=[[NSAttributedString alloc] initWithString:@(str) attributes:attr];
         auto row=CTLineCreateWithAttributedString((__bridge CFAttributedStringRef)string);
-        // Use visible glyph edges so side bearings and trailing tracking
-        // don't shift a centred readout or a column of right-aligned digits.
         CGRect bounds=CTLineGetBoundsWithOptions(row,kCTLineBoundsUseGlyphPathBounds);
         double anchor=CGRectGetMinX(bounds)+align*CGRectGetWidth(bounds)*.5;
-        color(col);
-        CGContextSetTextMatrix(c,CGAffineTransformMakeScale(1,-1));
         CGContextSetTextPosition(c,round(x-anchor),round(y+font.capHeight*.5));
         CTLineDraw(row,c);
         CFRelease(row);
@@ -126,6 +190,24 @@ struct Canvas {
     }
 };
 }
+void checkSportDigits() {
+    for(int size:{18,22,25,27,28,29,32,34,36,46,76,118}) {
+        auto font=instrumentFont(size);
+        auto inkWidth=[&](unichar ch) {
+            return CTLineGetBoundsWithOptions(symbol(font,ch),kCTLineBoundsUseGlyphPathBounds).size.width;
+        };
+        assert(inkWidth('1')>=.7*inkWidth('8'));
+        for(auto align:{Left,Centre,Right}) {
+            double offset=numberLine(font,@"111",align);
+            assert(offset==numberLine(font,@"181",align));
+            assert(offset==numberLine(font,@"888",align));
+            assert(numberLine(font,@"-1.1",align)==numberLine(font,@"-8.8",align));
+            for(int i=0;i<10;i++)
+                assert(numberLine(font,@(i).stringValue,align)==numberLine(font,@"0",align));
+        }
+    }
+}
+
 int sportTab(int x,int y) {
     if(y<426 || y>=Height || x<left || x>=Width-left) return -1;
     return (x-left)/tabWidth;

@@ -27,6 +27,15 @@ static readout::Renderer digits;
 static boost_arc::Renderer arc;
 static uint32_t canvas[H][W];
 
+void checkAtlasDigits() {
+    for(int digit=1;digit<=9;digit++) {
+        for(const auto &face:readout::glyphs)
+            assert(face[digit].width==face[0].width);
+        assert(topics::font[topics::Screen::glyph('0'+digit)].width==
+               topics::font[topics::Screen::glyph('0')].width);
+    }
+}
+
 // Compose in XML order. Host pixels are little-endian RGBA, including alpha.
 static void paint(unsigned model,int w,int h,const unsigned char *rows,
                   const unsigned char *palette=nullptr,unsigned color=0) {

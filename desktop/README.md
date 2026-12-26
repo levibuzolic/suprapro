@@ -2,6 +2,8 @@
 
 From the checkout root, run `./tools/preview.sh` with Xcode Command Line Tools and Python 3 with venv and pip. The first build installs Pillow into an isolated environment under `build/preview`. Subsequent runs rebuild the atlas and app locally. Close the previous window before rebuilding. To reopen without compiling, double-click `build/preview/SupraLink Preview.app`.
 
+[Browse the dashboard gallery](../docs/gallery/README.md) for all eight pages and the fullscreen comparisons. Run `./tools/preview.sh --gallery` to refresh the linked screenshots. Inspect them and commit updated PNGs with the design. Use `./tools/preview.sh --check-gallery` to verify the saved pixels against a fresh render.
+
 The AppKit toolbar sits outside the 1280 × 480 image. On Retina displays the image occupies 1280 × 480 points with interpolation disabled. Use the exported PNGs for pixel measurements.
 
 | Control | Action |
@@ -25,7 +27,7 @@ Sprint and Grip plot the last five seconds of paired acceleration samples and sh
 
 Edit [frame.h](../native/sport/frame.h) for page composition, [settings.h](../native/sport/settings.h) for display conversions and [trail.h](../native/sport/trail.h) for G history. The portable C++98 code uses the dashboard's source units (°C, PSI and mph) and applies warning limits before display conversion. Run `./tools/test-sport.sh` to exercise it on the host and compile an ARMv7 object with a test canvas. This checks compilation only.
 
-The [Mac canvas](sport.mm) implements drawing primitives with Core Graphics and Core Text. It looks up DIN Alternate Bold and Avenir Next Demi Bold locally, falling back to the system font. No fonts are bundled. For identical pixels, a portable software canvas with licensed glyph and icon atlases could run on both platforms. AppKit and QNX Screen would only present its buffers.
+The [Mac canvas](sport.mm) implements drawing primitives with Core Graphics and Core Text. It uses semi-condensed system numerals with tabular spacing, a foot on the 1 and straight-sided 6 and 9. Labels use Avenir Next Demi Bold. Changing values align by their advance width so neighbouring digits stay put. No fonts are bundled. For identical pixels, a portable software canvas with licensed glyph and icon atlases could run on both platforms. AppKit and QNX Screen would only present its buffers.
 
 The vehicle plugin does not call Sport. Integration still needs a graphics backend, configuration storage and iDrive controls, per-channel validity handling, live boost peak and pedal inputs, and subscriptions for the channels each hybrid page requires. Feed the trail at the paired CDS acceleration callback, using source timestamps. Verify frame cost and memory on the intended firmware before deployment.
 

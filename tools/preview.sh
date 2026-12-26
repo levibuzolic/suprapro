@@ -14,9 +14,17 @@ cp desktop/Info.plist "$app/Contents/"
 binary="$app/Contents/MacOS/SupraLink"
 c++ -std=c++17 -O2 -Wall -fobjc-arc -Inative/sport -I"$src" -Iassets/generated -I"$out" \
     desktop/render.cpp desktop/main.mm desktop/sport.mm -framework AppKit -framework CoreText -lz -o "$binary"
-if [[ ${1:-} == --capture ]]; then
-    (cd "$out" && "./SupraLink Preview.app/Contents/MacOS/SupraLink" --capture)
-    "$python" desktop/check.py "$out"
-else
-    open -n "$app"
-fi
+case ${1:-} in
+  --capture|--gallery|--check-gallery)
+    # A removed or renamed page must never reuse a previous capture.
+    frames=$(mktemp -d "$out/frames.XXXXXX")
+    trap 'rm -rf "$frames"' EXIT
+    executable="$PWD/$binary"
+    (cd "$frames" && "$executable" --capture)
+    "$python" desktop/check.py "$frames"
+    cp "$frames"/*.png "$out/"
+    if [[ $1 != --capture ]]; then "$python" desktop/gallery.py "$frames" "$1"; fi
+    ;;
+  "") open -n "$app" ;;
+  *) echo "Usage: $0 [--capture|--gallery|--check-gallery]" >&2; exit 2 ;;
+esac

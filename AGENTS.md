@@ -7,6 +7,13 @@
 - Before proposing an install or update, compare the installed firmware, release channel, dashboard coexistence and rollback path with the proposed package. The upstream NC-218 recipe below targets T24081I. A successful local build does not establish compatibility with another firmware or authorise deployment.
 - For Mac UI work start with [the desktop guide](desktop/README.md). Run `./tools/preview.sh` for simulated data, then `./tools/preview.sh --capture` and inspect 1280 × 480 PNGs at 100%. Prefer °C, PSI and km/h. Keep AppKit under `desktop/`, portable Sport layout and telemetry presentation under `native/sport/`, and generated files under `build/preview/`. Run `./tools/test-sport.sh` for host tests and ARM compilation of the shared code. Preserve stock comparison modes. No vehicle connection is needed.
 
+## Dashboard design changes
+
+- Keep the [dashboard gallery](docs/gallery/README.md) current in the same commit as every visual change. Use only simulated, toolbar-free 1280 × 480 preview frames. Keep the original vehicle screenshots separate.
+- Add or update links and captions in `docs/gallery/README.md` for new or renamed pages, layouts and relevant states. Its PNG links select the files to track. When a view is retired, remove its obsolete screenshot if nothing else references it.
+- On macOS run `./tools/preview.sh --gallery`, inspect changed PNGs at actual size, then run `./tools/preview.sh --check-gallery`. Include the affected PNGs and gallery edits alongside the UI code. Keep scratch captures under `build/preview/`. If the Mac renderer is unavailable, explicitly flag pending gallery work.
+- Keep changing numerical readouts tabular. Anchor the advance width so a narrow digit cannot shift its neighbours. Check `111`, `181` and `888` at dashboard sizes, including centred and right-aligned readings.
+
 ## Project skills
 
 Use the smallest set of available skills that covers the request. Search the knowledge index, existing docs and relevant implementation before external research. For trivial edits proceed directly. Use project and global skills together when their evidence or workflows complement each other.

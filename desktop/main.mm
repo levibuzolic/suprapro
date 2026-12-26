@@ -160,6 +160,8 @@ static bool capture(NSString *name,int page,Layout mode,Scene sample) {
 }
 
 static int captures() {
+    checkAtlasDigits();
+    checkSportDigits();
     for(int page=0;page<Pages;page++) for(auto sample:{Drive,Hot,Stale,Missing})
         for(auto mode:{Native,Centered,Stock,Sport}) @autoreleasepool {
             if(mode==Sport && page>=SportPages) continue;
