@@ -40,7 +40,7 @@ check(fields["app"] == "suprapro" and fields["compat"] == "suprapro-evo-1"
       and fields["sequence"] == sequence and fields["platform"] == "qnx6.5-armv7le",
       "Unexpected identity, sequence or platform")
 check({k: v for k, v in fields.items() if k.startswith("bridge")} ==
-      {"bridge": "1.7", "bridge-uses": "runner,controller", "bridge-optional": ""}, "Unexpected bridge permissions")
+      {"bridge": "1.7", "bridge-uses": "show,runner,controller", "bridge-optional": ""}, "Unexpected bridge permissions")
 check(len(payload) == int(fields["stored_size"]) and digest(payload) == fields["stored_sha256"],
       "Wrong stored digest")
 split = int(fields["executable_stored"])

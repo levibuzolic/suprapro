@@ -7,7 +7,7 @@ suprapro-live-evo-1
 --bridge
 1.8
 --bridge-uses
-controller,diag
+show,controller,diag
 --bridge-diag
 12:read
 --property

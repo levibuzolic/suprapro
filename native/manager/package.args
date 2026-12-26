@@ -7,7 +7,7 @@ suprapro-evo-1
 --bridge
 1.7
 --bridge-uses
-runner,controller
+show,runner,controller
 --property
 Data|Simulated only
 --property

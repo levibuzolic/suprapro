@@ -67,7 +67,8 @@ int run(app::Lifecycle &life) {
         }
         return 0;
     }
-    if(!life.is_user_mode()) return 1;
+    // Without Manager's show grant a user launch can run invisibly.
+    if(!life.is_user_mode() || life.surface_id() <= 0) return 1;
     app::VideoEgl video;
     ui::GlPresenter display;
     if(!video.init(life.surface_id()) || video.window_width()!=Width ||
