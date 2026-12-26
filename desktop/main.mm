@@ -14,7 +14,7 @@ static NSBitmapImageRep *bitmap() {
 @implementation Dashboard {
     NSBitmapImageRep *frame;
     NSSegmentedControl *layoutMode, *scene, *pages;
-    NSButton *pause;
+    NSButton *pause,*options;
     bool paused, sport;
     NSTextField *speed;
     NSTimeInterval last, elapsed;
@@ -42,6 +42,10 @@ static NSBitmapImageRep *bitmap() {
         pause=[NSButton buttonWithTitle:@"Pause" target:self action:@selector(toggle)];
         pause.frame=NSMakeRect(1164,9,104,30);
         [self addSubview:pause];
+        options=[NSButton buttonWithTitle:@"Sport settings ▾" target:self action:@selector(options:)];
+        options.frame=NSMakeRect(986,9,168,30);
+        [self addSubview:options];
+        [self loadSettings];
         last=NSProcessInfo.processInfo.systemUptime;
         [self refresh];
         [NSTimer scheduledTimerWithTimeInterval:1./30 repeats:YES block:^(NSTimer *timer){
@@ -54,6 +58,49 @@ static NSBitmapImageRep *bitmap() {
         }];
     }
     return self;
+}
+- (void)loadSettings {
+    NSUserDefaults *defaults=NSUserDefaults.standardUserDefaults;
+    [defaults registerDefaults:@{@"Sweep":@(sport::Soft)}];
+    auto choice=^(NSString *key,int count) {
+        NSInteger value=[defaults integerForKey:key];
+        return value>=0 && value<count?int(value):0;
+    };
+    settings.temperature=sport::Temperature(choice(@"Temperature",2));
+    settings.speed=sport::Speed(choice(@"Speed",2));
+    settings.boost=sport::Pressure(choice(@"Boost",3));
+    settings.oil=sport::Pressure(choice(@"Oil pressure",3));
+    settings.tyres=sport::Pressure(choice(@"Tyre pressure",3));
+    settings.sweep=sport::Sweep(choice(@"Sweep",3));
+}
+- (void)choose:(NSMenuItem *)item {
+    [NSUserDefaults.standardUserDefaults setInteger:item.tag forKey:item.representedObject];
+    [self loadSettings];
+    [self refresh];
+}
+- (void)options:(NSButton *)sender {
+    NSMenu *menu=[[NSMenu alloc] initWithTitle:@"Sport settings"];
+    NSArray *pressure=@[@"PSI",@"bar",@"kPa"];
+    NSArray *groups=@[@"Temperature",@"Speed",@"Boost",@"Oil pressure",@"Tyre pressure",@"Sweep"];
+    NSArray *values=@[@[@"°C",@"°F"],@[@"km/h",@"mph"],pressure,pressure,pressure,
+                      @[@"Flat",@"Soft",@"Round"]];
+    for(NSUInteger i=0;i<groups.count;i++) {
+        NSString *key=groups[i];
+        NSArray *choices=values[i];
+        NSInteger selected=[NSUserDefaults.standardUserDefaults integerForKey:key];
+        if(selected<0 || selected>=NSInteger(choices.count)) selected=0;
+        NSString *title=[NSString stringWithFormat:@"%@    %@",key,choices[selected]];
+        NSMenuItem *group=[menu addItemWithTitle:title action:nil keyEquivalent:@""];
+        group.submenu=[[NSMenu alloc] initWithTitle:key];
+        for(NSUInteger j=0;j<choices.count;j++) {
+            NSMenuItem *item=[group.submenu addItemWithTitle:choices[j] action:@selector(choose:) keyEquivalent:@""];
+            item.target=self;
+            item.tag=j;
+            item.representedObject=key;
+            item.state=NSInteger(j)==selected;
+        }
+    }
+    [menu popUpMenuPositioningItem:nil atLocation:NSMakePoint(0,0) inView:sender];
 }
 - (void)toggle {
     paused=!paused;
@@ -68,6 +115,8 @@ static NSBitmapImageRep *bitmap() {
         pages=[self picker:names x:12 width:373];
         pages.selectedSegment=selected<pages.segmentCount?selected:0;
     }
+    options.hidden=!sport;
+    speed.hidden=sport;
     frame=bitmap(); // AppKit caches the CGImage after the first draw.
     int kmh=render((uint32_t *)frame.bitmapData,int(pages.selectedSegment),
         Layout(layoutMode.selectedSegment),Scene(scene.selectedSegment),elapsed*1000);
@@ -89,6 +138,10 @@ static NSBitmapImageRep *bitmap() {
     int count=sport?SportPages:Pages;
     if(key==' ') [self toggle];
     else if(key=='q') [NSApp terminate:nil];
+    else if(key=='b' && sport) {
+        [NSUserDefaults.standardUserDefaults setInteger:(settings.sweep+1)%3 forKey:@"Sweep"];
+        [self loadSettings];
+    }
     else if(key=='m') layoutMode.selectedSegment=(layoutMode.selectedSegment+1)%4;
     else if(key=='s') scene.selectedSegment=(scene.selectedSegment+1)%4;
     else if(key>='1' && key<'1'+count) pages.selectedSegment=key-'1';
@@ -99,20 +152,37 @@ static NSBitmapImageRep *bitmap() {
 }
 @end
 
+static bool capture(NSString *name,int page,Layout mode,Scene sample) {
+    auto frame=bitmap();
+    render((uint32_t *)frame.bitmapData,page,mode,sample,1000);
+    return [[frame representationUsingType:NSBitmapImageFileTypePNG properties:@{}]
+             writeToFile:name atomically:YES];
+}
+
 static int captures() {
     for(int page=0;page<Pages;page++) for(auto sample:{Drive,Hot,Stale,Missing})
         for(auto mode:{Native,Centered,Stock,Sport}) @autoreleasepool {
             if(mode==Sport && page>=SportPages) continue;
-            auto frame=bitmap();
-            auto pixels=(uint32_t *)frame.bitmapData;
-            render(pixels,page,mode,sample,1000);
             assert(footerTab(mode,mode==Sport?640+(page-1)*178:640+(page-2)*(mode==Stock?105:96),450)==page);
             assert(footerTab(mode,640,200)==-1);
             NSString *name=[NSString stringWithFormat:@"%s-%d-%d.png",
                 mode==Sport?"sport":mode==Native?"native":mode==Centered?"centred":"stock",page+1,int(sample)];
-            if(![[frame representationUsingType:NSBitmapImageFileTypePNG properties:@{}]
-                writeToFile:name atomically:YES]) return 1;
+            if(!capture(name,page,mode,sample)) return 1;
         }
+    for(auto style:{sport::Flat,sport::Soft,sport::Round}) {
+        settings.sweep=style;
+        NSString *name=[NSString stringWithFormat:@"sweep-%d.png",int(style)];
+        if(!capture(name,0,Sport,Drive)) return 1;
+    }
+    settings.temperature=sport::Fahrenheit;
+    settings.speed=sport::Mph;
+    settings.oil=sport::KPa;
+    settings.tyres=sport::Bar;
+    for(auto boost:{sport::Bar,sport::KPa}) {
+        settings.boost=boost;
+        NSString *name=[NSString stringWithFormat:@"units-%d.png",int(boost)];
+        if(!capture(name,0,Sport,Hot)) return 1;
+    }
     return 0;
 }
 

@@ -42,4 +42,13 @@ assert len(sport) == 12
 overview = frame("sport", 1, 0)
 reds = {overview[(y * 1280 + x) * 4] for x in range(120, 140) for y in range(75, 110)}
 assert len(reds) > 10
-print("PASS: 72 frames, distinct Sport views, antialiased boost, stock sampling")
+def extra(name):
+    with Image.open(Path(sys.argv[1]) / (name + ".png")) as image:
+        assert image.size == (1280, 480)
+        return image.tobytes()
+
+
+styles = [extra(f"sweep-{i}") for i in range(3)]
+assert len(set(styles)) == 3 and styles[1] == frame("sport", 1, 0)
+assert extra("units-1") != extra("units-2")
+print("PASS: 77 frames, Sport views, sweep caps, mixed units, stock sampling")

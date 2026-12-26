@@ -1,0 +1,193 @@
+#ifndef SUPRALINK_SPORT_FRAME_H
+#define SUPRALINK_SPORT_FRAME_H
+#include "dashboard.h"
+#include "value_limits.h"
+#include "tire_settings.h"
+#include "settings.h"
+#include "trail.h"
+
+namespace sport {
+typedef unsigned Color;
+enum { Width=1280, Height=480 };
+const Color ink=0xf4f6fa, muted=0xadb5c2, dim=0x788290, red=0xff3934,
+    amber=0xffba50, blue=0x68caff, line=0x2c3038, bg=0x07080a;
+
+const int tabWidth=178, left=(Width-3*tabWidth)/2;
+enum Align { Left, Centre, Right };
+
+
+// Canvas supplies the platform primitives. No Foundation, STL or heap storage.
+template<class Canvas> struct Frame {
+    Canvas &out;
+    const snapshot &s;
+    const Settings &opts;
+    const Trail &trail;
+    bool unavailable,stale;
+    double peakPsi;
+    char buf[48];
+
+    bool missing() const { return unavailable; }
+    const char *num(double v,int decimals=0) {
+        if(missing()) return "–";
+        snprintf(buf,sizeof buf,"%.*f",decimals,v);
+        return buf;
+    }
+    const char *press(double psi,Pressure p) { return num(pressure(psi,p),precision(p)); }
+    void panel(int x,int y,int w,int h) { out.box(x,y,w,h,0x14171c,14); }
+    void header() {
+        out.text("RPM",24,22,15,muted);
+        out.text(num(s.value[RPM]),142,22,28,ink,Right,true);
+        int n=missing()?0:int(s.value[RPM]*48/7000+.5);
+        for(int i=0;i<48;i++) {
+            Color col=i>=42?red:i>=38?amber:ink;
+            out.box(166+i*21,17,17,10,i<n?col:i>=42?0x54201f:line,2);
+        }
+        out.text("7000",1256,22,18,red,Right,true);
+    }
+    void dial() {
+        const int x=213,y=231;
+        const Pressure u=opts.boost;
+        // Major divisions are 5 PSI, 0.5 bar or 50 kPa.
+        const int low=u==Psi?-15:-10,high=u==Psi?30:20;
+        const double step=270./(high-low);
+        out.arc(x,y,164,135,405,15,line,opts.sweep);
+        out.arc(x,y,178,225+pressure(25,u)*(u==Psi?6:u==Bar?90:.9),405,3,red);
+        if(!missing()) {
+            double factor=u==Psi?6:u==Bar?90:.9;
+            double a=225+pressure(s.value[BOOST],u)*factor;
+            a=a<135?135:a>405?405:a;
+            out.arc(x,y,164,225,a,15,a>=225?red:blue,opts.sweep);
+            out.tick(x,y,a,152,176,3,ink);
+            out.tick(x,y,225+pressure(peakPsi,u)*factor,153,175,4,amber);
+        }
+        for(int i=low;i<=high;i++) {
+            double a=225+i*step;
+            bool major=i%5==0;
+            out.tick(x,y,a,major?134:142,149,major?2.5:1.25,major?ink:dim);
+            if(major) {
+                snprintf(buf,sizeof buf,"%.*f",u==Bar?1:0,i*(u==Psi?1.:u==Bar?.1:10.));
+                out.scaleLabel(buf,x,y,a,114,i<0?muted:ink);
+            }
+        }
+        out.text("BOOST",x,y-50,16,muted,Centre);
+        out.text(press(s.value[BOOST],u),x,y+4,76,ink,Centre,true);
+        out.text(unit(u),x,y+57,18,muted,Centre);
+        out.text("PEAK",x-8,365,15,muted,Right);
+        out.text(press(peakPsi,u),x+5,365,26,amber,Left,true);
+    }
+
+    void engine() {
+        panel(426,48,396,362);
+        const limits::Settings &lim=limits::current();
+        const int channels[]={OIL,COOLANT,TRANS,INTAKE,PRESSURE,AFR};
+        for(int i=0;i<6;i++) {
+            int ch=channels[i];
+            int y=79+60*i;
+            const char *names[]={"Oil temp","Coolant","Gearbox","Intake air","Oil pressure","Air / fuel"};
+            double v=s.value[ch];
+            unsigned band=5;
+            if(i<3) band=limits::fluid(v,i==0?lim.oilHotC:i==1?lim.coolantHotC:lim.transHotC);
+            if(ch==INTAKE) band=limits::intake(v,5);
+            if(ch==PRESSURE) band=limits::oilPressure(v,true,v-limits::oilPressureFloor(s.value[RPM],s.value[OIL]),5);
+            Color col=missing()?dim:band==4?red:band==3?amber:band==1?blue:ink;
+            if(i) out.box(448,y-30,352,1,line);
+            out.icon(ch,462,y,muted);
+            out.text(names[i],494,y,20,muted);
+            out.text(i==4?press(v,opts.oil):num(i<4?opts.degrees(v):v,i==5),744,y,36,col,Right,true);
+            out.text(i<4?opts.degreeUnit():i==4?unit(opts.oil):"AFR",756,y+2,16,muted);
+        }
+    }
+    void tyres() {
+        panel(836,48,422,232);
+        out.text("TYRES",860,76,16,muted);
+        snprintf(buf,sizeof buf,"%s  /  %s",unit(opts.tyres),opts.degreeUnit());
+        out.text(buf,1234,76,15,muted,Right);
+        out.box(860,94,374,1,line);
+        out.box(1047,112,1,145,line);
+        for(int i=0;i<4;i++) {
+            int x=860+(i%2)*202,y=139+(i/2)*81;
+            const char *label[]={"FL","FR","RL","RR"};
+            int ch=FL_P+2*i;
+            unsigned band=tires::temperatureBand(tires::defaults(),!missing(),s.value[ch+1],true);
+            Color heat=band==1?blue:band==4?red:band==2?0x6bddae:dim;
+            out.box(x,y-20,5,40,heat,2);
+            out.text(label[i],x+16,y,16,muted);
+            out.text(press(s.value[ch],opts.tyres),x+110,y,32,ink,Right,true);
+            out.text(num(opts.degrees(s.value[ch+1])),x+170,y,27,heat,Right,true);
+        }
+    }
+    void pedals() {
+        panel(836,294,422,116);
+        for(int i=0;i<2;i++) {
+            int y=329+i*46;
+            double v=s.value[PEDAL+i];
+            out.text(i?"BRAKE":"THROTTLE",860,y,15,muted);
+            out.box(970,y-5,182,10,line,3);
+            if(v>0) out.box(970,y-5,int(v*1.82+.5),10,i?red:ink,1);
+            out.text(num(v),1211,y,27,ink,Right,true); out.text("%",1216,y,16,muted);
+        }
+    }
+    void forces(int x) {
+        const int y=222;
+        for(int r=48;r<=144;r+=48) out.arc(x,y,r,0,360,1.5,line);
+        out.box(x-152,y,305,1,dim); out.box(x,y-152,1,305,dim);
+        out.text("BRAKE",x,60,14,muted,Centre);
+        out.text("ACCEL",x,385,14,muted,Centre);
+        out.text("R",x-169,y,16,muted,Centre);
+        out.text("L",x+169,y,16,muted,Centre);
+        out.text("1.0",x+9,y-109,16,dim,Left,true);
+        trail.paint(out,s.time,x,y);
+        if(trail.fresh(s.time)) {
+            snprintf(buf,sizeof buf,"5s PEAK  %.2f g",trail.peak(s.time));
+            out.text(buf,x,406,14,muted,Centre);
+        }
+    }
+    void motion(bool grip) {
+        panel(426,48,396,362);
+        out.text(grip?"COMBINED G":"SPEED",624,90,18,muted,Centre);
+        bool live=trail.fresh(s.time);
+        double lat=live?trail.at(trail.count-1).x:0, lon=live?trail.at(trail.count-1).y:0;
+        out.text(grip?(live?num(gm::length(lat,lon),2):"–"):num(opts.velocity(s.value[SPEED])),624,168,118,ink,Centre,true);
+        out.text(grip?"g":opts.speedUnit(),624,239,24,muted,Centre);
+        out.box(450,275,348,1,line);
+        out.box(624,300,1,86,line);
+        out.text(grip?"LATERAL":(opts.temperature==Celsius?"OIL  °C":"OIL  °F"),535,309,16,muted,Centre);
+        out.text(grip?"LONGITUDINAL":(opts.temperature==Celsius?"INTAKE  °C":"INTAKE  °F"),713,309,16,muted,Centre);
+        out.text(grip?(live?num(lat,2):"–"):num(opts.degrees(s.value[OIL])),535,358,46,
+             !grip && limits::fluid(s.value[OIL],limits::current().oilHotC)==4?red:ink,Centre,true);
+        out.text(grip?(live?num(lon,2):"–"):num(opts.degrees(s.value[INTAKE])),713,358,46,
+             !grip && limits::intake(s.value[INTAKE],5)==4?red:ink,Centre,true);
+    }
+    void footer(int page) {
+        out.box(0,426,Width,54,0x111318);
+        out.box(0,426,Width,1,line);
+        const char *names[]={"Overview","Sprint","Grip"};
+        for(int i=0;i<3;i++) {
+            int x=left+i*tabWidth;
+            Color col=i==page?ink:muted;
+            if(i==page) {
+                out.box(x,427,tabWidth,53,0x24272d);
+                out.box(x,426,tabWidth,3,red);
+            }
+            out.text(names[i],x+tabWidth/2,453,19,col,Centre);
+        }
+        out.text(page==1?num(s.value[AFR],1):num(opts.velocity(s.value[SPEED])),82,453,29,ink,Right,true);
+        out.text(page==1?"AFR":opts.speedUnit(),92,454,16,muted);
+        if(stale || missing())
+            out.text(missing()?"NO DATA":"STALE",180,453,17,amber);
+        out.text("OUTSIDE",1157,453,15,muted,Right);
+        out.text(num(opts.degrees(s.value[OUTSIDE])),1219,453,27,ink,Right,true);
+        out.text(opts.degreeUnit(),1228,453,17,muted);
+    }
+    void render(int page) {
+        out.box(0,0,Width,Height,bg);
+        header();
+        if(page==2) forces(213); else dial();
+        if(page==0) engine(); else motion(page==2);
+        if(page==1) forces(1047);
+        else { tyres(); pedals(); }
+        footer(page);
+    }
+};
+}
+#endif

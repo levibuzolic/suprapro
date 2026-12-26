@@ -14,8 +14,10 @@
 #include "tire_settings.h"
 #include "fullscreen.h"
 #include "render.h"
+#include "trail.h"
 
 namespace preview {
+sport::Settings settings;
 constexpr int W=topics::WIDTH, H=446;
 static_assert(Pages==LAST_PAGE+1);
 static topics::DashboardScreen screen;
@@ -78,7 +80,7 @@ static snapshot drive(double t,Scene scene,uint64_t now) {
     const bool hot=scene==Hot;
     double load=.5+.5*sin(t), boost=hot?21.5:29*load-8;
     put(&s,BOOST,boost); put(&s,RPM,hot?6400:1400+4900*load);
-    put(&s,SPEED,50+68*load); put(&s,PEDAL,hot?100:round(100*load));
+    put(&s,SPEED,(50+68*load)/1.609344); put(&s,PEDAL,hot?100:round(100*load));
     put(&s,BRAKE,round(std::max(0.,33-90*load)));
     put(&s,AFR,14.7-load*2.4); put(&s,PRESSURE,hot?12:35+43*load);
     put(&s,INTAKE,hot?86:33+11*load); put(&s,OUTSIDE,23);
@@ -190,8 +192,18 @@ int render(uint32_t *pixels,int page,Layout layout,Scene scene,uint64_t ms) {
     double t=scene==Stale?1.:ms*.0008;
     auto s=drive(t,scene,ms+1000);
     if(layout==Sport) {
-        sportFrame(pixels,page,scene,s,t);
-        return scene==Missing?-1:int(round(s.value[SPEED]));
+        // Deterministic 20 Hz fixture. Replay a rolling window of source
+        // timestamps so pausing and changing layout never adds a sample.
+        sport::Trail trail;
+        s.time=ms+sport::Trail::Duration;
+        if(scene!=Missing && scene!=Stale) {
+            for(uint64_t at=ms-ms%50;at<=s.time;at+=50) {
+                double phase=(double(at)-sport::Trail::Duration)*.0008;
+                trail.observe(at,true,.72*sin(2*phase),.43*cos(phase));
+            }
+        }
+        sportFrame(pixels,page,scene,s,trail);
+        return scene==Missing?-1:int(round(s.value[SPEED]*1.609344));
     }
     for(auto &row:canvas) std::fill_n(row,W,0xff000000);
     if(!page) overview(s,scene);
@@ -214,6 +226,6 @@ int render(uint32_t *pixels,int page,Layout layout,Scene scene,uint64_t ms) {
     if(page) paint(150,W,topics::HEIGHT,screen.raw,topics::palette);
     image(151,screen.footerImage());
     present(pixels,page,layout);
-    return scene==Missing?-1:int(round(s.value[SPEED]));
+    return scene==Missing?-1:int(round(s.value[SPEED]*1.609344));
 }
 }

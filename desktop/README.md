@@ -8,6 +8,7 @@ The AppKit toolbar sits outside the 1280 × 480 image. On Retina displays the im
 | --- | --- |
 | Space | Pause or resume the simulated clock |
 | M | Cycle Sport, Native, Centred and Stock |
+| B in Sport | Cycle Flat, Soft and Round ends on the boost sweep |
 | S | Cycle Drive, Hot, Stale and Missing fixtures |
 | 1–3 in Sport | Select Overview, Sprint or Grip |
 | 1–5 in other modes | Select Home, Oil & Cooling, Intake & Fuel, Ignition or G Meter |
@@ -16,16 +17,28 @@ The AppKit toolbar sits outside the 1280 × 480 image. On Retina displays the im
 
 Sport opens by default. Overview combines boost, engine readings, tyres and pedals. Sprint pairs boost and speed with a G-meter. Grip pairs that meter with combined and directional G, tyres and pedals. The 7,000 RPM strip and −15 to 30 PSI scale are design choices for the simulation. The amber mark represents a simulated 21.5 PSI peak.
 
-Edit [sport.mm](sport.mm) for vector geometry, icons and typography. Sport shares the simulated snapshot and dashboard limits, and draws directly with Core Graphics and Core Text. It looks up DIN Alternate Bold and Avenir Next Demi Bold locally, falling back to the system font. No font files are bundled. A vehicle implementation would need a separate renderer and suitably licensed assets.
+Open **Sport settings** to select °C or °F, km/h or mph, and PSI, bar or kPa independently for boost, oil and tyres. The defaults are °C, km/h and PSI with Soft sweep ends. macOS remembers selections locally. The original layouts and deterministic captures ignore these preferences. Pause on Overview and press B to compare sweep ends without changing the pointer position.
+
+Sprint and Grip plot the last five seconds of paired acceleration samples and show the largest combined G in that window. The fixture replays a synthetic 20 Hz stream. The trail clears on invalid samples or gaps over 250 ms. Pausing freezes sample time and fading.
+
+## Sharing Sport with the head unit
+
+Edit [frame.h](../native/sport/frame.h) for page composition, [settings.h](../native/sport/settings.h) for display conversions and [trail.h](../native/sport/trail.h) for G history. The portable C++98 code uses the dashboard's source units (°C, PSI and mph) and applies warning limits before display conversion. Run `./tools/test-sport.sh` to exercise it on the host and compile an ARMv7 object with a test canvas. This checks compilation only.
+
+The [Mac canvas](sport.mm) implements drawing primitives with Core Graphics and Core Text. It looks up DIN Alternate Bold and Avenir Next Demi Bold locally, falling back to the system font. No fonts are bundled. For identical pixels, a portable software canvas with licensed glyph and icon atlases could run on both platforms. AppKit and QNX Screen would only present its buffers.
+
+The vehicle plugin does not call Sport. Integration still needs a graphics backend, configuration storage and iDrive controls, per-channel validity handling, live boost peak and pedal inputs, and subscriptions for the channels each hybrid page requires. Feed the trail at the paired CDS acceleration callback, using source timestamps. Verify frame cost and memory on the intended firmware before deployment.
+
+## Original layouts
 
 Pause on Home and press M twice to compare the boost digits and small labels against stock. Stock uses the integer sampling in [fullscreen.h](../native/supralink/fullscreen.h), repeating 108 columns and 34 rows. Centred preserves the 1172 × 446 artwork with 54 px side margins and 17 px above and below. Native moves intact panels apart on a 1280 × 480 canvas and anchors the footer at the bottom. All three use the same source glyphs and sprites.
 
 ## Experiment and verify
 
 - Edit `present()` in [render.cpp](render.cpp) to adjust spacing. Keep cuts in blank gutters. Update `footerTab()` if you move the footer.
-- Edit `drive()` for synthetic values and `overview()` for gauge and readout choices. The host supplies °C and PSI independently. Speed in km/h appears in the toolbar. The original fuel display follows the PSI setting.
+- Edit `drive()` for synthetic values and `overview()` for gauge and readout choices. The original layouts use °C and PSI, with km/h in the toolbar. The original fuel display follows the PSI setting.
 - The three original layouts read the bundled XML and image ZIP through `fullscreen_art.py`. They use the production readout, boost arc, topic and warning colour code. Labels baked into backgrounds need new artwork to change typefaces. The host handles composition and simulated states separately from the QNX plugin. It does not run the collector, emulate iDrive, or test actual sensor timing.
-- Run `./tools/preview.sh --capture` for 72 deterministic frames and regression checks. Files under `build/preview` use `<layout>-<page 1–5>-<scene 0–3>.png` in toolbar order, e.g. `native-1-0.png`. The checks cover footer targets, page changes, pixel preservation and every stock sampling coordinate.
+- Run `./tools/preview.sh --capture` for 77 deterministic frames and regression checks. Files under `build/preview` use `<layout>-<page 1–5>-<scene 0–3>.png` in toolbar order, e.g. `native-1-0.png`. The checks cover footer targets, page changes, pixel preservation and every stock sampling coordinate.
 
 ## Vehicle build boundary
 
