@@ -132,7 +132,7 @@ template<class Canvas> struct Frame {
         if(ch==PRESSURE) band=limits::oilPressure(v,true,v-limits::oilPressureFloor(s.value[RPM],s.value[OIL]),5);
         return missing()?dim:band==4?red:band==3?amber:band==1?blue:ink;
     }
-    void engine() {
+    void engine(uint64_t valid=~uint64_t(0)) {
         panel(426,48,396,362);
         const int channels[]={OIL,COOLANT,TRANS,INTAKE,PRESSURE,AFR};
         for(int i=0;i<6;i++) {
@@ -140,11 +140,13 @@ template<class Canvas> struct Frame {
             int y=79+60*i;
             const char *names[]={"Engine oil","Coolant","Gearbox","Intake air","Oil pressure","Air–fuel ratio"};
             double v=s.value[ch];
-            Color col=engineColour(ch);
+            bool present=!missing() && (valid&BIT(ch));
+            bool reference=valid==~uint64_t(0) || ((valid&BIT(RPM)) && (valid&BIT(OIL)) && s.value[RPM]>0);
+            Color col=!present?dim:ch==PRESSURE && !reference?ink:engineColour(ch);
             if(i) out.box(448,y-30,352,1,divider);
             out.icon(ch,462,y,muted);
             out.text(names[i],494,y,20,muted);
-            out.text(i==4?press(v,opts.oil):num(i<4?opts.degrees(v):v,i==5),744,y,36,col,Right,true);
+            out.text(!present?"–":i==4?press(v,opts.oil):num(i<4?opts.degrees(v):v,i==5),744,y,36,col,Right,true);
             if(i<5) out.text(i<4?opts.degreeUnit():unit(opts.oil),756,y,16,muted);
         }
     }

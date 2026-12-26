@@ -1,6 +1,6 @@
 # SupraPro on NBT Manager
 
-**Status · local display demo.** The ARM module builds for NBT Manager's runner. It runs a synthetic drive with three Sport pages and five Lab pages. The lower right always says **SIMULATED** or **DEMO PAUSED**. The module requests only the runner and controller. It has no telemetry, network, diagnostic or file bridge grants. No head-unit test is recorded.
+**Default build · local display demo.** The ARM module builds for NBT Manager's runner. It runs a synthetic drive with three Sport pages and five Lab pages. The lower right always says **SIMULATED** or **DEMO PAUSED**. The module requests only the runner and controller. It has no telemetry, network, diagnostic or file bridge grants. The [separate live experiment](#live-overview-experiment) builds locally as an unsigned executable.
 
 [Software-rendered gallery](gallery/manager/README.md) · [Interactive Mac preview](../desktop/README.md) · [Layout studies](dashboard-design.md)
 
@@ -51,6 +51,24 @@ Use the companion Supra project for the vehicle record. Check its `AGENTS.md`, `
 4. **Check the display while parked.** Launch SupraPro from App Manager. Verify the simulated label on all eight pages, full-panel edges, readable digits and animated inputs. Turn to change pages, press briefly to pause or resume and press Back to exit. Long push is Manager's stop control. The module targets 20 Hz. Check actual frame pacing on hardware. Stop on blank output, lost control, input leaking into iDrive or a restart.
 5. **Recovery.** Exit and remove only SupraPro through NBT Manager if it misbehaves. Check normal iDrive navigation, stock SupraLink, BoostDeck and CarPlay separately. Review developer-key removal independently. Avoid replacing any existing plugin or changing the trust policy to force a failed installation.
 
-## Route to live readings
+## Live overview experiment
 
-Keep the display test separate from a later live build. The [0.43.0 property inventory](https://github.com/NBTFoundry/manager/blob/v0.43.0/docs/car-data-properties.tsv) lists candidates including `engine.RPMSpeed`, `driving.speedActual`, `driving.acceleration` and `driving.acceleratorPedal`. Verify availability, units, sentinels and sample freshness on the target. For missing boost, oil and other readings evaluate the [read-only diagnostics bridge](https://github.com/NBTFoundry/manager/blob/v0.43.0/docs/diag-bridge.md) and [existing signal evidence](SUPRALINK_FACTORY_TELEMETRY_AND_UI.md) before requesting additional permissions. Keep diagnostics off the drawing thread and test gateway ownership with other dashboards closed. Never substitute simulated values for missing live channels.
+```sh
+./tools/build-manager.sh --live --check-gallery
+```
+
+This builds **SupraPro Live** at `build/manager/suprapro-live`, an unsigned ARM QNX executable with one overview and Back to exit. It runs the host tests with the real SDK diagnostics client and synthetic replies over a local Unix socket pair. [Both fixture frames](gallery/manager/README.md#live-overview-fixtures) carry a host-only simulation label. The build does no signing, installation or vehicle I/O. The existing package command still builds only the demo.
+
+The SDK’s [runner cannot use diagnostics](https://github.com/NBTFoundry/sdk/blob/1f5d80e9dbb338fc4f04b935178fa97714adef05/docs/native-apps.md). The [live descriptor](../native/manager/live.args) therefore uses its own identity `suprapro-live`, bridge 1.8, `controller,diag` and `12:read`. The [Manager bridge](https://github.com/NBTFoundry/manager/blob/v0.43.0/docs/diag-bridge.md) owns gateway selection, MOST fallback and tester leases. Only user mode starts a worker after video and readiness succeed. Health checks draw offline and send heartbeats. Back and Manager shutdown cancel pending reads.
+
+The worker uses [SupraLink’s scalar definitions and decoders](../native/supralink/dashboard.h) without starting its independent collector or attaching to its private pipes. It issues only single-identifier service `0x22` reads to DME `0x12`. The class grant permits more services than the app uses. Each reply must have the correct positive service, identifier, exact payload width and a valid decoded value. A missing, rejected or expired channel shows a dash. The live app has no simulation fallback. It omits tyres, brakes, G forces and other sources outside this grant.
+
+One request is in flight at a time with a 50 ms gap after each reply. The 20 Hz display rate is independent of sampling. A full round of eleven due channels takes at least 550 ms plus response times. At 300 ms per MOST read that would take about 3.85 seconds, so faster signals could repeatedly disappear and peaks can be missed. The schedule skips channels until their SupraLink interval elapses. Freshness is measured from request start.
+
+| Maximum age | Signals |
+| --- | --- |
+| 1 second | Boost, RPM, accelerator, air–fuel ratio |
+| 2 seconds | Speed, oil pressure |
+| 5 seconds | Engine oil, coolant, gearbox, intake and outside temperatures |
+
+The 30-second marker uses only observed boost samples and hides when boost expires. The original boost decoder subtracts a fixed 1.013 bar reference. Treat all values and warnings as unverified on this firmware. A separately authorised parked test would need to check gateway contention with other diagnostic dashboards closed, signal availability, scale, latency, shutdown and recovery. Keep vehicle observations in the companion project.

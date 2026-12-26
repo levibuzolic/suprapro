@@ -77,3 +77,8 @@ When the user says **“rebuild the installer”**, build the SupraLink-only T24
    ```
 
 3. **Verify and report.** Check the packager output for passing Go tests and the separate `x64` and `arm64` verification lines. Each line confirms the archived executable's PE architecture and a byte-for-byte match for its embedded payload files. Confirm the PowerShell hash matches the packager's ZIP digest. Report both architecture results, the absolute Windows ZIP path and its SHA-256. If a stage fails, diagnose that stage before reporting a build. A ZIP from an earlier run may still exist.
+
+## SupraPro Live
+
+- Keep `./tools/build-manager.sh --live` separate from the demo and its signing path. The native executable uses only Manager’s read-only DME grant. Do not start diagnostics during a health check or fill unavailable channels with simulated data.
+- When changing the live or shared overview, also run `./tools/build-manager.sh --live --gallery`, inspect both synthetic [live fixtures](docs/gallery/manager/README.md#live-overview-fixtures), commit changed images and run `./tools/build-manager.sh --live --check-gallery`.

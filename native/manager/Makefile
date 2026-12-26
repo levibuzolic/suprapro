@@ -12,3 +12,12 @@ $(obj): native/manager/main.cpp $(out)/glyphs.inc | nbt-sdk-mod
 	$(NBT_MOD_CXX) $(NBT_MOD_CXXFLAGS) $(flags) -MMD -c $< -o $@
 $(out)/suprapro.so: $(obj) $(NBT_SDK_MOD_DEPS)
 	$(call nbt_module_link,$@,$(obj),MIT)
+
+.PHONY: live
+live: $(out)/suprapro-live
+	@$(NBT_LLVM_BIN)/llvm-nm -D --defined-only $< | grep -qw kdMain
+-include $(out)/live.d
+$(out)/live.o: native/manager/main.cpp $(out)/glyphs.inc | nbt-sdk-qnx
+	$(NBT_QNX_CXX) $(NBT_QNX_CXXFLAGS) $(NBT_QNX_SDK_INC) $(flags) -DSUPRAPRO_LIVE -MMD -c $< -o $@
+$(out)/suprapro-live: $(out)/live.o $(NBT_SDK_UI_QNX_LIBS)
+	$(call nbt_qnx_link,$@,$^,$(NBT_SDK_QNX_LDLIBS))

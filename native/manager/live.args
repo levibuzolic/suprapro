@@ -1,0 +1,20 @@
+--app
+suprapro-live
+--name
+SupraPro Live
+--compat
+suprapro-live-evo-1
+--bridge
+1.8
+--bridge-uses
+controller,diag
+--bridge-diag
+12:read
+--property
+Data|DME read only
+--property
+Display|1280 x 480
+--text
+Parked telemetry test. Close other diagnostic dashboards before starting. A dash means no fresh reading.
+--text
+Back closes the app.

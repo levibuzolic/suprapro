@@ -13,3 +13,12 @@ These 1280 × 480 frames use the [standalone module’s canvas](../../../native/
 ![Simulated Apex layout in the Manager renderer](apex.png)
 
 Run `./tools/build-manager.sh --gallery` after a shared design change and review the results. Verify with `./tools/build-manager.sh --check-gallery`. See the [Manager build guide](../../SUPRAPRO.md).
+
+## Live overview fixtures
+
+These use the native telemetry renderer and **synthetic** DME replies over a local socket pair. The host test adds the amber simulation label. The live executable contains no fixture data.
+
+- [All eleven channels available](live.png) shows the sampled boost peak, RPM, engine data, speed and pedal.
+- [Partial readings](live-partial.png) shows expired or rejected signals as dashes while fresh temperatures and oil pressure remain visible.
+
+Refresh with `./tools/build-manager.sh --live --gallery` and compare with `./tools/build-manager.sh --live --check-gallery`.

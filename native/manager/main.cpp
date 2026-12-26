@@ -1,32 +1,61 @@
-// Standalone NBT Manager display demo. No collector or telemetry permissions.
+// The default runner module contains only the demo. Live is a native executable.
 #include <unistd.h>
 #include "nbt/app/clock.hpp"
 #include "nbt/app/lifecycle.hpp"
 #include "nbt/app/video.hpp"
 #include "nbt/controller/input.hpp"
 #include "nbt/ui/gl_presenter.hpp"
+#ifdef SUPRAPRO_LIVE
+#include "live.h"
+#else
 #include "demo.h"
+#endif
 
 namespace {
 using namespace nbt;
 using namespace suprapro;
 uint32_t pixels[Width*Height];
 struct Controls {
-    Demo demo;
-    bool quit=false,dirty=true;
+    bool quit=false;
+#ifdef SUPRAPRO_LIVE
+    Live screen;
+    const char *status="SupraPro Live";
+    void start() { screen.start(); }
+    void advance(uint64_t) {}
+    void input(const controller::Event &) {}
+    bool redraw() const { return true; }
+#else
+    Demo screen;
+    const char *status="SupraPro simulation";
+    bool dirty=true;
+    uint64_t last=0;
+    void start() { last=app::monotonic_ms(); }
+    void advance(uint64_t now) {
+        if(!screen.paused && now>=last) screen.elapsed+=now-last;
+        last=now;
+    }
+    void input(const controller::Event &event) {
+        if(event.pressed&NBT_CONTROLLER_PUSH) screen.paused=!screen.paused;
+        screen.turn(event.rotation);
+        dirty=true;
+    }
+    bool redraw() {
+        bool needed=dirty || !screen.paused;
+        dirty=false;
+        return needed;
+    }
+#endif
 };
 
 void input(void *ctx,const nbt_controller_wire_state &,const controller::Event &event) {
     auto &controls=*static_cast<Controls *>(ctx);
     if(event.pressed&NBT_CONTROLLER_BACK) controls.quit=true;
-    if(event.pressed&NBT_CONTROLLER_PUSH) controls.demo.paused=!controls.demo.paused;
-    controls.demo.turn(event.rotation);
-    controls.dirty=true;
+    controls.input(event);
 }
 
 int run(app::Lifecycle &life) {
     Controls controls;
-    if(!controls.demo.draw(pixels)) return 1;
+    if(!controls.screen.draw(pixels)) return 1;
     // The install check needs continuous heartbeats until Manager stops it.
     // No surface or input descriptors are available in this mode.
     if(life.is_check_mode()) {
@@ -52,20 +81,19 @@ int run(app::Lifecycle &life) {
     present();
     if(!life.send_ready()) return 1;
     controller::Input knob;
-    uint64_t last=app::monotonic_ms();
+    // A diagnostics worker may start only here, after user launch and ready.
+    controls.start();
     while(!life.stopping()) {
         uint64_t now=app::monotonic_ms();
-        if(!controls.demo.paused && now>=last) controls.demo.elapsed+=now-last;
-        last=now;
+        controls.advance(now);
         knob.poll(life.controller_fd(),input,&controls);
         if(controls.quit) break;
-        if(controls.dirty || !controls.demo.paused) {
-            if(!controls.demo.draw(pixels)) return 1;
+        if(controls.redraw()) {
+            if(!controls.screen.draw(pixels)) return 1;
             present();
-            controls.dirty=false;
         }
         bool changed=false;
-        life.tick(now,"SupraPro simulation",&changed);
+        life.tick(now,controls.status,&changed);
         uint64_t end=app::monotonic_ms();
         if(end>=now && end-now<50) usleep((50-(end-now))*1000);
     }
