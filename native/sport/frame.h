@@ -5,6 +5,7 @@
 #include "tire_settings.h"
 #include "settings.h"
 #include "trail.h"
+#include "boost_history.h"
 
 namespace sport {
 typedef unsigned Color;
@@ -23,7 +24,7 @@ template<class Canvas> struct Frame {
     const Settings &opts;
     const Trail &trail;
     bool unavailable,stale;
-    double peakPsi;
+    const BoostHistory &peak;
     char buf[48];
 
     bool missing() const { return unavailable; }
@@ -50,15 +51,19 @@ template<class Canvas> struct Frame {
         // Major divisions are 5 PSI, 0.5 bar or 50 kPa.
         const int low=u==Psi?-15:-10,high=u==Psi?30:20;
         const double step=270./(high-low);
+        const double factor=u==Psi?6:u==Bar?90:.9;
         out.arc(x,y,164,135,405,15,line,opts.sweep);
-        out.arc(x,y,178,225+pressure(25,u)*(u==Psi?6:u==Bar?90:.9),405,3,red);
+        out.arc(x,y,178,225+pressure(25,u)*factor,405,3,red);
         if(!missing()) {
-            double factor=u==Psi?6:u==Bar?90:.9;
             double a=225+pressure(s.value[BOOST],u)*factor;
             a=a<135?135:a>405?405:a;
             out.arc(x,y,164,225,a,15,a>=225?red:blue,opts.sweep);
-            out.tick(x,y,a,152,176,3,ink);
-            out.tick(x,y,225+pressure(peakPsi,u)*factor,153,175,4,amber);
+            if(opts.sweep==Flat) out.tick(x,y,a,152,176,3,ink);
+            // Keep the peak outside the band, even at the current reading.
+            if(peak.valid) {
+                double angle=225+pressure(peak.psi,u)*factor;
+                out.pointer(x,y,angle<135?135:angle>405?405:angle,182,12,14,amber);
+            }
         }
         for(int i=low;i<=high;i++) {
             double a=225+i*step;
@@ -72,8 +77,8 @@ template<class Canvas> struct Frame {
         out.text("BOOST",x,y-50,16,muted,Centre);
         out.text(press(s.value[BOOST],u),x,y+4,76,ink,Centre,true);
         out.text(unit(u),x,y+57,18,muted,Centre);
-        out.text("PEAK",x-8,365,15,muted,Right);
-        out.text(press(peakPsi,u),x+5,365,26,amber,Left,true);
+        out.text("30s PEAK",x-8,365,15,muted,Right);
+        out.text(peak.valid?press(peak.psi,u):"–",x+5,365,26,amber,Left,true);
     }
 
     void engine() {

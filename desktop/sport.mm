@@ -106,6 +106,18 @@ struct Canvas {
         double dx=cos(a*rad),dy=sin(a*rad);
         stroke(col,width,{{x+start*dx,y+start*dy},{x+end*dx,y+end*dy}});
     }
+    void pointer(int x,int y,double angle,double radius,double length,double width,Color col) {
+        CGContextSaveGState(c);
+        CGContextTranslateCTM(c,x,y);
+        CGContextRotateCTM(c,angle*rad);
+        color(col);
+        CGContextMoveToPoint(c,radius,0);
+        CGContextAddLineToPoint(c,radius+length,-width/2);
+        CGContextAddLineToPoint(c,radius+length,width/2);
+        CGContextClosePath(c);
+        CGContextFillPath(c);
+        CGContextRestoreGState(c);
+    }
     void scaleLabel(const char *value,int x,int y,double a,double r,Color col) {
         text(value,round(x+r*cos(a*rad)),round(y+r*sin(a*rad)),22,col,Centre,true);
     }
@@ -116,7 +128,7 @@ int sportTab(int x,int y) {
     return (x-left)/tabWidth;
 }
 
-void sportFrame(uint32_t *pixels,int page,Scene scene,const snapshot &s,const sport::Trail &trail) {
+void sportFrame(uint32_t *pixels,int page,Scene scene,const snapshot &s,const sport::Trail &trail,const sport::BoostHistory &peak) {
     auto space=CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
     auto c=CGBitmapContextCreate(pixels,Width,Height,8,Width*4,space,kCGImageAlphaPremultipliedLast);
     CGColorSpaceRelease(space);
@@ -127,7 +139,7 @@ void sportFrame(uint32_t *pixels,int page,Scene scene,const snapshot &s,const sp
     CGContextSetLineCap(c,kCGLineCapButt);
     CGContextSetLineJoin(c,kCGLineJoinRound);
     Canvas canvas{c};
-    sport::Frame<Canvas> frame={canvas,s,settings,trail,scene==Missing,scene==Stale,21.5,{}};
+    sport::Frame<Canvas> frame={canvas,s,settings,trail,scene==Missing,scene==Stale,peak,{}};
     frame.render(page);
     CGContextRelease(c);
 }

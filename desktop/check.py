@@ -42,6 +42,27 @@ assert len(sport) == 12
 overview = frame("sport", 1, 0)
 reds = {overview[(y * 1280 + x) * 4] for x in range(120, 140) for y in range(75, 110)}
 assert len(reds) > 10
+
+
+# At full boost the live endpoint and peak coincide. The peak triangle must
+# remain outside the sweep, and disappear without fresh data.
+def amber_pixels(scene):
+    pixels = frame("sport", 1, scene)
+    amber = bytes.fromhex("ffba50")
+    count = 0
+    for y in range(35, 330):
+        for x in range(16, 413):
+            i = (y * 1280 + x) * 4
+            if pixels[i:i+3] == amber:
+                assert 180**2 < (x - 213)**2 + (y - 231)**2 < 196**2
+                count += 1
+    return count
+
+
+assert 45 <= amber_pixels(1) <= 90
+assert amber_pixels(2) == amber_pixels(3) == 0
+
+
 def extra(name):
     with Image.open(Path(sys.argv[1]) / (name + ".png")) as image:
         assert image.size == (1280, 480)

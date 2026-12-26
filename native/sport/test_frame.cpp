@@ -1,13 +1,18 @@
 // Compile the same layout for the target ABI without needing QNX Screen.
 #include "frame.h"
 struct Probe {
-    unsigned labels,segments;
+    unsigned labels,segments,pointers,peaks;
     double opacity;
     void box(double,double,double,double,unsigned,double=0) {}
     void arc(double,double,double,double,double,double,unsigned,sport::Sweep=sport::Flat) {}
     void text(const char*,int,int,int,unsigned,sport::Align=sport::Left,bool=false) { ++labels; }
     void scaleLabel(const char*,int,int,double,double,unsigned) {}
-    void tick(int,int,double,double,double,double,unsigned) {}
+    void tick(int,int,double,double start,double,double,unsigned) {
+        if(start==152) ++pointers;
+    }
+    void pointer(int,int,double,double radius,double,double,unsigned col) {
+        if(col==sport::amber && radius>180) ++peaks;
+    }
     void segment(double,double,double,double,double,unsigned,double alpha) {
         ++segments; opacity=alpha;
     }
@@ -48,7 +53,26 @@ int main() {
     trail.observe(10253,true,NAN,0);
     assert(!trail.count);
     snapshot data={};
-    Frame<Probe> frame={probe,data,cfg,trail,false,false,21.5,{}};
+    BoostHistory peak(31000);
+    peak.sample(1000,28); // expired exactly at the window boundary
+    peak.sample(31001,29);
+    peak.sample(31000,NAN);
+    assert(!peak.valid);
+    peak.sample(1001,-3);
+    assert(peak.valid && peak.psi==-3);
+    peak.sample(31000,18);
+    peak.sample(3000,21);
+    peak.sample(31000,18);
+    assert(peak.psi==21);
+    data.value[BOOST]=21;
+    Frame<Probe> frame={probe,data,cfg,trail,false,false,peak,{}};
+    frame.dial();
+    cfg.sweep=Round;
+    frame.dial();
+    assert(probe.pointers==0 && probe.peaks==2);
+    cfg.sweep=Flat;
+    frame.dial();
+    assert(probe.pointers==1 && probe.peaks==3);
     for(int page=0;page<3;page++) frame.render(page);
     assert(probe.labels>60);
 }

@@ -15,6 +15,7 @@
 #include "fullscreen.h"
 #include "render.h"
 #include "trail.h"
+#include "boost_history.h"
 
 namespace preview {
 sport::Settings settings;
@@ -73,12 +74,18 @@ static void label(int index,const char *value,unsigned band=5,bool stale=false) 
     paint(110+index,row.width,row.height,digits.pixels,nullptr,readout::colors[band]);
 }
 
+// Vary the height of successive pulls so old peaks visibly age out.
+static double boostPsi(double phase,Scene scene) {
+    if(scene==Hot) return 21.5;
+    return (26+3*cos(phase/8))*(.5+.5*sin(phase))-8;
+}
+
 static snapshot drive(double t,Scene scene,uint64_t now) {
     snapshot s={};
     s.time=now;
     if(scene==Missing) return s;
     const bool hot=scene==Hot;
-    double load=.5+.5*sin(t), boost=hot?21.5:29*load-8;
+    double load=.5+.5*sin(t), boost=boostPsi(t,scene);
     put(&s,BOOST,boost); put(&s,RPM,hot?6400:1400+4900*load);
     put(&s,SPEED,(50+68*load)/1.609344); put(&s,PEDAL,hot?100:round(100*load));
     put(&s,BRAKE,round(std::max(0.,33-90*load)));
@@ -202,7 +209,17 @@ int render(uint32_t *pixels,int page,Layout layout,Scene scene,uint64_t ms) {
                 trail.observe(at,true,.72*sin(2*phase),.43*cos(phase));
             }
         }
-        sportFrame(pixels,page,scene,s,trail);
+        // Replay a full 30 seconds including the lead-in before launch.
+        // A stale fixture has a held reading but no fresh boost samples.
+        sport::BoostHistory peak(ms+sport::BoostHistory::Duration);
+        if(scene==Drive || scene==Hot) {
+            for(uint64_t at=ms-ms%50+50;at<peak.now;at+=50) {
+                double phase=(double(at)-sport::BoostHistory::Duration)*.0008;
+                peak.sample(at,boostPsi(phase,scene));
+            }
+            peak.sample(peak.now,s.value[BOOST]);
+        }
+        sportFrame(pixels,page,scene,s,trail,peak);
         return scene==Missing?-1:int(round(s.value[SPEED]*1.609344));
     }
     for(auto &row:canvas) std::fill_n(row,W,0xff000000);

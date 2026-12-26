@@ -15,7 +15,7 @@ The AppKit toolbar sits outside the 1280 × 480 image. On Retina displays the im
 | Arrow keys or footer tabs | Change page in any mode |
 | Q | Quit |
 
-Sport opens by default. Overview combines boost, engine readings, tyres and pedals. Sprint pairs boost and speed with a G-meter. Grip pairs that meter with combined and directional G, tyres and pedals. The 7,000 RPM strip and −15 to 30 PSI scale are design choices for the simulation. The amber mark represents a simulated 21.5 PSI peak.
+Sport opens by default. Overview combines boost, engine readings, tyres and pedals. Sprint pairs boost and speed with a G-meter. Grip pairs that meter with combined and directional G, tyres and pedals. The 7,000 RPM strip and −15 to 30 PSI scale are design choices for the simulation. The amber triangle outside the boost arc points to the highest reading in the last 30 seconds. The value beneath the dial uses the selected boost unit. Sport replays 20 Hz simulated readings including a lead-in before launch. Pausing freezes the window. Stale and Missing hide the peak. Soft and Round sweeps end cleanly, while Flat retains a white line at the live reading.
 
 Open **Sport settings** to select °C or °F, km/h or mph, and PSI, bar or kPa independently for boost, oil and tyres. The defaults are °C, km/h and PSI with Soft sweep ends. macOS remembers selections locally. The original layouts and deterministic captures ignore these preferences. Pause on Overview and press B to compare sweep ends without changing the pointer position.
 
