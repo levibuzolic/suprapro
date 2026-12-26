@@ -21,6 +21,17 @@ inline void liveFooter(Canvas &out,const View &v,bool signals) {
     out.text("BACK TO EXIT",1256,453,16,muted,Right);
 }
 
+inline const char *issueName(Issue issue) {
+    switch(issue) {
+    case Issue::OutOfRange: return "Out of range";
+    case Issue::BadLength: return "Bad length";
+    case Issue::Rejected: return "Rejected";
+    case Issue::Timeout: return "Timeout";
+    case Issue::NoMatch: return "No match";
+    default: return "Invalid";
+    }
+}
+
 inline void drawSignals(Canvas &out,const View &v) {
     char buf[48];
     out.text("Engine signals",24,33,26,ink);
@@ -58,7 +69,7 @@ inline void drawSignals(Canvas &out,const View &v) {
         out.text(buf,x+313,y,22,fresh?ink:muted,Right,true);
         snprintf(buf,sizeof buf,"%u",lifetime(ch));
         out.text(buf,x+438,y,20,muted,Right,true);
-        out.text(fresh?"Fresh":invalid?"Invalid":sampled?"Expired":"–",x+590,y,19,
+        out.text(fresh?"Fresh":invalid?issueName(info.issue[ch]):sampled?"Expired":"–",x+590,y,19,
                  fresh?green:invalid||sampled?amber:muted,Right);
     }
     out.box(668,356,568,1,divider);
@@ -136,7 +147,7 @@ class Live {
                 auto route=diag.last_via();
 #endif
                 uint64_t received=nbt::app::monotonic_ms();
-                schedule.complete(r->channel,sent,received,reading.valid,reading.status);
+                schedule.complete(r->channel,sent,received,reading);
                 pthread_mutex_lock(&mutex);
                 data.update(r->channel,sent,received,reading,route);
                 pthread_mutex_unlock(&mutex);

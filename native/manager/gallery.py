@@ -11,7 +11,7 @@ prefix = "live-" if live else ""
 badge = Image.frombytes("RGB", (256, 256), (out / f"{prefix}badge.bgra").read_bytes(), "raw", "BGRX")
 badge.convert("RGBA").save(out / f"{prefix}icon.png")
 if live:
-    pages = ["live", "live-partial", "live-signals", "live-busy"]
+    pages = ["live", "live-partial", "live-signals", "live-busy", "live-afr"]
 else:
     pages = ["overview", "sprint", "grip", "apex", "orbit", "shift", "trace", "vector"]
 for i, name in enumerate(pages, start=1):

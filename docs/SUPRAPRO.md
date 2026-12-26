@@ -45,12 +45,12 @@ The command rebuilds, checks the gallery, runs the [0.43.0 packager](https://git
 
 ```sh
 ./tools/package-manager.sh --check 3
-./tools/package-manager.sh --check --live 3
+./tools/package-manager.sh --check --live 4
 ```
 
 Both checks run the host tests, compare the gallery and build the ARM payload. The pinned packager assembles the assets and manifest in a temporary directory. The check examines the signature request and stops before signing. No developer key is needed and no transfer folder is created. Use `python3 -B native/manager/test_package.py` for just the identity, permission and inventory tests.
 
-The red **SP** icon identifies the simulated app. The blue **LIVE** icon identifies the independent telemetry app. After separate authorisation, `./tools/package-manager.sh --live 3` signs Live build 3 using the local developer key and verifies the signed package. It writes `build/manager/transfer-live-3/SupraPro-live-3.nbt` and the public PEM. Live has its own increasing sequence, independent of demo builds. Check the exact app name and permissions before any transfer. The packaging command has no vehicle access.
+The red **SP** icon identifies the simulated app. The blue **LIVE** icon identifies the independent telemetry app. After separate authorisation, `./tools/package-manager.sh --live 4` signs Live build 4 using the local developer key and verifies the signed package. It writes `build/manager/transfer-live-4/SupraPro-live-4.nbt` and the public PEM. Live has its own increasing sequence, independent of demo builds. Check the exact app name and permissions before any transfer. The packaging command has no vehicle access.
 
 ## Handoff for a separately authorised parked session
 
@@ -68,17 +68,30 @@ Use the companion Supra project for the vehicle record. Check its `AGENTS.md`, `
 ./tools/build-manager.sh --live --check-gallery
 ```
 
-This builds **SupraPro Live** at `build/manager/suprapro-live`, an unsigned ARM QNX executable with Overview and Signals pages. Turn the dial to switch pages and press Back to exit. It runs the host tests with the real SDK diagnostics client and synthetic replies over a local Unix socket pair. [All four fixture frames](gallery/manager/README.md#live-overview-fixtures) carry a host-only simulation label. The build does no signing, installation or vehicle I/O. The default packaging command still targets only the demo.
+This builds **SupraPro Live** at `build/manager/suprapro-live`, an unsigned ARM QNX executable with Overview and Signals pages. Turn the dial to switch pages and press Back to exit. It runs the host tests with the real SDK diagnostics client and synthetic replies over a local Unix socket pair. [All five fixture frames](gallery/manager/README.md#live-overview-fixtures) carry a host-only simulation label. The build does no signing, installation or vehicle I/O. The default packaging command still targets only the demo.
 
-The [live descriptor](../native/manager/live.args) uses the independent app ID `suprapro-live`. Live-1 used Manager’s diagnostic bridge with `12:read`. Manager 0.43 can keep selecting a connected Ethernet gateway even when engine reads time out. Live-2 and Live-3 use the [Manager MOST bridge](https://github.com/NBTFoundry/manager/blob/v0.43.0/docs/most-bridge.md) with `show,controller,most` and exactly `rx:06.F0.050,tx:06.F0.050,ctl:06.F0`. Manager enforces the function boundary. Its review includes command transmission. The app enforces the narrower engine-read restriction.
+The [live descriptor](../native/manager/live.args) uses the independent app ID `suprapro-live`. Live-1 used Manager’s diagnostic bridge with `12:read`. Manager 0.43 can keep selecting a connected Ethernet gateway even when engine reads time out. Live-2 through Live-4 use the [Manager MOST bridge](https://github.com/NBTFoundry/manager/blob/v0.43.0/docs/most-bridge.md) with `show,controller,most` and exactly `rx:06.F0.050,tx:06.F0.050,ctl:06.F0`. Manager enforces the function boundary. Its review includes command transmission. The app enforces the narrower engine-read restriction.
 
 The [reader](../native/manager/most_reader.h) reuses SupraLink’s [tunnel framing](../native/src/most/most_proto.c) and [scalar decoders](../native/supralink/dashboard.h). It only accepts the eleven fixed single-identifier DME reads, service `0x22` and ECU `0x12`. It acquires the same cooperative diagnostic lease as stock around each request. Use Back to exit fully before opening another dashboard. Health checks never start the reader. The live app never substitutes simulated data for missing signals.
 
 Live-3 accepts outer routing and padding variations while checking the inner routine, ECU, identifier, payload width and decoded value. Its first sixteen request summaries log transport status and match counts without sensor values. A synthetic reply can reproduce a Live-2 timeout. That alone cannot identify why a particular vehicle request timed out.
 
-Turn to **Signals** to check which channels are fresh. Age starts at the request, including the wait for the reply. Expired readings have passed their limit. Invalid readings failed validation. A dash on Signals means there is no sample to age. The last request label gives the route and response time reported for that request alone. No extra requests are made for this screen.
+Turn to **Signals** to check which channels are fresh. Age starts at the request, including the wait for the reply. Expired readings have passed their limit. Readings that fail validation stay hidden. A dash on Signals means there is no sample to age. The last request label gives the route and response time reported for that request alone. No extra requests are made for this screen.
 
-Only one request runs at a time. The worker waits at least 50 ms after each reply and respects SupraLink’s minimum intervals. It asks for each signal once, then prioritises the largest fraction of lifetime used. The total response time of the last eleven completed exchanges sets a lower bound on the scheduling weights so a slow route still gets to the temperatures. The display always uses the original expiry limits. A failed read delays that channel for five seconds. A transport error delays all reads by at least two seconds. A missing channel or permission refusal stops polling.
+Live-4 distinguishes the following outcomes on Signals. These are observations of the last request for the channel. They do not establish a sensor fault.
+
+| State | Observation |
+| --- | --- |
+| Out of range | Correct response shape, but the scalar decoder rejected the value. For AFR the measured lambda must be between 0.5 and 2.0. |
+| Bad length | The matched identifier returned an unexpected number of bytes. |
+| Rejected | A negative response arrived for the requested service. |
+| Timeout | The exchange did not complete before the deadline. |
+| No match | Reports arrived but none matched the pending request before the deadline. |
+| Expired | The last valid sample exceeded the age limit. |
+
+Compare the [synthetic AFR example](gallery/manager/live-afr.png) with the observed state. Keep engine state and the stock app comparison in the private vehicle notes. A simulated failure shows how the UI behaves, without identifying the cause of a real missing value.
+
+Only one request runs at a time. The worker waits at least 50 ms after each reply and respects SupraLink’s minimum intervals. It asks for each signal once, then prioritises the largest fraction of lifetime used. The total response time of the last eleven completed exchanges sets a lower bound on the scheduling weights so a slow route still gets to the temperatures. The display always uses the original expiry limits. A failed read delays that channel for five seconds, except for a correctly framed AFR reply outside the accepted range. Live-4 keeps that channel on its normal schedule (250 ms minimum between requests). A transport error delays all reads by at least two seconds. A missing channel or permission refusal stops polling.
 
 | Maximum age | Signals |
 | --- | --- |

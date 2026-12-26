@@ -59,6 +59,64 @@ static Reading exchange(MostReader &reader,unsigned ch,Respond respond) {
     return reading;
 }
 
+// Isolate the AFR eligibility boundary without relying on other channels' order.
+static void checkAfrIssue(const Reading &bad,Issue expected,const Reading &good) {
+    bool timeout=expected==Issue::Timeout || expected==Issue::NoMatch;
+    assert(!bad.valid && bad.issue==expected);
+    assert(bad.status==(timeout?Diag::kTimeout:Diag::kOk));
+    const uint64_t sent=1000, received=sent+(timeout?2000:25);
+    const uint64_t retry=expected==Issue::OutOfRange?sent+250:received+5000;
+    Schedule schedule;
+    for(unsigned ch:instruments) if(ch!=AFR) schedule.due[ch]=retry+1;
+    assert(schedule.next(sent)==instrument(AFR));
+    schedule.complete(AFR,sent,received,bad);
+    assert(!schedule.next(retry-1));
+    assert(schedule.next(retry)==instrument(AFR));
+
+    Telemetry data;
+    data.update(AFR,500,525,good,Diag::kViaMost);
+    data.update(AFR,sent,received,bad,Diag::kViaMost);
+    auto missing=data.view(received);
+    assert(!(missing.s.valid&BIT(AFR)) && missing.info.issue[AFR]==expected);
+    schedule.complete(AFR,retry,retry+25,good);
+    data.update(AFR,retry,retry+25,good,Diag::kViaMost);
+    auto restored=data.view(retry+25);
+    assert(restored.info.issue[AFR]==Issue::None && (restored.s.valid&BIT(AFR)));
+    assert(restored.s.value[AFR]>14.69 && restored.s.value[AFR]<14.71);
+    assert(schedule.due[AFR]==retry+250);
+}
+
+static void afrRecovery(MostReader &reader) {
+    auto lambda=[&](unsigned raw) {
+        return exchange(reader,AFR,[&](uint32_t id) {
+            result(id,NBT_MOST_SENT);
+            report({0xf0,0x63,0x71,1,15,11,0x12,0,5,0x62,0x58,0x89,
+                    uint8_t(raw>>8),uint8_t(raw)});
+        });
+    };
+    auto good=lambda(4096);
+    assert(good.valid && good.issue==Issue::None);
+    // Raw lambda is scaled by 16/65535. Only 0.5 through 2.0 are usable.
+    assert(lambda(2048).valid && lambda(8191).valid);
+    for(unsigned raw:{0u,2047u,8192u,65535u})
+        checkAfrIssue(lambda(raw),Issue::OutOfRange,good);
+    checkAfrIssue(exchange(reader,AFR,[](uint32_t id) {
+        result(id,NBT_MOST_SENT);
+        report({0xf0,0x63,0x71,1,15,11,0x12,0,3,0x7f,0x22,0x31});
+    }),Issue::Rejected,good);
+    checkAfrIssue(exchange(reader,AFR,[](uint32_t id) {
+        result(id,NBT_MOST_SENT);
+        report({0xf0,0x63,0x71,1,15,11,0x12,0,4,0x62,0x58,0x89,0x10});
+    }),Issue::BadLength,good);
+    checkAfrIssue(exchange(reader,AFR,[](uint32_t id) {
+        result(id,NBT_MOST_SENT);
+        report({0xf0,0x63,0x71,1,15,11,0x12,0,5,0x62,0x48,0x07,0,2});
+    }),Issue::NoMatch,good);
+    checkAfrIssue(exchange(reader,AFR,[](uint32_t id) {
+        result(id,NBT_MOST_SENT);
+    }),Issue::Timeout,good);
+}
+
 int main() {
     alarm(10);
     unsetenv("NBT_MOST_FD");
@@ -132,8 +190,7 @@ int main() {
     assert(!busy.valid && busy.status==Diag::kBusy);
     auto refused=exchange(reader,BOOST,[](uint32_t id) { result(id,NBT_MOST_NOT_ALLOWED); });
     assert(!refused.valid && refused.status==Diag::kRefused);
-    auto silent=exchange(reader,RPM,[](uint32_t id) { result(id,NBT_MOST_SENT); });
-    assert(!silent.valid && silent.status==Diag::kTimeout);
+    afrRecovery(reader);
     auto start=std::chrono::steady_clock::now();
     auto stopped=exchange(reader,RPM,[&](uint32_t id) {
         result(id,NBT_MOST_SENT);

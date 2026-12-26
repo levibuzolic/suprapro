@@ -80,5 +80,5 @@ When the user says **“rebuild the installer”**, build the SupraLink-only T24
 
 ## SupraPro Live
 
-- Keep `./tools/build-manager.sh --live` separate from the demo and its signing path. Live-1 used the read-only DME grant. Live-2 and Live-3 use the approved single MOST function in `native/manager/live.args`. Preserve the app’s eleven-read DME allowlist, diagnostic lease and exact permission checks. Do not start diagnostics during a health check or fill unavailable channels with simulated data.
-- When changing the live or shared overview, also run `./tools/build-manager.sh --live --gallery`, inspect all four synthetic [live fixtures](docs/gallery/manager/README.md#live-overview-fixtures), commit changed images and run `./tools/build-manager.sh --live --check-gallery`.
+- Keep `./tools/build-manager.sh --live` separate from the demo and its signing path. Live-1 used the read-only DME grant. Live-2 through Live-4 use the approved single MOST function in `native/manager/live.args`. Preserve the app’s eleven-read DME allowlist, diagnostic lease and exact permission checks. Do not start diagnostics during a health check or fill unavailable channels with simulated data.
+- When changing the live or shared overview, also run `./tools/build-manager.sh --live --gallery`, inspect all synthetic [live fixtures](docs/gallery/manager/README.md#live-overview-fixtures), commit changed images and run `./tools/build-manager.sh --live --check-gallery`.

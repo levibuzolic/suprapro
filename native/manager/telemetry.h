@@ -7,7 +7,7 @@ namespace suprapro {
 using nbt::app::Diag;
 using sport::BoostHistory;
 
-// One request at a time. The bridge owns the transport and tester lease.
+// One request at a time. The MOST worker holds the shared lease per read.
 // Select only the scalars displayed on the DME overview.
 static const unsigned instruments[]={BOOST,RPM,OIL,PRESSURE,COOLANT,TRANS,INTAKE,AFR,SPEED,PEDAL,OUTSIDE};
 enum { InstrumentCount=sizeof instruments/sizeof instruments[0], RequestGap=50 };
@@ -26,6 +26,25 @@ inline unsigned lifetime(unsigned ch) {
     case SPEED: case PRESSURE: return 2000;
     default: return 5000;
     }
+}
+
+enum class Issue { None, Invalid, OutOfRange, BadLength, Rejected, Timeout, NoMatch };
+
+struct Reading {
+    Diag::Status status;
+    double value;
+    bool valid;
+    Issue issue;
+    Reading(Diag::Status status=Diag::kMalformed,double value=0,bool valid=false,Issue issue=Issue::None)
+        :status(status),value(value),valid(valid),issue(issue) {}
+};
+
+// Only a validated, correctly addressed positive response reaches this point.
+inline Reading decodeScalar(const scalar &r,const uint8_t *payload,size_t size) {
+    if(size!=r.bytes) return {Diag::kOk,0,false,Issue::BadLength};
+    double value=0;
+    if(!scalar_value(&r,payload,size,&value)) return {Diag::kOk,0,false,Issue::OutOfRange};
+    return {Diag::kOk,value,true};
 }
 
 // Keep the original minimum intervals. Prefer the channel that has used
@@ -61,23 +80,21 @@ struct Schedule {
         }
         return best;
     }
-    void complete(unsigned ch,uint64_t sent,uint64_t now,bool valid,Diag::Status status) {
+    void complete(unsigned ch,uint64_t sent,uint64_t now,const Reading &result) {
+        auto status=result.status;
         if(now>=sent && status==Diag::kOk) {
             roundTrip-=cost[slot];
             cost[slot]=now-sent>5000?5000:unsigned(now-sent);
             roundTrip+=cost[slot];
             slot=(slot+1)%InstrumentCount;
         }
-        if(!valid) due[ch]=now+5000;
+        // A correct lambda response outside the display range can recover on
+        // the next sample. Retain the normal minimum interval in that case.
+        bool transient=ch==AFR && status==Diag::kOk && result.issue==Issue::OutOfRange;
+        if(!result.valid && !transient) due[ch]=now+5000;
         if(status!=Diag::kOk)
             for(unsigned id:instruments) if(due[id]<now+2000) due[id]=now+2000;
     }
-};
-
-struct Reading {
-    Diag::Status status;
-    double value;
-    bool valid;
 };
 
 // Diag::read strips the echoed identifier and can truncate an oversized
@@ -89,13 +106,16 @@ inline Reading readInstrument(Diag &diag,const scalar &r) {
     uint8_t reply[16];
     size_t n=0;
     result.status=diag.request(r.target,uds,sizeof uds,reply,sizeof reply,&n);
-    if(result.status==Diag::kOk && n==3+r.bytes && reply[0]==0x62 &&
-       reply[1]==uds[1] && reply[2]==uds[2])
-        result.valid=scalar_value(&r,reply+3,n-3,&result.value);
+    if(result.status==Diag::kOk && n>=3) {
+        if(reply[0]==0x62 && reply[1]==uds[1] && reply[2]==uds[2])
+            return decodeScalar(r,reply+3,n-3);
+        if(reply[0]==0x7f && reply[1]==0x22) result.issue=Issue::Rejected;
+    }
     return result;
 }
 
 struct Diagnostics {
+    Issue issue[CHANNELS]={};
     uint64_t at[CHANNELS]={},sampled=0,invalid=0;
     Diag::Via route=Diag::kViaNone;
     unsigned latency=0;
@@ -122,7 +142,14 @@ struct Telemetry {
         info.route=via;
         info.latency=now>=sent?unsigned(now-sent):0;
         current.valid&=~BIT(ch);
+        info.issue[ch]=Issue::None;
         switch(result.status) {
+        case Diag::kTimeout:
+            info.sampled&=~BIT(ch);
+            info.invalid|=BIT(ch);
+            info.issue[ch]=result.issue==Issue::NoMatch?Issue::NoMatch:Issue::Timeout;
+            problem="No response";
+            return;
         case Diag::kNoRoute: problem="No gateway"; break;
         case Diag::kBusy: problem="Gateway busy"; break;
         case Diag::kNoChannel: problem="No diagnostics channel"; break;
@@ -131,7 +158,11 @@ struct Telemetry {
             problem=nullptr;
             info.invalid&=~BIT(ch);
             info.sampled&=~BIT(ch);
-            if(!result.valid || sent>now) { info.invalid|=BIT(ch); return; }
+            if(!result.valid || sent>now) {
+                info.invalid|=BIT(ch);
+                info.issue[ch]=result.issue==Issue::None?Issue::Invalid:result.issue;
+                return;
+            }
             info.sampled|=BIT(ch);
             info.at[ch]=sent;
             if(now-sent<=lifetime(ch)) {
@@ -143,10 +174,11 @@ struct Telemetry {
                 }
             }
             return;
-        default: problem="No response"; return;
+        default: problem="No response"; break;
         }
         current.valid=0;
         info.sampled=info.invalid=0;
+        for(unsigned id:instruments) info.issue[id]=Issue::None;
         count=cursor=0;
     }
 

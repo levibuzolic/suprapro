@@ -71,7 +71,7 @@ static void replay(unsigned latency) {
             }
             nextFrame+=50;
         }
-        schedule.complete(ch,now,received,true,Diag::kOk);
+        schedule.complete(ch,now,received,{Diag::kOk,1,true});
         data.update(ch,now,received,{Diag::kOk,1,true},Diag::kViaMost);
         now=received+RequestGap;
     }
@@ -85,8 +85,8 @@ static void replay(unsigned latency) {
 
 static void recovery() {
     Schedule schedule;
-    schedule.complete(RPM,100,200,false,Diag::kOk);
-    schedule.complete(BOOST,250,500,false,Diag::kBusy);
+    schedule.complete(RPM,100,200,{Diag::kOk});
+    schedule.complete(BOOST,250,500,{Diag::kBusy});
     assert(!schedule.next(2499) && schedule.next(2500));
     assert(schedule.due[RPM]==5200 && schedule.due[BOOST]==5500);
     for(auto error:{Diag::kNoChannel,Diag::kNoRoute,Diag::kBusy,Diag::kRefused}) {
@@ -157,6 +157,29 @@ int main() {
     assert(full.peak.valid && full.peak.psi>14.31 && full.peak.psi<14.32);
     assert(full.s.value[PEDAL]==55 && full.s.value[OUTSIDE]==24);
     capture("live.bgra",full);
+    {
+        Telemetry test=data;
+        auto bad=exchange(diag,AFR,65535);
+        assert(!bad.valid && bad.issue==Issue::OutOfRange);
+        test.update(AFR,1600,1625,bad,Diag::kViaMost);
+        View ten=test.view(1625);
+        assert(ten.fresh==10 && !(ten.s.valid&BIT(AFR)));
+        assert(ten.info.issue[AFR]==Issue::OutOfRange);
+        capture("live-afr.bgra",ten,true);
+        test.update(AFR,1850,1875,exchange(diag,AFR,4096),Diag::kViaMost);
+        View back=test.view(1875);
+        assert(back.fresh==11 && back.info.issue[AFR]==Issue::None);
+        assert(back.s.value[AFR]>14.69 && back.s.value[AFR]<14.71);
+        test.update(AFR,2200,4200,{Diag::kTimeout});
+        test.update(OIL,4250,4260,{Diag::kOk,96,true});
+        assert(test.view(4260).info.issue[AFR]==Issue::Timeout);
+        assert(!(test.view(4260).info.sampled&BIT(AFR)));
+        test.update(AFR,4500,4510,exchange(diag,AFR,0,0,0,false,true));
+        assert(test.view(4510).info.issue[AFR]==Issue::Rejected);
+        test.update(AFR,4800,4810,exchange(diag,AFR,4096));
+        assert(test.view(5801).info.issue[AFR]==Issue::None);
+        assert(!(test.view(5801).s.valid&BIT(AFR)));
+    }
     assert(!exchange(diag,RPM,112,4).valid && !exchange(diag,RPM,112,6).valid);
     assert(!exchange(diag,BOOST,25600,0,0,true).valid);
     assert(!exchange(diag,BOOST,25600,0,0,false,true).valid);

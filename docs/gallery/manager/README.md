@@ -20,7 +20,8 @@ These use the native telemetry renderer and **synthetic** DME replies over a loc
 
 - [All eleven channels available](live.png) shows the sampled boost peak, RPM, engine data, speed and pedal.
 - [Partial readings](live-partial.png) shows expired or rejected signals as dashes while fresh temperatures and oil pressure remain visible.
-- [Signal ages](live-signals.png) shows the same partial sample with seven fresh readings, three expired readings and an invalid RPM response.
+- [Signal ages](live-signals.png) shows the same partial sample with seven fresh readings, three expired readings and an out-of-range RPM response.
+- [AFR unavailable](live-afr.png) shows an out-of-range lambda sample while the other ten signals remain fresh.
 - [Gateway busy](live-busy.png) shows the cleared display when another tester holds the gateway.
 
 Refresh with `./tools/build-manager.sh --live --gallery` and compare with `./tools/build-manager.sh --live --check-gallery`.

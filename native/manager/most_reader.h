@@ -51,12 +51,11 @@ class MostReader {
            size<3) return false;
         if(reply[0]==0x7f) {
             if(reply[1]!=0x22 || reply[2]==0x78) return false;
-            value=error(Diag::kOk);
+            value={Diag::kOk,0,false,Issue::Rejected};
             return true;
         }
         if(reply[0]!=0x62 || reply[1]!=uint8_t(r.id>>8) || reply[2]!=uint8_t(r.id)) return false;
-        value=error(Diag::kOk);
-        value.valid=size==3+r.bytes && scalar_value(&r,reply+3,size-3,&value.value);
+        value=decodeScalar(r,reply+3,size-3);
         return true;
     }
 
@@ -106,7 +105,7 @@ public:
             uint64_t now=nbt::app::monotonic_ms();
             if(!now || now>=deadline) {
                 summary(code,reports,op,received,value.valid);
-                return error(Diag::kTimeout);
+                return {Diag::kTimeout,0,false,reports && !received?Issue::NoMatch:Issue::Timeout};
             }
             pollfd wait={fd,POLLIN,0};
             int ready=poll(&wait,1,deadline-now>25?25:int(deadline-now));
