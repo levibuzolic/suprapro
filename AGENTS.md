@@ -1,5 +1,14 @@
 # SupraLink
 
+## Fork workflow
+
+- Work in `levibuzolic/supralink` (origin). Keep `kchan438/supralink` as upstream. This fork is public. Keep private vehicle records, captures, backups, credentials, firmware and runtime inputs out of it.
+- The companion Supra project lives at `../supra` in the usual checkout. For car management, start with its `AGENTS.md`, then check `installed.md` for current versions, menu checks and recovery history. See `README.md` for coding and local clones, `catalog.md` for tooling, and `notes.md` under “SupraLink install”, “SupraLink fullscreen text” and “SupraLink development” for context. Consult `ssh.md` only for an authorised hardware session. Record vehicle outcomes in that private project.
+- Before proposing an install or update, compare the installed firmware, release channel, dashboard coexistence and rollback path with the proposed package. The upstream NC-218 recipe below targets T24081I. A successful local build does not establish compatibility with another firmware or authorise deployment.
+- For Mac UI work start with [the desktop guide](desktop/README.md). Run `./tools/preview.sh` for simulated data, then `./tools/preview.sh --capture` and inspect 1280 × 480 PNGs at 100%. Prefer °C, PSI and km/h. Keep experiments under `desktop/` and generated files under `build/preview/`. Preserve stock comparison modes. No vehicle connection is needed.
+
+## Project skills
+
 Use the smallest set of available skills that covers the request. Search the knowledge index, existing docs and relevant implementation before external research. For trivial edits proceed directly. Use project and global skills together when their evidence or workflows complement each other.
 
 | Request or symptom | Start with | Add when relevant |
