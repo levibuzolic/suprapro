@@ -11,7 +11,10 @@ namespace sport {
 typedef unsigned Color;
 enum { Width=1280, Height=480 };
 const Color ink=0xf4f6fa, muted=0xadb5c2, dim=0x788290, red=0xff3934,
-    amber=0xffba50, blue=0x68caff, line=0x2c3038, bg=0x07080a;
+    amber=0xffba50, blue=0x68caff, green=0x6bddae;
+// Keep inactive instruments visible independently of the quieter panel edges.
+const Color bg=0x07080a, surface=0x0d0f12, selectedTab=0x181b20,
+    divider=0x1f232a, track=0x2c3038, redZone=0x54201f;
 
 const int tabWidth=178, left=(Width-3*tabWidth)/2;
 enum Align { Left, Centre, Right };
@@ -35,14 +38,14 @@ template<class Canvas> struct Frame {
         return buf;
     }
     const char *press(double psi,Pressure p) { return num(pressure(psi,p),precision(p)); }
-    void panel(int x,int y,int w,int h) { out.box(x,y,w,h,0x14171c,PanelRadius); }
+    void panel(int x,int y,int w,int h) { out.box(x,y,w,h,surface,PanelRadius); }
     void header() {
         out.text("RPM",24,22,15,muted);
         out.text(num(s.value[RPM]),142,22,28,ink,Right,true);
         int n=missing()?0:int(s.value[RPM]*48/7000+.5);
         for(int i=0;i<48;i++) {
             Color col=i>=42?red:i>=38?amber:ink;
-            out.box(166+i*21,17,17,BarHeight,i<n?col:i>=42?0x54201f:line,BarRadius);
+            out.box(166+i*21,17,17,BarHeight,i<n?col:i>=42?redZone:track,BarRadius);
         }
         out.text("7000",1256,22,18,red,Right,true);
     }
@@ -53,7 +56,7 @@ template<class Canvas> struct Frame {
         const int low=u==Psi?-15:-10,high=u==Psi?30:20;
         const double step=270./(high-low);
         const double factor=u==Psi?6:u==Bar?90:.9;
-        out.arc(x,y,164,135,405,15,line,opts.sweep);
+        out.arc(x,y,164,135,405,15,track,opts.sweep);
         out.arc(x,y,178,225+pressure(25,u)*factor,405,3,red);
         if(!missing()) {
             double a=225+pressure(s.value[BOOST],u)*factor;
@@ -96,7 +99,7 @@ template<class Canvas> struct Frame {
             if(ch==INTAKE) band=limits::intake(v,5);
             if(ch==PRESSURE) band=limits::oilPressure(v,true,v-limits::oilPressureFloor(s.value[RPM],s.value[OIL]),5);
             Color col=missing()?dim:band==4?red:band==3?amber:band==1?blue:ink;
-            if(i) out.box(448,y-30,352,1,line);
+            if(i) out.box(448,y-30,352,1,divider);
             out.icon(ch,462,y,muted);
             out.text(names[i],494,y,20,muted);
             out.text(i==4?press(v,opts.oil):num(i<4?opts.degrees(v):v,i==5),744,y,36,col,Right,true);
@@ -108,14 +111,14 @@ template<class Canvas> struct Frame {
         out.text("TYRES",860,73,15,muted);
         snprintf(buf,sizeof buf,"Pressure (%s)     Temp (%s)",unit(opts.tyres),opts.degreeUnit());
         out.text(buf,1234,73,15,muted,Right);
-        out.box(860,94,374,1,line);
-        out.box(1047,113,1,148,line);
+        out.box(860,94,374,1,divider);
+        out.box(1047,113,1,148,divider);
         for(int i=0;i<4;i++) {
             int x=860+(i%2)*202,y=141+(i/2)*92;
             const char *label[]={"FL","FR","RL","RR"};
             int ch=FL_P+2*i;
             unsigned band=tires::temperatureBand(tires::defaults(),!missing(),s.value[ch+1],true);
-            Color heat=band==1?blue:band==4?red:band==2?0x6bddae:dim;
+            Color heat=band==1?blue:band==4?red:band==2?green:dim;
             out.box(x,y-20,5,40,heat,MarkerRadius);
             out.text(label[i],x+16,y,16,muted);
             out.text(press(s.value[ch],opts.tyres),x+110,y,32,ink,Right,true);
@@ -128,15 +131,15 @@ template<class Canvas> struct Frame {
             int y=329+i*46;
             double v=s.value[PEDAL+i];
             out.text(i?"BRAKE":"ACCELERATOR",860,y,15,muted);
-            const int track=158;
-            const int fill=v>=100?track:v>0?int(v*track/100+.5):0;
-            out.bar(994,y-BarHeight/2,track,BarHeight,BarRadius,fill,line,i?red:ink);
+            const int width=158;
+            const int fill=v>=100?width:v>0?int(v*width/100+.5):0;
+            out.bar(994,y-BarHeight/2,width,BarHeight,BarRadius,fill,track,i?red:ink);
             out.text(num(v),1211,y,27,ink,Right,true); out.text("%",1216,y,16,muted);
         }
     }
     void forces(int x) {
         const int y=206, radius=129;
-        for(int r=radius/3;r<=radius;r+=radius/3) out.arc(x,y,r,0,360,1.5,line);
+        for(int r=radius/3;r<=radius;r+=radius/3) out.arc(x,y,r,0,360,1.5,track);
         out.box(x-radius,y,2*radius+1,1,dim); out.box(x,y-radius,1,2*radius+1,dim);
         out.text("BRAKE",x,58,14,muted,Centre);
         out.text("ACCEL",x,355,14,muted,Centre);
@@ -157,8 +160,8 @@ template<class Canvas> struct Frame {
         double lat=live?trail.at(trail.count-1).x:0, lon=live?trail.at(trail.count-1).y:0;
         out.text(grip?(live?num(gm::length(lat,lon),2):"–"):num(opts.velocity(s.value[SPEED])),624,168,118,ink,Centre,true);
         out.text(grip?"g":opts.speedUnit(),624,235,24,muted,Centre);
-        out.box(450,275,348,1,line);
-        out.box(624,300,1,86,line);
+        out.box(450,275,348,1,divider);
+        out.box(624,300,1,86,divider);
         out.text(grip?"LATERAL":"ENGINE OIL",537,309,15,muted,Centre);
         out.text(grip?"LONGITUDINAL":"INTAKE AIR",711,309,15,muted,Centre);
         out.text(grip?(live?num(lat,2):"–"):num(opts.degrees(s.value[OIL])),537,351,46,
@@ -170,14 +173,14 @@ template<class Canvas> struct Frame {
         out.text(suffix,711,387,16,muted,Centre);
     }
     void footer(int page) {
-        out.box(0,426,Width,54,0x111318);
-        out.box(0,426,Width,1,line);
+        out.box(0,426,Width,54,surface);
+        out.box(0,426,Width,1,divider);
         const char *names[]={"Overview","Sprint","Grip"};
         for(int i=0;i<3;i++) {
             int x=left+i*tabWidth;
             Color col=i==page?ink:muted;
             if(i==page) {
-                out.box(x,427,tabWidth,53,0x24272d);
+                out.box(x,427,tabWidth,53,selectedTab);
                 out.box(x,426,tabWidth,3,red);
             }
             out.text(names[i],x+tabWidth/2,453,19,col,Centre);

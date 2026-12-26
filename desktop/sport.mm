@@ -116,7 +116,8 @@ struct Canvas {
         if(style==Soft) {
             arc(x,y,r,a,b,width,col,Flat);
             CGContextSetLineCap(c,kCGLineCapRound);
-            for(double angle:{a,b}) tick(x,y,angle,r-width/2+3,r+width/2-3,6,col);
+            const double inset=width/2-BarRadius;
+            for(double angle:{a,b}) tick(x,y,angle,r-inset,r+inset,2*BarRadius,col);
             CGContextSetLineCap(c,kCGLineCapButt);
             return;
         }

@@ -87,6 +87,26 @@ for name in ("units-1", "units-2"):
 styles = [extra(f"sweep-{i}") for i in range(3)]
 assert len(set(styles)) == 3 and styles[1] == frame("sport", 1, 0)
 assert extra("units-1") != extra("units-2")
+
+# The three pages should agree on panels, separators and unlit instruments.
+for page in (1, 2, 3):
+    with Image.open(Path(sys.argv[1]) / f"sport-{page}-0.png") as image:
+        pixel = image.getpixel
+        panel = pixel((442, 62))
+        divider = pixel((80, 426))
+        unlit = pixel((1014, 22))
+        assert panel == pixel((340, 462))
+        assert all(0 < a-b <= 10 for a, b in zip(panel[:3], pixel((0, 0))[:3]))
+        assert divider == pixel((500, 109) if page == 1 else (520, 275))
+        assert all(a < b < c for a, b, c in zip(panel[:3], divider[:3], unlit[:3]))
+        if page != 2:
+            assert panel == pixel((851, 69)) == pixel((850, 318))
+            assert divider == pixel((947, 94))
+            assert unlit == pixel((1100, 375))
+        if page != 3:
+            assert unlit == pixel((49, 231))
+
+
 # Compare antialias coverage, independent of foreground and background colour.
 def corner(pixels, x, y, direction):
     def red(x, y):
