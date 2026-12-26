@@ -1,4 +1,3 @@
-#include "badge.h"
 #include "demo.h"
 #include <cassert>
 #include <cstdio>
@@ -7,7 +6,6 @@
 using namespace suprapro;
 static uint32_t pixels[Width*Height],saved[Width*Height];
 int main() {
-    writeBadge(pixels,false);
     Demo demo;
     demo.turn(-1);
     assert(demo.page==Pages-1);

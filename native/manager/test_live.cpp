@@ -1,6 +1,5 @@
 // Exercise the SDK's actual datagram client with a local fake Manager only.
 #include "live.h"
-#include "badge.h"
 #include "nbt/diag_wire.h"
 #include <cassert>
 #include <cstdio>
@@ -118,7 +117,6 @@ static void recovery() {
 }
 
 int main() {
-    writeBadge(pixels,true);
     for(unsigned ms:{0u,25u,50u,75u,100u,150u,300u}) replay(ms);
     recovery();
     alarm(10);
