@@ -3,14 +3,6 @@
 #include "frame.h"
 
 namespace sport {
-enum LabPage { Apex, Orbit, Shift, Trace, Vector, LabCount };
-const char *const labNames[LabCount]={"Apex","Orbit","Shift","Trace","Vector"};
-enum { LabTab=156, LabLeft=(Width-LabCount*LabTab)/2 };
-inline int labTab(int x,int y) {
-    if(y<426 || y>=Height || x<LabLeft || x>=Width-LabLeft) return -1;
-    return (x-LabLeft)/LabTab;
-}
-
 // Uniform, oldest-first samples. The simulator supplies one contiguous
 // window ending at the live reading. Never draw across a gap or stale input.
 struct InputTrace {
@@ -305,7 +297,7 @@ template<class Canvas> struct LabFrame {
         case Trace: trace(history); break;
         case Vector: vector(); break;
         }
-        f.footer(page,labNames,LabCount,LabTab,true);
+        f.footer(SportTabs+page,true);
     }
 };
 }

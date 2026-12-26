@@ -116,7 +116,7 @@ for page in (1, 2, 3):
         panel = pixel((442, 62))
         divider = pixel((80, 426))
         unlit = pixel((1014, 22))
-        assert panel == pixel((340, 462))
+        assert panel == pixel((230, 462))
         assert all(0 < a-b <= 10 for a, b in zip(panel[:3], pixel((0, 0))[:3]))
         assert divider == pixel((500, 109) if page == 1 else (520, 275))
         assert all(a < b < c for a, b, c in zip(panel[:3], divider[:3], unlit[:3]))
@@ -181,6 +181,12 @@ def rgb(pixels, x, y):
     return pixels[start:start+3]
 
 
+# Sport and Lab share a continuous strip with exactly one highlighted page.
+for active in range(8):
+    pixels = frame("sport", active+1, 0) if active < 3 else frame("lab", active-2, 0)
+    for x in range(1280):
+        assert (rgb(pixels, x, 427) == bytes.fromhex("ff3934")) == (240+100*active <= x < 340+100*active)
+
 # Exercise the same five layouts across time, data states and pressure units.
 # Compare instrument content above the footer to avoid a false pass when
 # only the active tab changes.
@@ -192,8 +198,6 @@ for page in range(1, 6):
     assert len({drive, hot, stale, absent, braking}) == 5
     for u in (1, 2):
         assert extra(f"lab-units-{page}-{u}") != hot
-    for i in range(5):
-        assert (rgb(drive, 328 + i*156, 427) == bytes.fromhex("ff3934")) == (i+1 == page)
     for pixels in (stale, absent):
         assert any(rgb(pixels, x, 453) == bytes.fromhex("ffba50") for x in range(148, 240))
 assert len(lab_pages) == 5

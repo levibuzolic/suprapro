@@ -193,11 +193,13 @@ static NSBitmapImageRep *bitmap() {
         if(mode!=Lab) touring=false;
         pageMode=group;
         NSArray *names;
-        if(group==Lab) {
-            NSMutableArray *lab=[NSMutableArray array];
-            for(auto name:sport::labNames) [lab addObject:@(name)];
-            names=lab;
-        } else if(group==Sport) names=@[@"Overview",@"Sprint",@"Grip"];
+        if(group==Lab || group==Sport) {
+            NSMutableArray *labels=[NSMutableArray array];
+            int first=group==Lab?sport::SportTabs:0;
+            int count=group==Lab?sport::LabCount:sport::SportTabs;
+            for(int i=0;i<count;i++) [labels addObject:@(sport::tabNames[first+i])];
+            names=labels;
+        }
         else names=@[@"Home",@"Cooling",@"Intake",@"Ignition",@"G-meter"];
         [pages removeFromSuperview];
         pages=[self picker:names x:12 width:359];
@@ -218,9 +220,20 @@ static NSBitmapImageRep *bitmap() {
     [frame drawInRect:NSMakeRect(0,48,Width,Height) fromRect:NSZeroRect
         operation:NSCompositingOperationCopy fraction:1 respectFlipped:YES hints:nil];
 }
+- (void)selectDashboardTab:(int)tab {
+    Layout group=tab<sport::SportTabs?Sport:Lab;
+    int index=group==Lab?tab-sport::SportTabs:tab;
+    if(group==pageMode) pages.selectedSegment=index;
+    else {
+        savedPage[group]=index;
+        layoutMode.selectedSegment=group;
+    }
+    [self pickPage];
+}
 - (void)mouseDown:(NSEvent *)event {
     auto pt=[self convertPoint:event.locationInWindow fromView:nil];
     int tab=footerTab(Layout(layoutMode.selectedSegment),pt.x,pt.y-48);
+    if(tab>=0 && pageMode!=Native) return [self selectDashboardTab:tab];
     if(tab>=0) { pages.selectedSegment=tab; [self pickPage]; }
 }
 - (void)keyDown:(NSEvent *)event {
@@ -237,6 +250,11 @@ static NSBitmapImageRep *bitmap() {
     else if(key=='m') layoutMode.selectedSegment=pageMode==Lab?Sport:(layoutMode.selectedSegment+1)%4;
     else if(key=='s') scene.selectedSegment=(scene.selectedSegment+1)%4;
     else {
+        if(pageMode!=Native && (key==NSLeftArrowFunctionKey || key==NSRightArrowFunctionKey)) {
+            int tab=int(pages.selectedSegment)+(pageMode==Lab?sport::SportTabs:0);
+            int step=key==NSLeftArrowFunctionKey?-1:1;
+            return [self selectDashboardTab:(tab+step+sport::TabCount)%sport::TabCount];
+        }
         if(key>='1' && key<'1'+count) pages.selectedSegment=key-'1';
         else if(key==NSLeftArrowFunctionKey || key==NSRightArrowFunctionKey)
             pages.selectedSegment=(pages.selectedSegment+count+(key==NSLeftArrowFunctionKey?-1:1))%count;
@@ -260,8 +278,10 @@ static int captures() {
     for(int page=0;page<Pages;page++) for(auto sample:{Drive,Hot,Stale,Missing})
         for(auto mode:{Native,Centered,Stock,Sport,Lab}) @autoreleasepool {
             if(mode==Sport && page>=SportPages) continue;
-            int centre=mode==Sport?640+(page-1)*178:640+(page-2)*(mode==Lab?sport::LabTab:mode==Stock?105:96);
-            assert(footerTab(mode,centre,450)==page);
+            int tab=page+(mode==Lab?sport::SportTabs:0);
+            int centre=mode==Sport || mode==Lab?sport::TabLeft+tab*sport::TabWidth+sport::TabWidth/2:
+                       640+(page-2)*(mode==Stock?105:96);
+            assert(footerTab(mode,centre,450)==tab);
             assert(footerTab(mode,640,200)==-1);
             NSString *name=[NSString stringWithFormat:@"%s-%d-%d.png",
                 mode==Lab?"lab":mode==Sport?"sport":mode==Native?"native":mode==Centered?"centred":"stock",page+1,int(sample)];

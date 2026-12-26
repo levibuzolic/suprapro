@@ -16,7 +16,14 @@ const Color ink=0xf4f6fa, muted=0xadb5c2, dim=0x788290, red=0xff3934,
 const Color bg=0x07080a, surface=0x0d0f12, selectedTab=0x181b20,
     divider=0x1f232a, track=0x2c3038, redZone=0x54201f;
 
-const int tabWidth=178, left=(Width-3*tabWidth)/2;
+enum LabPage { Apex, Orbit, Shift, Trace, Vector, LabCount };
+enum { SportTabs=3, TabCount=SportTabs+LabCount, TabWidth=100,
+       TabLeft=(Width-TabCount*TabWidth)/2, TabTop=426 };
+const char *const tabNames[TabCount]={"Overview","Sprint","Grip","Apex","Orbit","Shift","Trace","Vector"};
+inline int dashboardTab(int x,int y) {
+    if(y<TabTop || y>=Height || x<TabLeft || x>=Width-TabLeft) return -1;
+    return (x-TabLeft)/TabWidth;
+}
 enum Align { Left, Centre, Right };
 enum { PanelRadius=14, BarHeight=10, BarRadius=3, MarkerRadius=2 };
 
@@ -220,22 +227,23 @@ template<class Canvas> struct Frame {
         out.text(suffix,537,387,16,muted,Centre);
         out.text(suffix,711,387,16,muted,Centre);
     }
-    void footer(int page,const char *const *names,int count,int width,bool afr) {
+    void footer(int page,bool afr) {
+        const int width=TabWidth;
         out.box(0,426,Width,54,surface);
         out.box(0,426,Width,1,divider);
-        for(int i=0;i<count;i++) {
-            int x=(Width-count*width)/2+i*width;
+        for(int i=0;i<TabCount;i++) {
+            int x=TabLeft+i*width;
             Color col=i==page?ink:muted;
             if(i==page) {
                 out.box(x,427,width,53,selectedTab);
                 out.box(x,426,width,3,red);
             }
-            out.text(names[i],x+width/2,453,19,col,Centre);
+            out.text(tabNames[i],x+width/2,453,18,col,Centre);
         }
         out.text(afr?num(s.value[AFR],1):num(opts.velocity(s.value[SPEED])),82,453,29,ink,Right,true);
         out.text(afr?"AFR":opts.speedUnit(),92,454,16,muted);
         if(stale || missing())
-            out.text(missing()?"NO DATA":"STALE",count>3?148:180,453,17,amber);
+            out.text(missing()?"NO DATA":"STALE",148,453,17,amber);
         out.text("OUTSIDE",1157,453,15,muted,Right);
         out.text(num(opts.degrees(s.value[OUTSIDE])),1219,453,27,ink,Right,true);
         out.text(opts.degreeUnit(),1228,453,17,muted);
@@ -247,8 +255,7 @@ template<class Canvas> struct Frame {
         if(page==0) engine(); else motion(page==2);
         if(page==1) forces(1047);
         else { tyres(); pedals(); }
-        const char *names[]={"Overview","Sprint","Grip"};
-        footer(page,names,3,tabWidth,page==1);
+        footer(page,page==1);
     }
 };
 }

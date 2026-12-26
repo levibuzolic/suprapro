@@ -173,8 +173,7 @@ static void present(uint32_t *pixels,int page,Layout layout) {
 }
 
 int footerTab(Layout layout,int x,int y) {
-    if(layout==Lab) return sport::labTab(x,y);
-    if(layout==Sport) return sportTab(x,y);
+    if(layout==Lab || layout==Sport) return sport::dashboardTab(x,y);
     if(layout==Stock) { x=x*W/Width; y=y*H/Height; }
     else { x-=54; y-=layout==Centered?17:34; }
     for(auto &button:expanded::buttonBounds) {

@@ -143,7 +143,7 @@ struct Canvas {
         }
         NSFont *font=[NSFont fontWithName:@"AvenirNext-DemiBold" size:size];
         if(!font) font=[NSFont monospacedDigitSystemFontOfSize:size weight:NSFontWeightMedium];
-        NSDictionary *attr=@{NSFontAttributeName:font, NSKernAttributeName:@0.65,
+        NSDictionary *attr=@{NSFontAttributeName:font, NSKernAttributeName:@(size<=19?0.1:0.65),
             (__bridge NSString *)kCTForegroundColorFromContextAttributeName:@YES};
         auto string=[[NSAttributedString alloc] initWithString:@(str) attributes:attr];
         auto row=CTLineCreateWithAttributedString((__bridge CFAttributedStringRef)string);
@@ -230,11 +230,6 @@ void checkSportDigits() {
                 assert(numberLine(font,@(i).stringValue,align)==numberLine(font,@"0",align));
         }
     }
-}
-
-int sportTab(int x,int y) {
-    if(y<426 || y>=Height || x<left || x>=Width-left) return -1;
-    return (x-left)/tabWidth;
 }
 
 void sportFrame(uint32_t *pixels,int page,Scene scene,const snapshot &s,const sport::Trail &trail,const sport::BoostHistory &peak,const sport::InputTrace *lab) {

@@ -17,7 +17,7 @@ The AppKit toolbar sits outside the 1280 × 480 image. On Retina displays the im
 | 1–3 in Sport | Select Overview, Sprint or Grip |
 | 1–5 in Lab | Select Apex, Orbit, Shift, Trace or Vector |
 | 1–5 in original modes | Select Home, Oil & Cooling, Intake & Fuel, Ignition or G Meter |
-| Arrow keys or footer tabs | Change page in any mode |
+| Arrow keys or footer tabs | Move through all eight Sport and Lab pages in dial order, or through the five pages in an original mode |
 | Q | Quit |
 
 ## Touring the five racing layouts

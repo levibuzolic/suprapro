@@ -118,10 +118,12 @@ int main() {
         assert(probe.fills[0]==(210*percent+50)/100);
         assert(probe.fills[1]==(210*(100-percent)+50)/100);
     }
-    assert(labTab(LabLeft-1,451)==-1 && labTab(Width-LabLeft,451)==-1);
+    assert(dashboardTab(TabLeft-1,451)==-1 && dashboardTab(Width-TabLeft,451)==-1);
+    for(int i=0;i<TabCount;i++) {
+        assert(dashboardTab(TabLeft+i*TabWidth,426)==i);
+        assert(dashboardTab(TabLeft+(i+1)*TabWidth-1,479)==i);
+    }
     for(int i=0;i<LabCount;i++) {
-        assert(labTab(LabLeft+i*LabTab,426)==i);
-        assert(labTab(LabLeft+(i+1)*LabTab-1,479)==i);
         lab.render(i,history);
     }
     probe.segments=0;

@@ -31,6 +31,10 @@ int main() {
     for(int i=0;i<Pages;i++,demo.turn(1)) {
         demo.elapsed=1000;
         assert(demo.draw(pixels));
+        for(int x=0;x<Width;x++) {
+            bool selected=x>=TabLeft+i*TabWidth && x<TabLeft+(i+1)*TabWidth;
+            assert((pixels[(TabTop+1)*Width+x]==red)==selected);
+        }
         memcpy(saved,pixels,sizeof pixels);
         assert(demo.draw(pixels) && !memcmp(pixels,saved,sizeof pixels));
         char name[48];

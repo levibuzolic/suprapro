@@ -30,7 +30,7 @@ for size in sizes:
         l, t, r, b = face.getbbox(ch, anchor='ls')
         mask = Image.new('L', (r-l, b-t))
         ImageDraw.Draw(mask).text((-l,-t), ch, font=face, fill=255, anchor='ls')
-        advance = round(face.getlength(ch)) + (1 if size <= 19 else 0)
+        advance = round(face.getlength(ch))
         rows.append((size*65536 + ord(ch), len(masks), l, t+round(.35*size), r-l, b-t, advance))
         masks.extend(mask.tobytes())
 
