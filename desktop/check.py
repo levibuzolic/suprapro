@@ -128,4 +128,27 @@ for shape in (corner(overview, 994, 324, 1), corner(overview, 1129, 324, -1),
 start = (329 * 1280 + 994) * 4
 assert braking[start] == braking[start+4] > braking[start+8]
 assert braking[start+8] == braking[start+12]
-print("PASS: 78 frames, Sport views, bar corners, sweep caps, mixed units, stock sampling")
+
+def tyre_colours(pixels):
+    colours = []
+    for y in (141, 233):
+        for x in (860, 1062):
+            start = (y * 1280 + x + 2) * 4
+            colour = pixels[start:start+3]
+            colours.append(colour)
+            # A fully covered pixel in the temperature must match its marker.
+            assert any(pixels[i:i+3] == colour for row in range(y-10, y+11)
+                       for i in range((row*1280+x+120)*4, (row*1280+x+175)*4, 4))
+    return colours
+
+
+assert tyre_colours(overview) == tyre_colours(frame("sport", 3, 0))
+for state in ("cool", "warm", "hot"):
+    colours = tyre_colours(extra("tyres-" + state))
+    assert len(set(colours)) == 4
+    if state == "warm":
+        assert all(g > max(r, b) for r, g, b in colours)
+    if state == "hot":
+        assert colours[-1] == bytes.fromhex("ff3934")
+assert tyre_colours(frame("sport", 1, 2)) == [bytes.fromhex("788290")] * 4
+print("PASS: 81 frames, tyre colours, bar corners, sweep caps, mixed units, stock sampling")

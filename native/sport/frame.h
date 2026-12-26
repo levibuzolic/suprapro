@@ -11,7 +11,7 @@ namespace sport {
 typedef unsigned Color;
 enum { Width=1280, Height=480 };
 const Color ink=0xf4f6fa, muted=0xadb5c2, dim=0x788290, red=0xff3934,
-    amber=0xffba50, blue=0x68caff, green=0x6bddae;
+    amber=0xffba50, blue=0x68caff, green=0x62e988;
 // Keep inactive instruments visible independently of the quieter panel edges.
 const Color bg=0x07080a, surface=0x0d0f12, selectedTab=0x181b20,
     divider=0x1f232a, track=0x2c3038, redZone=0x54201f;
@@ -20,6 +20,33 @@ const int tabWidth=178, left=(Width-3*tabWidth)/2;
 enum Align { Left, Centre, Right };
 enum { PanelRadius=14, BarHeight=10, BarRadius=3, MarkerRadius=2 };
 
+
+// Interpolate the sensor reading before display rounding. Never normalise
+// against the other wheels: a given temperature always has the same colour.
+inline Color blend(Color a,Color b,double fraction) {
+    Color result=0;
+    for(unsigned shift=0;shift<=16;shift+=8) {
+        double from=(a>>shift)&255, to=(b>>shift)&255;
+        result|=unsigned(from+(to-from)*fraction+.5)<<shift;
+    }
+    return result;
+}
+
+inline Color tyreColour(const tires::Settings &limits,double celsius,bool fresh) {
+    unsigned band=tires::temperatureBand(limits,fresh,celsius,true);
+    if(!band) return dim;
+    if(band==4) return red;
+    // Match the point where the rounded Celsius readout first shows Hot.
+    double warm=tires::warmStartC(limits), hot=tires::celsiusFromF(limits.hotF)-.5;
+    double t=(celsius-warm)/(hot-warm);
+    const Color teal=0x46e3bd, lime=0xade663;
+    if(t<=-.6) return blue;
+    if(t<0) return blend(blue,teal,(t+.6)/.6);
+    if(t<.32) return blend(teal,green,t/.32);
+    if(t<.64) return blend(green,lime,(t-.32)/.32);
+    if(t<.84) return blend(lime,amber,(t-.64)/.20);
+    return blend(amber,red,(t-.84)/.16);
+}
 
 // Canvas supplies the platform primitives. No Foundation, STL or heap storage.
 template<class Canvas> struct Frame {
@@ -117,13 +144,16 @@ template<class Canvas> struct Frame {
             int x=860+(i%2)*202,y=141+(i/2)*92;
             const char *label[]={"FL","FR","RL","RR"};
             int ch=FL_P+2*i;
-            unsigned band=tires::temperatureBand(tires::defaults(),!missing(),s.value[ch+1],true);
-            Color heat=band==1?blue:band==4?red:band==2?green:dim;
+            double celsius=s.value[ch+1];
+            bool present=!missing() && (s.valid&BIT(ch+1));
+            Color heat=tyreColour(tires::defaults(),celsius,present);
+            bool valid=heat!=dim;
+            if(stale) heat=dim;
             out.box(x,y-20,5,40,heat,MarkerRadius);
             out.text(label[i],x+16,y,16,muted);
             out.text(press(s.value[ch],opts.tyres),x+110,y,32,ink,Right,true);
-            if(band) snprintf(buf,sizeof buf,"%.0f°",opts.degrees(s.value[ch+1]));
-            out.text(band?buf:"–",x+175,y,27,heat,Right,true);
+            if(valid) snprintf(buf,sizeof buf,"%.0f°",opts.degrees(celsius));
+            out.text(valid?buf:"–",x+175,y,27,heat,Right,true);
         }
     }
     void pedals() {

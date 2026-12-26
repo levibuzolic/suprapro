@@ -172,6 +172,9 @@ static int captures() {
             if(!capture(name,page,mode,sample)) return 1;
         }
     if(!capture(@"pedals.png",0,Sport,Drive,5625)) return 1;
+    if(!capture(@"tyres-cool.png",0,Sport,Drive,46000) ||
+       !capture(@"tyres-warm.png",0,Sport,Drive,6000) ||
+       !capture(@"tyres-hot.png",0,Sport,Drive,16000)) return 1;
     for(auto style:{sport::Flat,sport::Soft,sport::Round}) {
         settings.sweep=style;
         NSString *name=[NSString stringWithFormat:@"sweep-%d.png",int(style)];

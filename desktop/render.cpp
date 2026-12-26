@@ -208,6 +208,13 @@ int render(uint32_t *pixels,int page,Layout layout,Scene scene,uint64_t ms) {
     double t=scene==Stale?1.:ms*.0008;
     auto s=drive(t,scene,ms+1000);
     if(layout==Sport) {
+        // A minute-long synthetic temperature cycle. Keep the 3 °C wheel
+        // offsets visible through the cold, warm and hot transitions.
+        if(scene==Drive) {
+            double phase=(double(ms)-1000)*6.283185307179586/60000;
+            double change=15*sin(phase)+5*(1-cos(phase));
+            for(int i=0;i<4;i++) s.value[FL_T+2*i]+=change;
+        }
         // Deterministic 20 Hz fixture. Replay a rolling window of source
         // timestamps so pausing and changing layout never adds a sample.
         sport::Trail trail;

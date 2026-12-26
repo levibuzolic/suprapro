@@ -36,6 +36,18 @@ int main() {
     assert(cfg.velocity(60)==60 && cfg.degrees(100)==212);
     assert(fabs(pressure(14.5037738,Bar)-1)<.00001);
     assert(fabs(pressure(14.5037738,KPa)-100)<.00001);
+    const tires::Settings limits=tires::defaults();
+    assert(tyreColour(limits,40,false)==dim && tyreColour(limits,NAN,true)==dim);
+    assert(tyreColour(limits,15,true)==blue && tyreColour(limits,59.5,true)==red);
+    assert(tyreColour(limits,40,true)!=tyreColour(limits,40.5,true));
+    for(int c=21;c<60;c++) {
+        Color shade=tyreColour(limits,c,true);
+        assert(shade!=tyreColour(limits,c-1,true));
+        if(c>=35 && c<=50) {
+            unsigned g=(shade>>8)&255;
+            assert(g>(shade>>16) && g>(shade&255));
+        }
+    }
     Trail trail;
     for(unsigned t=0;t<=10000;t++) {
         trail.observe(t,true,.5,.4);
