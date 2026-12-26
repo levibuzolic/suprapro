@@ -5,13 +5,74 @@
 #include <unistd.h>
 
 namespace suprapro {
-inline bool drawLive(uint32_t *pixels,const View &view) {
+inline void liveFooter(Canvas &out,const View &v,bool signals) {
+    out.box(0,426,Width,54,surface);
+    out.box(0,426,Width,1,divider);
+    int x=signals?640:480;
+    out.box(x,427,160,53,selectedTab);
+    out.box(x,426,160,3,red);
+    out.text("Overview",560,453,18,signals?muted:ink,Centre);
+    out.text("Signals",720,453,18,signals?ink:muted,Centre);
+    out.text(v.status,24,453,20,v.s.valid?muted:amber);
+    out.text("BACK TO EXIT",1256,453,16,muted,Right);
+}
+
+inline void drawSignals(Canvas &out,const View &v) {
+    char buf[48];
+    out.text("Engine signals",24,33,26,ink);
+    snprintf(buf,sizeof buf,"%u / %u fresh",v.fresh,unsigned(InstrumentCount));
+    out.text(buf,260,34,20,v.fresh==InstrumentCount?green:amber);
+    const Diagnostics &info=v.info;
+    if(info.route!=Diag::kViaNone) {
+        snprintf(buf,sizeof buf,"Last request    %s    %u ms",info.route==Diag::kViaMost?"MOST":"Gateway",info.latency);
+        out.text(buf,1256,34,19,muted,Right);
+    }
+    struct Row { unsigned channel; const char *name; };
+    const Row rows[]={{BOOST,"Boost"},{RPM,"Engine speed"},{PEDAL,"Accelerator"},
+        {AFR,"Air–fuel ratio"},{SPEED,"Speed"},{PRESSURE,"Oil pressure"},
+        {OIL,"Engine oil"},{COOLANT,"Coolant"},{TRANS,"Gearbox"},{INTAKE,"Intake air"},{OUTSIDE,"Outside"}};
+    static_assert(sizeof rows/sizeof rows[0]==InstrumentCount,"Missing signal row");
+    for(int col=0;col<2;col++) {
+        int x=22+624*col;
+        out.box(x,65,612,344,surface,PanelRadius);
+        out.text(col?"TEMPERATURES":"DRIVING",x+22,88,15,muted);
+        out.text("AGE (ms)",x+313,88,15,muted,Right);
+        out.text("LIMIT (ms)",x+438,88,15,muted,Right);
+        out.text("STATE",x+590,88,15,muted,Right);
+        out.box(x+22,110,568,1,divider);
+    }
+    for(unsigned i=0;i<InstrumentCount;i++) {
+        unsigned ch=rows[i].channel;
+        int x=i<6?22:646,y=135+49*(i%6);
+        bool fresh=v.s.valid&BIT(ch),invalid=info.invalid&BIT(ch);
+        bool sampled=(info.sampled&BIT(ch)) && info.at[ch]<=v.s.time;
+        out.text(rows[i].name,x+22,y,20,ink);
+        if(sampled) {
+            uint64_t age=v.s.time-info.at[ch];
+            snprintf(buf,sizeof buf,age>99999?"99999+":"%u",unsigned(age));
+        } else snprintf(buf,sizeof buf,"–");
+        out.text(buf,x+313,y,22,fresh?ink:muted,Right,true);
+        snprintf(buf,sizeof buf,"%u",lifetime(ch));
+        out.text(buf,x+438,y,20,muted,Right,true);
+        out.text(fresh?"Fresh":invalid?"Invalid":sampled?"Expired":"–",x+590,y,19,
+                 fresh?green:invalid||sampled?amber:muted,Right);
+    }
+    out.box(668,356,568,1,divider);
+    out.text("Age starts when the request is sent.",668,382,17,muted);
+}
+
+inline bool drawLive(uint32_t *pixels,const View &view,bool signals=false) {
     Canvas out(pixels);
     const snapshot &s=view.s;
     Settings opts;
     Trail trail;
     Frame<Canvas> frame={out,s,opts,trail,false,false,view.peak,{}};
     out.box(0,0,Width,Height,bg);
+    liveFooter(out,view,signals);
+    if(signals) {
+        drawSignals(out,view);
+        return !out.missingGlyph;
+    }
     frame.unavailable=!(s.valid&BIT(RPM));
     frame.header();
     frame.unavailable=!(s.valid&BIT(BOOST));
@@ -32,10 +93,6 @@ inline bool drawLive(uint32_t *pixels,const View &view) {
     out.text("Outside",860,375,20,muted);
     out.text(frame.num(opts.degrees(s.value[OUTSIDE])),1204,375,28,ink,Right,true);
     out.text(opts.degreeUnit(),1212,375,16,muted);
-    out.box(0,427,Width,53,surface);
-    out.text("SUPRAPRO",24,453,20,ink);
-    out.text(view.status,640,453,20,s.valid?muted:amber,Centre);
-    out.text("BACK TO EXIT",1256,453,16,muted,Right);
     return !out.missingGlyph;
 }
 
@@ -44,7 +101,7 @@ class Live {
     Telemetry data;
     pthread_t thread;
     pthread_mutex_t mutex;
-    bool running=false,stop=false;
+    bool running=false,stop=false,signals=false;
 
     static void *worker(void *context) {
         static_cast<Live *>(context)->poll();
@@ -57,15 +114,13 @@ class Live {
             const scalar *r=schedule.next(sent);
             if(r) {
                 Reading reading=readInstrument(diag,*r);
+                uint64_t received=nbt::app::monotonic_ms();
+                schedule.complete(r->channel,sent,received,reading.valid,reading.status);
                 pthread_mutex_lock(&mutex);
-                data.update(r->channel,sent,nbt::app::monotonic_ms(),reading);
+                data.update(r->channel,sent,received,reading,diag.last_via());
                 pthread_mutex_unlock(&mutex);
                 if(reading.status==Diag::kCancelled || reading.status==Diag::kNoChannel ||
                    reading.status==Diag::kRefused) break;
-                if(!reading.valid) schedule.due[r->channel]=sent+5000;
-                if(reading.status!=Diag::kOk) {
-                    for(unsigned ch:instruments) schedule.due[ch]=nbt::app::monotonic_ms()+2000;
-                }
             }
             usleep(RequestGap*1000);
             pthread_mutex_lock(&mutex);
@@ -91,11 +146,12 @@ public:
         else if(pthread_create(&thread,nullptr,worker,this)) data.problem="Worker unavailable";
         else running=true;
     }
+    void turn(int steps) { if(steps%2) signals=!signals; }
     bool draw(uint32_t *pixels) {
         pthread_mutex_lock(&mutex);
         View view=data.view(nbt::app::monotonic_ms());
         pthread_mutex_unlock(&mutex);
-        return drawLive(pixels,view);
+        return drawLive(pixels,view,signals);
     }
 };
 }

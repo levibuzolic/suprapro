@@ -8,7 +8,7 @@ out, mode = Path(sys.argv[1]), sys.argv[2]
 gallery = Path("docs/gallery/manager")
 live = "--live" in sys.argv
 if live:
-    pages = ["live", "live-partial"]
+    pages = ["live", "live-partial", "live-signals", "live-busy"]
 else:
     badge = Image.frombytes("RGB", (256, 256), (out / "badge.bgra").read_bytes(), "raw", "BGRX")
     badge.convert("RGBA").save(out / "icon.png")

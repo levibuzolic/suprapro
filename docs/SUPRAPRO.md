@@ -57,13 +57,15 @@ Use the companion Supra project for the vehicle record. Check its `AGENTS.md`, `
 ./tools/build-manager.sh --live --check-gallery
 ```
 
-This builds **SupraPro Live** at `build/manager/suprapro-live`, an unsigned ARM QNX executable with one overview and Back to exit. It runs the host tests with the real SDK diagnostics client and synthetic replies over a local Unix socket pair. [Both fixture frames](gallery/manager/README.md#live-overview-fixtures) carry a host-only simulation label. The build does no signing, installation or vehicle I/O. The existing package command still builds only the demo.
+This builds **SupraPro Live** at `build/manager/suprapro-live`, an unsigned ARM QNX executable with Overview and Signals pages. Turn the dial to switch pages and press Back to exit. It runs the host tests with the real SDK diagnostics client and synthetic replies over a local Unix socket pair. [All four fixture frames](gallery/manager/README.md#live-overview-fixtures) carry a host-only simulation label. The build does no signing, installation or vehicle I/O. The existing package command still builds only the demo.
 
 The SDK’s [runner cannot use diagnostics](https://github.com/NBTFoundry/sdk/blob/1f5d80e9dbb338fc4f04b935178fa97714adef05/docs/native-apps.md). The [live descriptor](../native/manager/live.args) therefore uses its own identity `suprapro-live`, bridge 1.8, `show,controller,diag` and `12:read`. The [Manager bridge](https://github.com/NBTFoundry/manager/blob/v0.43.0/docs/diag-bridge.md) owns gateway selection, MOST fallback and tester leases. Only user mode starts a worker after video and readiness succeed. Health checks draw offline and send heartbeats. Back and Manager shutdown cancel pending reads.
 
 The worker uses [SupraLink’s scalar definitions and decoders](../native/supralink/dashboard.h) without starting its independent collector or attaching to its private pipes. It issues only single-identifier service `0x22` reads to DME `0x12`. The class grant permits more services than the app uses. Each reply must have the correct positive service, identifier, exact payload width and a valid decoded value. A missing, rejected or expired channel shows a dash. The live app has no simulation fallback. It omits tyres, brakes, G forces and other sources outside this grant.
 
-One request is in flight at a time with a 50 ms gap after each reply. The 20 Hz display rate is independent of sampling. A full round of eleven due channels takes at least 550 ms plus response times. At 300 ms per MOST read that would take about 3.85 seconds, so faster signals could repeatedly disappear and peaks can be missed. The schedule skips channels until their SupraLink interval elapses. Freshness is measured from request start.
+Turn to **Signals** to check which channels are fresh. Age starts at the request, including the wait for the reply. Expired readings have passed their limit. Invalid readings failed validation. A dash on Signals means there is no sample to age. The last request label gives the route and response time reported for that request alone. No extra requests are made for this screen.
+
+Only one request runs at a time. The worker waits at least 50 ms after each reply and respects SupraLink’s minimum intervals. It asks for each signal once, then prioritises the largest fraction of lifetime used. The total response time of the last eleven completed exchanges sets a lower bound on the scheduling weights so a slow route still gets to the temperatures. The display always uses the original expiry limits. A failed read delays that channel for five seconds. A transport error delays all reads by at least two seconds. A missing channel or permission refusal stops polling.
 
 | Maximum age | Signals |
 | --- | --- |
@@ -72,3 +74,17 @@ One request is in flight at a time with a 50 ms gap after each reply. The 20 Hz 
 | 5 seconds | Engine oil, coolant, gearbox, intake and outside temperatures |
 
 The 30-second marker uses only observed boost samples and hides when boost expires. The original boost decoder subtracts a fixed 1.013 bar reference. Treat all values and warnings as unverified on this firmware. A separately authorised parked test would need to check gateway contention with other diagnostic dashboards closed, signal availability, scale, latency, shutdown and recovery. Keep vehicle observations in the companion project.
+
+
+### Offline timing checks
+
+The live test replays two minutes per fixed reply delay, sampling the screen state every 50 ms after a 10-second warm-up. The table compares the original round-robin order (8ece5e0) with the current scheduler. Each count is the number of frames with fresh boost. These are synthetic timings, independent of the car and host CPU speed.
+
+| Reply time | Original | Current | Longest current gap between boost requests |
+| --- | --- | --- | --- |
+| 50 ms | 2095 / 2199 | 2199 / 2199 | 600 ms |
+| 75 ms | 1590 / 2199 | 2199 / 2199 | 750 ms |
+| 100 ms | 1324 / 2199 | 2145 / 2199 | 1050 ms |
+| 300 ms | 427 / 2200 | 510 / 2200 | 3500 ms |
+
+A slow route can still miss peaks and leave gaps. During the parked test, check the route and how often readings expire before drawing conclusions from a peak. Verify that Back returns control to Manager and that the other installed dashboards still open separately.

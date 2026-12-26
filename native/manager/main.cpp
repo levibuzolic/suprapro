@@ -22,7 +22,7 @@ struct Controls {
     const char *status="SupraPro Live";
     void start() { screen.start(); }
     void advance(uint64_t) {}
-    void input(const controller::Event &) {}
+    void input(const controller::Event &event) { screen.turn(event.rotation); }
     bool redraw() const { return true; }
 #else
     Demo screen;

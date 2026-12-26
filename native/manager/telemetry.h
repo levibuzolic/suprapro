@@ -20,22 +20,6 @@ inline const scalar *instrument(unsigned ch) {
     return nullptr;
 }
 
-struct Schedule {
-    unsigned cursor=0;
-    uint64_t due[CHANNELS]={};
-    const scalar *next(uint64_t now) {
-        for(unsigned i=0;i<InstrumentCount;i++) {
-            unsigned ch=instruments[cursor++%InstrumentCount];
-            const scalar *r=instrument(ch);
-            if(r && due[ch]<=now) {
-                due[ch]=now+r->interval;
-                return r;
-            }
-        }
-        return nullptr;
-    }
-};
-
 inline unsigned lifetime(unsigned ch) {
     switch(ch) {
     case BOOST: case RPM: case PEDAL: case AFR: return 1000;
@@ -43,6 +27,52 @@ inline unsigned lifetime(unsigned ch) {
     default: return 5000;
     }
 }
+
+// Keep the original minimum intervals. Prefer the channel that has used
+// the largest fraction of its lifetime, breaking ties in rotation order.
+// The last eleven reply times put a floor under the weighting on a slow
+// bridge, so the shortest-lived signals cannot crowd out the rest.
+struct Schedule {
+    unsigned cursor=0,slot=0;
+    uint64_t due[CHANNELS]={},last[CHANNELS]={},seen=0;
+    unsigned cost[InstrumentCount]={},roundTrip=0;
+
+    const scalar *next(uint64_t now) {
+        const scalar *best=nullptr;
+        unsigned winner=0;
+        double score=0;
+        for(unsigned i=0;i<InstrumentCount;i++) {
+            unsigned index=(cursor+i)%InstrumentCount;
+            unsigned ch=instruments[index];
+            if(now<due[ch]) continue;
+            const scalar *r=instrument(ch);
+            if(!r) continue;
+            if(!(seen&BIT(ch))) { best=r; winner=index; break; }
+            unsigned weight=lifetime(ch);
+            if(roundTrip>weight) weight=roundTrip;
+            double age=double(now-last[ch])/weight;
+            if(!best || age>score) { best=r; winner=index; score=age; }
+        }
+        if(best) {
+            cursor=(winner+1)%InstrumentCount;
+            seen|=BIT(best->channel);
+            last[best->channel]=now;
+            due[best->channel]=now+best->interval;
+        }
+        return best;
+    }
+    void complete(unsigned ch,uint64_t sent,uint64_t now,bool valid,Diag::Status status) {
+        if(now>=sent && status==Diag::kOk) {
+            roundTrip-=cost[slot];
+            cost[slot]=now-sent>5000?5000:unsigned(now-sent);
+            roundTrip+=cost[slot];
+            slot=(slot+1)%InstrumentCount;
+        }
+        if(!valid) due[ch]=now+5000;
+        if(status!=Diag::kOk)
+            for(unsigned id:instruments) if(due[id]<now+2000) due[id]=now+2000;
+    }
+};
 
 struct Reading {
     Diag::Status status;
@@ -65,7 +95,15 @@ inline Reading readInstrument(Diag &diag,const scalar &r) {
     return result;
 }
 
+struct Diagnostics {
+    uint64_t at[CHANNELS]={},sampled=0,invalid=0;
+    Diag::Via route=Diag::kViaNone;
+    unsigned latency=0;
+};
+
 struct View {
+    Diagnostics info;
+    unsigned fresh=0;
     snapshot s={};
     BoostHistory peak;
     const char *status;
@@ -77,10 +115,12 @@ struct Telemetry {
     Sample history[BoostHistory::Duration/RequestGap+1];
     unsigned cursor=0,count=0;
     snapshot current={};
-    uint64_t stamp[CHANNELS]={};
+    Diagnostics info;
     const char *problem=nullptr;
 
-    void update(unsigned ch,uint64_t sent,uint64_t now,Reading result) {
+    void update(unsigned ch,uint64_t sent,uint64_t now,Reading result,Diag::Via via=Diag::kViaNone) {
+        info.route=via;
+        info.latency=now>=sent?unsigned(now-sent):0;
         current.valid&=~BIT(ch);
         switch(result.status) {
         case Diag::kNoRoute: problem="No gateway"; break;
@@ -89,9 +129,13 @@ struct Telemetry {
         case Diag::kRefused: problem="Access refused"; break;
         case Diag::kOk:
             problem=nullptr;
-            if(result.valid && sent<=now && now-sent<=lifetime(ch)) {
+            info.invalid&=~BIT(ch);
+            info.sampled&=~BIT(ch);
+            if(!result.valid || sent>now) { info.invalid|=BIT(ch); return; }
+            info.sampled|=BIT(ch);
+            info.at[ch]=sent;
+            if(now-sent<=lifetime(ch)) {
                 put(&current,ch,result.value);
-                stamp[ch]=sent;
                 if(ch==BOOST) {
                     history[cursor]={sent,result.value};
                     cursor=(cursor+1)%(sizeof history/sizeof history[0]);
@@ -102,23 +146,25 @@ struct Telemetry {
         default: problem="No response"; return;
         }
         current.valid=0;
+        info.sampled=info.invalid=0;
         count=cursor=0;
     }
 
     View view(uint64_t now) const {
         View v(now);
-        unsigned available=0;
+        v.info=info;
         for(unsigned ch:instruments) {
-            if((current.valid&BIT(ch)) && now>=stamp[ch] && now-stamp[ch]<=lifetime(ch)) {
+            if((current.valid&BIT(ch)) && now>=info.at[ch] && now-info.at[ch]<=lifetime(ch)) {
                 put(&v.s,ch,current.value[ch]);
-                ++available;
+                ++v.fresh;
             }
         }
         if(v.s.valid&BIT(BOOST))
             for(unsigned i=0;i<count;i++) v.peak.sample(history[i].at,history[i].psi);
         if(problem) v.status=problem;
-        else if(available) v.status=available==InstrumentCount?"DME connected":"Partial data";
-        else if(current.valid) v.status="Stale data";
+        else if(v.fresh) v.status=v.fresh==InstrumentCount?"DME connected":"Partial data";
+        else if(info.sampled) v.status="Stale data";
+        else if(info.invalid) v.status="No valid readings";
         return v;
     }
 };

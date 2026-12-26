@@ -32,20 +32,101 @@ static Reading exchange(Diag &diag,unsigned ch,unsigned raw,int length=0,unsigne
     return result;
 }
 
-static void capture(const char *path,const View &v) {
-    assert(drawLive(pixels,v));
+static void capture(const char *path,const View &v,bool signals=false) {
+    assert(drawLive(pixels,v,signals));
     Canvas canvas(pixels);
-    canvas.text("SIMULATED",245,453,20,amber);
+    canvas.text("SIMULATED",910,453,20,amber);
     FILE *out=fopen(path,"wb");
     assert(out && fwrite(pixels,sizeof pixels,1,out)==1 && !fclose(out));
 }
 
+// A virtual clock keeps multi-minute timing tests independent of host load.
+// Sample every 50 ms like the display, including time spent awaiting replies.
+static void replay(unsigned latency) {
+    Schedule schedule;
+    Telemetry data;
+    uint64_t previous[CHANNELS]={},nextFrame=0;
+    unsigned reads[CHANNELS]={},frames=0,boost=0,all=0,longest=0;
+    for(uint64_t now=0;now<120000;) {
+        const scalar *r=schedule.next(now);
+        if(!r) { now+=RequestGap; continue; }
+        unsigned ch=r->channel;
+        if(reads[ch]++) {
+            assert(now-previous[ch]>=r->interval);
+            if(ch==BOOST && now>10000 && now-previous[ch]>longest)
+                longest=unsigned(now-previous[ch]);
+        }
+        previous[ch]=now;
+        uint64_t received=now+latency;
+        while(nextFrame<received) {
+            if(nextFrame>=10000) {
+                View v=data.view(nextFrame);
+                ++frames;
+                if(v.s.valid&BIT(BOOST)) ++boost;
+                if(v.fresh==InstrumentCount) ++all;
+                assert(v.peak.valid==bool(v.s.valid&BIT(BOOST)));
+                for(unsigned id:instruments)
+                    if(v.s.valid&BIT(id)) assert(nextFrame-v.info.at[id]<=lifetime(id));
+            }
+            nextFrame+=50;
+        }
+        schedule.complete(ch,now,received,true,Diag::kOk);
+        data.update(ch,now,received,{Diag::kOk,1,true},Diag::kViaMost);
+        now=received+RequestGap;
+    }
+    for(unsigned id:instruments) assert(reads[id]>10);
+    assert(frames>2000 && boost>0);
+    if(latency<=75) assert(all==frames && longest<=800);
+    if(latency==300) assert(boost<frames && longest<=3500);
+    printf("Synthetic %u ms replies: boost fresh %u/%u frames, all fresh %u, longest boost gap %u ms\n",
+           latency,boost,frames,all,longest);
+}
+
+static void recovery() {
+    Schedule schedule;
+    schedule.complete(RPM,100,200,false,Diag::kOk);
+    schedule.complete(BOOST,250,500,false,Diag::kBusy);
+    assert(!schedule.next(2499) && schedule.next(2500));
+    assert(schedule.due[RPM]==5200 && schedule.due[BOOST]==5500);
+    for(auto error:{Diag::kNoChannel,Diag::kNoRoute,Diag::kBusy,Diag::kRefused}) {
+        Telemetry data;
+        data.update(BOOST,1000,1050,{Diag::kOk,15,true},Diag::kViaGateway);
+        assert(data.view(2000).peak.valid && !data.view(2001).peak.valid);
+        data.update(RPM,2200,2300,{error,0,false});
+        View lost=data.view(2300);
+        assert(!lost.s.valid && !lost.info.sampled && !lost.peak.valid);
+        data.update(BOOST,5000,5300,{Diag::kOk,3,true},Diag::kViaMost);
+        View back=data.view(5300);
+        assert(back.fresh==1 && back.peak.valid && back.peak.psi==3);
+        assert(back.info.route==Diag::kViaMost && back.info.latency==300);
+    }
+    Telemetry data;
+    data.update(BOOST,5000,5300,{Diag::kOk,3,true});
+    data.update(BOOST,6000,7001,{Diag::kOk,28,true});
+    assert(!data.view(7001).peak.valid);
+    data.update(BOOST,7100,7101,{Diag::kOk,2,true});
+    assert(data.view(7101).peak.psi==3);
+    // Fill and wrap the history, then expire the maximum at exactly 30 s.
+    for(unsigned i=0;i<=700;i++) {
+        uint64_t t=8000+i*RequestGap;
+        data.update(BOOST,t,t,{Diag::kOk,i==100?18.:4.,true});
+        if(i==699) assert(data.view(t).peak.psi==18);
+        if(i==700) assert(data.view(t).peak.psi==4);
+    }
+}
+
 int main() {
+    for(unsigned ms:{0u,25u,50u,75u,100u,150u,300u}) replay(ms);
+    recovery();
     alarm(10);
     unsetenv("NBT_DIAG_FD");
     Live missing;
     missing.start();
-    assert(missing.draw(pixels));
+    assert(missing.draw(pixels) && pixels[427*Width+480]==red);
+    missing.turn(1);
+    assert(missing.draw(pixels) && pixels[427*Width+640]==red);
+    missing.turn(-1);
+    assert(missing.draw(pixels) && pixels[427*Width+480]==red);
     int ends[2];
     assert(socketpair(AF_UNIX,SOCK_DGRAM,0,ends)==0);
     peer=ends[1];
@@ -80,11 +161,13 @@ int main() {
     assert(!exchange(diag,RPM,65535).valid && !exchange(diag,TRANS,255).valid);
     assert(!exchange(diag,PEDAL,4001).valid);
     assert(!data.view(999).s.valid);
-    data.update(RPM,1700,1701,exchange(diag,RPM,65535));
-    assert(!(data.view(1701).s.valid&BIT(RPM)));
+    Reading invalid=exchange(diag,RPM,65535);
+    data.update(RPM,1700,1775,invalid,diag.last_via());
+    assert(!(data.view(1775).s.valid&BIT(RPM)));
     View partial=data.view(2600);
     assert(!partial.peak.valid && !(partial.s.valid&BIT(BOOST)) && partial.s.valid&BIT(OIL));
     capture("live-partial.bgra",partial);
+    capture("live-signals.bgra",partial,true);
     assert(!data.view(7000).s.valid);
     data.update(BOOST,7000,9000,exchange(diag,BOOST,30000));
     assert(!data.view(9000).peak.valid);
@@ -92,6 +175,7 @@ int main() {
     assert(data.view(30999).peak.psi==full.peak.psi && data.view(31000).peak.psi<0);
     data.update(RPM,31000,31000,exchange(diag,RPM,0,0,NBT_DIAG_BUSY));
     assert(!data.view(31000).s.valid);
+    capture("live-busy.bgra",data.view(31000));
     // A pending request must not block Back or a Manager stop.
     {
         Live app;
