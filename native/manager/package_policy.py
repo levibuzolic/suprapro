@@ -1,0 +1,66 @@
+"""Exact identities and minimum grants for our two independent Manager apps."""
+from typing import NamedTuple
+
+
+class Profile(NamedTuple):
+    app: str
+    name: str
+    compat: str
+    grants: dict
+
+
+PROFILES = {
+    "demo": Profile("suprapro", "SupraPro", "suprapro-evo-1", {
+        "bridge": "1.7", "bridge-uses": "show,runner,controller", "bridge-optional": "",
+    }),
+    "live": Profile("suprapro-live", "SupraPro Live", "suprapro-live-evo-1", {
+        "bridge": "1.8", "bridge-uses": "show,controller,diag", "bridge-optional": "",
+        "bridge-diag": "12:read",
+    }),
+}
+
+
+def validate(fields, kind, sequence):
+    profile = PROFILES[kind]
+    if (fields["app"] != profile.app or fields["sequence"] != str(sequence)
+            or fields["version"] != f"{kind}-{sequence}"):
+        raise ValueError("Unexpected application, sequence or version")
+    grants = {k: v for k, v in fields.items() if k.startswith("bridge")}
+    if grants != profile.grants:
+        raise ValueError(f"Unexpected {kind} permissions")
+    return profile
+
+
+def manifest_fields(manifest, kind, sequence):
+    fields = {}
+    for line in manifest.decode("ascii").splitlines():
+        key, value = line.split("=", 1)
+        if key in fields and key not in ("property", "text"):
+            raise ValueError(f"Repeated {key}")
+        fields[key] = value
+    profile = validate(fields, kind, sequence)
+    if fields["compat"] != profile.compat or fields["platform"] != "qnx6.5-armv7le":
+        raise ValueError("Unexpected compatibility family or platform")
+    return fields
+
+
+def check_inventory(data, kind, sequence, *, first_install=False):
+    """Check Manager 0.43's /v1/apps snapshot before offering a package."""
+    header, *rows = data.decode("ascii").splitlines()
+    if header != f"APPS\t{len(rows)}":
+        raise ValueError("Incomplete app inventory")
+    apps = {}
+    for row in rows:
+        app, _, installed, running = row.split("\t")
+        if app in apps or not installed.isdecimal() or running not in ("0", "1"):
+            raise ValueError("Invalid app inventory")
+        apps[app] = int(installed), running == "1"
+    target = PROFILES[kind].app
+    if first_install:
+        if kind != "live" or target in apps:
+            raise ValueError("Expected a first SupraPro Live install")
+    elif target not in apps or apps[target][0] >= sequence:
+        raise ValueError("Expected an installed app and a newer build")
+    for profile in PROFILES.values():
+        if apps.get(profile.app, (0, False))[1]:
+            raise ValueError(f"Stop {profile.name} before transferring")

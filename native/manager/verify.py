@@ -8,6 +8,8 @@ import sys
 import tarfile
 import tempfile
 
+from package_policy import PROFILES, manifest_fields
+
 
 def check(ok, message):
     if not ok:
@@ -22,7 +24,8 @@ def decompress(data):
     return subprocess.run(["zstd", "-qd", "-c"], input=data, capture_output=True, check=True).stdout
 
 
-package, public, module, icon, sequence = sys.argv[1:]
+package, public, module, icon, sequence = sys.argv[1:6]
+kind = sys.argv[6] if len(sys.argv) == 7 else "demo"
 data = Path(package).read_bytes()
 magic, length, siglen, size = struct.unpack(">8sIIQ", data[:24])
 check(magic == b'NBTMGR2\n' and siglen == 384 and length <= 2048, "Unexpected header")
@@ -35,12 +38,7 @@ with tempfile.TemporaryDirectory() as tmp:
     signature.write_bytes(data[end:end+siglen])
     subprocess.run(["openssl", "dgst", "-sha256", "-verify", public, "-signature", str(signature)],
                    input=signed, check=True)
-fields = dict(line.split("=", 1) for line in signed[24:].decode("ascii").splitlines())
-check(fields["app"] == "suprapro" and fields["compat"] == "suprapro-evo-1"
-      and fields["sequence"] == sequence and fields["platform"] == "qnx6.5-armv7le",
-      "Unexpected identity, sequence or platform")
-check({k: v for k, v in fields.items() if k.startswith("bridge")} ==
-      {"bridge": "1.7", "bridge-uses": "show,runner,controller", "bridge-optional": ""}, "Unexpected bridge permissions")
+fields = manifest_fields(signed[24:], kind, sequence)
 check(len(payload) == int(fields["stored_size"]) and digest(payload) == fields["stored_sha256"],
       "Wrong stored digest")
 split = int(fields["executable_stored"])
@@ -50,8 +48,8 @@ check(binary == Path(module).read_bytes() and digest(binary) == fields["sha256"]
 check(len(assets) == int(fields["assets_size"]) and digest(assets) == fields["assets_sha256"],
       "Assets differ from signed manifest")
 with tarfile.open(fileobj=io.BytesIO(assets), mode="r:") as archive:
-    check(archive.extractfile("nbt/name.txt").read().strip() == b"SupraPro", "Invalid name")
+    check(archive.extractfile("nbt/name.txt").read().strip() == PROFILES[kind].name.encode("ascii"), "Invalid name")
     check(archive.extractfile("nbt/icon.png").read() == Path(icon).read_bytes(), "Invalid icon")
     check("licenses/OFL.txt" in archive.getnames(), "Missing font licence")
-print("Verified SupraPro module, launcher assets and display-only permissions")
+print("Verified", PROFILES[kind].name, "payload, launcher assets and permissions")
 print("SHA-256", digest(data))

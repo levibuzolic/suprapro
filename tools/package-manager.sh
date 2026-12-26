@@ -2,19 +2,40 @@
 # Private, local signing only. This script never provisions trust or sends files.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+check=false
+if [[ ${1:-} == --check ]]; then check=true; shift; fi
+kind=demo
+if [[ ${1:-} == --live ]]; then kind=live; shift; fi
 if [[ $# != 1 || ! $1 =~ ^[1-9][0-9]*$ ]]; then
-    echo "Usage: $0 <positive build sequence>" >&2
+    echo "Usage: $0 [--check] [--live] <positive build sequence>" >&2
     exit 2
 fi
 seq=$1
-key="$HOME/.local/share/SupraPro/signing/developer.pem"
-[[ -f "$key" ]] || { echo "Local SupraPro signing key missing" >&2; exit 1; }
+python3 -B native/manager/test_package.py
 out=build/manager
+if [[ $kind == live ]]; then
+    dest="$out/transfer-live-$seq"
+    descriptor=live
+    binary=suprapro-live
+    icon=live-icon.png
+else
+    dest="$out/transfer-$seq"
+    descriptor=package
+    binary=suprapro.so
+    icon=icon.png
+fi
+if ! $check; then
+    key="$HOME/.local/share/SupraPro/signing/developer.pem"
+    [[ -f "$key" ]] || { echo "Local SupraPro signing key missing" >&2; exit 1; }
+    [[ ! -e "$dest" ]] || { echo "$dest already exists. Use a new sequence." >&2; exit 1; }
+fi
 manager=$out/manager
 ref=72193693a120409bcd68359314d6bdaf4d50f7f7 # v0.43.0
-dest="$out/transfer-$seq"
-[[ ! -e "$dest" ]] || { echo "$dest already exists. Use a new sequence." >&2; exit 1; }
-./tools/build-manager.sh --check-gallery
+if [[ $kind == live ]]; then
+    ./tools/build-manager.sh --live --check-gallery
+else
+    ./tools/build-manager.sh --check-gallery
+fi
 if [[ ! -d "$manager/.git" ]]; then git init -q "$manager"; fi
 if ! git -C "$manager" rev-parse --verify HEAD >/dev/null 2>&1; then
     git -C "$manager" fetch --depth 1 https://github.com/NBTFoundry/manager.git "$ref"
@@ -37,11 +58,14 @@ for lib in compiler-rt libcxx libcxxabi libunwind; do
     cp "$tc/share/licenses/llvm-project/$lib/LICENSE.TXT" "$licenses/$lib.txt"
 done
 public="$work/send/SupraPro.pem"
-package="$work/send/SupraPro-demo-$seq.nbt"
+package="$work/send/SupraPro-$kind-$seq.nbt"
+args=("@native/manager/$descriptor.args" --version "$kind-$seq" --sequence "$seq"
+      --assets "$work/assets" --icon "$PWD/$out/$icon" --output "$package" "$out/$binary")
+python3 -B native/manager/preflight.py "$kind" "$seq" "$work/tools/package.py" "${args[@]}"
+if $check; then exit 0; fi
 openssl pkey -in "$key" -pubout -out "$public"
-python3 -B "$work/tools/package.py" @native/manager/package.args --version "demo-$seq" --sequence "$seq" \
-    --assets "$work/assets" --icon "$PWD/$out/icon.png" --key "$key" --output "$package" "$out/suprapro.so"
-python3 native/manager/verify.py "$package" "$public" "$out/suprapro.so" "$out/icon.png" "$seq"
+python3 -B "$work/tools/package.py" --key "$key" "${args[@]}"
+python3 -B native/manager/verify.py "$package" "$public" "$out/$binary" "$out/$icon" "$seq" "$kind"
 openssl pkey -pubin -in "$public" -outform DER | shasum -a 256 | cut -c1-16
 mv "$work/send" "$dest"
 echo "Transfer files: $dest"

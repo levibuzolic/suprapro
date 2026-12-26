@@ -41,6 +41,17 @@ Keep the RSA-3072 private key outside the checkout at `~/.local/share/SupraPro/s
 
 The command rebuilds, checks the gallery, runs the [0.43.0 packager](https://github.com/NBTFoundry/manager/blob/v0.43.0/tools/package.py), and verifies the signature, manifest, digests, exact executable and presentation assets. It prints the package SHA-256 and the first 16 hex digits of the public key fingerprint. Only `SupraPro.pem` (public) and `SupraPro-demo-<sequence>.nbt` belong in `build/manager/transfer-<sequence>/`. A rebuild can produce a new digest because each package has a fresh package ID.
 
+### Check a package without signing
+
+```sh
+./tools/package-manager.sh --check 3
+./tools/package-manager.sh --check --live 1
+```
+
+Both checks run the host tests, compare the gallery and build the ARM payload. The pinned packager assembles the assets and manifest in a temporary directory. The check examines the signature request and stops before signing. No developer key is needed and no transfer folder is created. Use `python3 -B native/manager/test_package.py` for just the identity, permission and inventory tests.
+
+The red **SP** icon identifies the simulated app. The blue **LIVE** icon identifies the independent telemetry app. After separate authorisation, `./tools/package-manager.sh --live 1` signs the first Live build using the local developer key and verifies the signed package. It writes `build/manager/transfer-live-1/SupraPro-live-1.nbt` and the public PEM. Live has its own increasing sequence, independent of demo builds. Check the exact app name and permissions before any transfer. The packaging command has no vehicle access.
+
 ## Handoff for a separately authorised parked session
 
 Use the companion Supra project for the vehicle record. Check its `AGENTS.md`, `installed.md`, `catalog.md` and `notes.md` first. The intended baseline is NBT Evo T23235J, 1280 × 480, Manager 0.43.0 and a working NBTApps SupraLink beta.9. Record the actual firmware, Manager and phone versions, package digest, display results and recovery outcome privately. No connection, signing-key enrolment or installation is performed by the build scripts.
@@ -57,7 +68,7 @@ Use the companion Supra project for the vehicle record. Check its `AGENTS.md`, `
 ./tools/build-manager.sh --live --check-gallery
 ```
 
-This builds **SupraPro Live** at `build/manager/suprapro-live`, an unsigned ARM QNX executable with Overview and Signals pages. Turn the dial to switch pages and press Back to exit. It runs the host tests with the real SDK diagnostics client and synthetic replies over a local Unix socket pair. [All four fixture frames](gallery/manager/README.md#live-overview-fixtures) carry a host-only simulation label. The build does no signing, installation or vehicle I/O. The existing package command still builds only the demo.
+This builds **SupraPro Live** at `build/manager/suprapro-live`, an unsigned ARM QNX executable with Overview and Signals pages. Turn the dial to switch pages and press Back to exit. It runs the host tests with the real SDK diagnostics client and synthetic replies over a local Unix socket pair. [All four fixture frames](gallery/manager/README.md#live-overview-fixtures) carry a host-only simulation label. The build does no signing, installation or vehicle I/O. The default packaging command still targets only the demo.
 
 The SDK’s [runner cannot use diagnostics](https://github.com/NBTFoundry/sdk/blob/1f5d80e9dbb338fc4f04b935178fa97714adef05/docs/native-apps.md). The [live descriptor](../native/manager/live.args) therefore uses its own identity `suprapro-live`, bridge 1.8, `show,controller,diag` and `12:read`. The [Manager bridge](https://github.com/NBTFoundry/manager/blob/v0.43.0/docs/diag-bridge.md) owns gateway selection, MOST fallback and tester leases. Only user mode starts a worker after video and readiness succeed. Health checks draw offline and send heartbeats. Back and Manager shutdown cancel pending reads.
 

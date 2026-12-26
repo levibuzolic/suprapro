@@ -7,11 +7,12 @@ from PIL import Image
 out, mode = Path(sys.argv[1]), sys.argv[2]
 gallery = Path("docs/gallery/manager")
 live = "--live" in sys.argv
+prefix = "live-" if live else ""
+badge = Image.frombytes("RGB", (256, 256), (out / f"{prefix}badge.bgra").read_bytes(), "raw", "BGRX")
+badge.convert("RGBA").save(out / f"{prefix}icon.png")
 if live:
     pages = ["live", "live-partial", "live-signals", "live-busy"]
 else:
-    badge = Image.frombytes("RGB", (256, 256), (out / "badge.bgra").read_bytes(), "raw", "BGRX")
-    badge.convert("RGBA").save(out / "icon.png")
     pages = ["overview", "sprint", "grip", "apex", "orbit", "shift", "trace", "vector"]
 for i, name in enumerate(pages, start=1):
     source = name if live else f"manager-{i}"
