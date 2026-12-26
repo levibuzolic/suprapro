@@ -1,4 +1,4 @@
-# SupraLink
+# SupraPro · SupraLink fork
 
 ## Fork workflow
 
@@ -6,6 +6,12 @@
 - The companion Supra project lives at `../supra` in the usual checkout. For car management, start with its `AGENTS.md`, then check `installed.md` for current versions, menu checks and recovery history. See `README.md` for coding and local clones, `catalog.md` for tooling, and `notes.md` under “SupraLink install”, “SupraLink fullscreen text” and “SupraLink development” for context. Consult `ssh.md` only for an authorised hardware session. Record vehicle outcomes in that private project.
 - Before proposing an install or update, compare the installed firmware, release channel, dashboard coexistence and rollback path with the proposed package. The upstream NC-218 recipe below targets T24081I. A successful local build does not establish compatibility with another firmware or authorise deployment.
 - For Mac UI work start with [the desktop guide](desktop/README.md). Run `./tools/preview.sh` for simulated data, then `./tools/preview.sh --capture` and inspect 1280 × 480 PNGs at 100%. Prefer °C, PSI and km/h. Keep AppKit under `desktop/`, portable Sport layout and telemetry presentation under `native/sport/`, and generated files under `build/preview/`. Run `./tools/test-sport.sh` for host tests and ARM compilation of the shared code. Preserve stock comparison modes. No vehicle connection is needed.
+
+## SupraPro and the vehicle
+
+- Read [the Manager build notes](docs/SUPRAPRO.md). SupraPro is the independent NBT Manager app `suprapro`. Stock SupraLink uses NBTApps. Preserve the upstream package, plugin identity, connector, files and preferences. The original Windows and NBTApps installers do not install SupraPro.
+- Keep signing keys outside this public checkout. Never commit transfer files, keys, pairing information or vehicle logs. Build and signing are local steps. Treat developer-key enrolment and vehicle installation as separate decisions in the private Supra project.
+- Shared dashboard changes also affect the Manager software canvas. Run `./tools/build-manager.sh --gallery`, inspect the eight simulated frames under `docs/gallery/manager`, commit them with the change, then run `./tools/build-manager.sh --check-gallery`. Keep the visible simulation indicator and avoid adding live readings to the simulated build.
 
 ## Dashboard design changes
 

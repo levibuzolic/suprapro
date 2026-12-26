@@ -25,6 +25,7 @@ case ${1:-} in
     cp "$frames"/*.png "$out/"
     if [[ $1 != --capture ]]; then "$python" desktop/gallery.py "$frames" "$1"; fi
     ;;
+  --lab|--tour) open -n "$app" --args "$1" ;;
   "") open -n "$app" ;;
-  *) echo "Usage: $0 [--capture|--gallery|--check-gallery]" >&2; exit 2 ;;
+  *) echo "Usage: $0 [--lab|--tour|--capture|--gallery|--check-gallery]" >&2; exit 2 ;;
 esac

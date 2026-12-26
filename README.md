@@ -1,3 +1,25 @@
+# SupraPro
+
+An experimental 1280 × 480 dashboard for the GR Supra. This fork of [SupraLink](https://github.com/kchan438/supralink) has a Mac preview and a separate **NBT Manager display demo**. Both run the same eight dashboard layouts on simulated data. The Manager build has not been tested in a car.
+
+[![Apex layout with simulated boost, speed, temperatures and pedal inputs](docs/gallery/lab-1-0.png)](docs/gallery/README.md#lab)
+
+## Try the Mac preview
+
+Run `./tools/preview.sh --tour` to cycle through Apex, Orbit, Shift, Trace and Vector. Press **Space** to pause, **1–5** to compare layouts at the same instant, **T** to resume cycling and **L** to switch between Lab and Sport.
+
+[Preview guide](desktop/README.md) · [Gallery](docs/gallery/README.md) · [Design references](docs/dashboard-design.md)
+
+## Standalone head-unit demo
+
+Run `./tools/build-manager.sh --check-gallery` for the ARM module and host checks. [Build, signing and parked-test notes](docs/SUPRAPRO.md) cover how this app stays separate from the installed SupraLink plugin. The [Manager gallery](docs/gallery/manager/README.md) shows the software renderer used by this module.
+
+---
+
+## Upstream SupraLink documentation
+
+The downloads and installers below are for **SupraLink**. They use its original app identity and do not install SupraPro. Keep the existing installation under its original package manager.
+
 <div align="center">
 
 <h1>SupraLink</h1>
@@ -24,12 +46,6 @@ Open **My Vehicle → SupraLink** on the Toyota GR Supra's NBT Evo (iDrive 6) he
 
 > [!WARNING]
 > SupraLink is an experimental pre-release and still far from complete. It changes the software of your head unit. Install, configure and test it only while parked, and keep the backup path the Windows installer shows you. You use SupraLink at your own risk. It is provided as is, without warranty: see the [MIT license](LICENSE).
-
-## Desktop preview
-
-[Browse the dashboard gallery](docs/gallery/README.md) for the three Sport screens, the five original pages and fullscreen comparisons. These are simulated 1280 × 480 frames. Sport runs in the [Mac preview](desktop/README.md) only.
-
-[![Sport Overview with simulated boost, engine, tyre and pedal readings](docs/gallery/sport-1-0.png)](docs/gallery/README.md)
 
 ## Highlights of [v0.1.0-beta.9](https://github.com/kchan438/supralink/releases/tag/v0.1.0-beta.9)
 

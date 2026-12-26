@@ -1,0 +1,56 @@
+# SupraPro on NBT Manager
+
+**Status · local display demo.** The ARM module builds for NBT Manager's runner. It runs a synthetic drive with three Sport pages and five Lab pages. The lower right always says **SIMULATED** or **DEMO PAUSED**. The module requests only the runner and controller. It has no telemetry, network, diagnostic or file bridge grants. No head-unit test is recorded.
+
+[Software-rendered gallery](gallery/manager/README.md) · [Interactive Mac preview](../desktop/README.md) · [Layout studies](dashboard-design.md)
+
+## Why this can be separate
+
+| | SupraPro | Upstream SupraLink |
+| --- | --- | --- |
+| Installer | NBT Manager developer package, `.nbt` | NBTApps, `.nbtpkg`, or upstream Windows installer |
+| Identity | `suprapro`, compatibility family `suprapro-evo-1` | `com.github.kchan438.supralink`, plugin `SupraLink`, connector 130 |
+| Launch | Managed app inside App Manager | My Vehicle → SupraLink |
+| Renderer | Shared [Sport](../native/sport/frame.h) and [Lab](../native/sport/lab.h) code | Original RHMI / fullscreen plugin |
+| Data | Simulated only | Original collector and vehicle services |
+
+The upstream [package manifest](../nbtapps/manifest.json) targets the same six files as stock SupraLink. Its [plugin](../native/plugin/SupraLink.manifest) and [runtime paths](../native/supralink/app_identity.h) also share that identity. Renaming a ZIP would leave those collisions. SupraPro uses the [managed app bridge](https://github.com/NBTFoundry/manager/blob/v0.43.0/docs/app-bridge.md) instead. It has no iDrive plugin, collector or new connector to register. Coexistence is a design goal pending a parked check.
+
+## Build on Apple Silicon
+
+Install Xcode Command Line Tools, Git, Python 3 with venv, and GNU Make 4.3 or newer (`brew install make` provides `gmake`). Run the following command from the checkout root.
+
+```sh
+./tools/build-manager.sh --check-gallery
+```
+
+The first build fetches the [SDK pinned by Manager 0.43.0](https://github.com/NBTFoundry/manager/blob/v0.43.0/sdk.ref), its submodules, its checksum-pinned NBT toolchain, Pillow and [IBM Plex Sans Condensed SemiBold](https://github.com/google/fonts/tree/e727fafe8e8a5d518972286d9763a32fdfbe2b91/ofl/ibmplexsanscondensed). The OFL font provides tabular digits. All downloaded files, generated masks, host tests and ARM outputs stay under `build/manager`. Subsequent builds reuse the local inputs.
+
+The host tests exercise all pages at two timestamps, deterministic replay, hot, stale and absent data, and mixed units. The gallery uses a one-second snapshot. The SDK checks the linked [ARM module](https://github.com/NBTFoundry/sdk/blob/1f5d80e9dbb338fc4f04b935178fa97714adef05/docs/native-apps.md) at `build/manager/suprapro.so`. This is an input to packaging. Do not copy it into a plugin directory. The Mac and Manager presentations use different text and graphics backends. Only the layout and simulation are shared.
+
+## Local signing and updates
+
+A private installation uses [Manager developer keys](https://github.com/NBTFoundry/manager/blob/v0.43.0/PROTOCOL.md#developer-keys). No publisher account or public listing is required for this route. Manager binds an app to the signer of its first install. A trusted developer key can sign other new apps too. Only enrol a key you control. Removing trust leaves installed apps in place and blocks their future updates until the same key is trusted again.
+
+Keep the RSA-3072 private key outside the checkout at `~/.local/share/SupraPro/signing/developer.pem` with owner-only permissions. Keep an encrypted backup separate from the computer. Do not regenerate it for routine builds or put it in a phone transfer folder. Packaging also needs OpenSSL and zstd.
+
+```sh
+# Example for a subsequent local build. Use an unused, increasing sequence.
+./tools/package-manager.sh 2
+```
+
+The command rebuilds, checks the gallery, runs the [0.43.0 packager](https://github.com/NBTFoundry/manager/blob/v0.43.0/tools/package.py), and verifies the signature, manifest, digests, exact executable and presentation assets. It prints the package SHA-256 and the first 16 hex digits of the public key fingerprint. Only `SupraPro.pem` (public) and `SupraPro-demo-<sequence>.nbt` belong in `build/manager/transfer-<sequence>/`. A rebuild can produce a new digest because each package has a fresh package ID.
+
+## Handoff for a separately authorised parked session
+
+Use the companion Supra project for the vehicle record. Check its `AGENTS.md`, `installed.md`, `catalog.md` and `notes.md` first. The intended baseline is NBT Evo T23235J, 1280 × 480, Manager 0.43.0 and a working NBTApps SupraLink beta.9. Record the actual firmware, Manager and phone versions, package digest, display results and recovery outcome privately. No connection, signing-key enrolment or installation is performed by the build scripts.
+
+1. **Before changing anything** confirm a parked, powered session, a paired NBT Manager phone with developer-key support, and working App Manager input and exit. Keep the original SupraLink package and preferences intact. Stop if the installed versions, supported bridge or recovery options differ from the plan.
+2. **Review trust separately.** On the paired phone choose the [public PEM](https://github.com/NBTFoundry/mobile-app/blob/main/src/protocol/developerKey.ts) as a developer key. Compare the phone and car fingerprints against the local signing output before approving. Never transfer the private key. Stop on any mismatch.
+3. **Review the application.** Select the local `.nbt` in NBT Manager. Expect a new SupraPro app, a matching digest and signer, and only `runner,controller`. Cancel on unexpected permissions, an update to another app, or any request to replace SupraLink. Wait for Manager’s health check. It exercises offscreen rendering and heartbeats without taking display or controller input.
+4. **Check the display while parked.** Launch SupraPro from App Manager. Verify the simulated label on all eight pages, full-panel edges, readable digits and animated inputs. Turn to change pages, press briefly to pause or resume and press Back to exit. Long push is Manager's stop control. The module targets 20 Hz. Check actual frame pacing on hardware. Stop on blank output, lost control, input leaking into iDrive or a restart.
+5. **Recovery.** Exit and remove only SupraPro through NBT Manager if it misbehaves. Check normal iDrive navigation, stock SupraLink, BoostDeck and CarPlay separately. Review developer-key removal independently. Avoid replacing any existing plugin or changing the trust policy to force a failed installation.
+
+## Route to live readings
+
+Keep the display test separate from a later live build. The [0.43.0 property inventory](https://github.com/NBTFoundry/manager/blob/v0.43.0/docs/car-data-properties.tsv) lists candidates including `engine.RPMSpeed`, `driving.speedActual`, `driving.acceleration` and `driving.acceleratorPedal`. Verify availability, units, sentinels and sample freshness on the target. For missing boost, oil and other readings evaluate the [read-only diagnostics bridge](https://github.com/NBTFoundry/manager/blob/v0.43.0/docs/diag-bridge.md) and [existing signal evidence](SUPRALINK_FACTORY_TELEMETRY_AND_UI.md) before requesting additional permissions. Keep diagnostics off the drawing thread and test gateway ownership with other dashboards closed. Never substitute simulated values for missing live channels.

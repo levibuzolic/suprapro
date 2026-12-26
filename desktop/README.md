@@ -44,7 +44,7 @@ Edit [frame.h](../native/sport/frame.h) for the shared components and Sport page
 
 The [Mac canvas](sport.mm) implements drawing primitives with Core Graphics and Core Text. It uses semi-condensed system numerals with tabular spacing, a foot on the 1 and straight-sided 6 and 9. Labels use Avenir Next Demi Bold. Changing values align by their advance width so neighbouring digits stay put. No fonts are bundled. For identical pixels, a portable software canvas with licensed glyph and icon atlases could run on both platforms. AppKit and QNX Screen would only present its buffers.
 
-The vehicle plugin does not call Sport. Integration still needs a graphics backend, configuration storage and iDrive controls, per-channel validity handling, live boost peak and pedal inputs, and subscriptions for the channels each hybrid page requires. Feed the trail at the paired CDS acceleration callback, using source timestamps. Verify frame cost and memory on the intended firmware before deployment.
+The separate [SupraPro Manager module](../docs/SUPRAPRO.md) runs these layouts with an independent software canvas, IBM Plex Sans Condensed and the same [simulated drive](../native/sport/simulation.h). Its [host renders](../docs/gallery/manager/README.md) show the typography differences. Live readings, touch input and settings persistence remain future work. The original SupraLink plugin still uses its own renderer.
 
 ## Original layouts
 
@@ -57,7 +57,7 @@ Pause on Home and press M twice to compare the boost digits and small labels aga
 - The three original layouts read the bundled XML and image ZIP through `fullscreen_art.py`. They use the production readout, boost arc, topic and warning colour code. Labels baked into backgrounds need new artwork to change typefaces. The host handles composition and simulated states separately from the QNX plugin. It does not run the collector, emulate iDrive, or test actual sensor timing.
 - Run `./tools/preview.sh --capture` for 118 deterministic frames and regression checks. Files under `build/preview` use `<layout>-<page 1–5>-<scene 0–3>.png` in toolbar order, e.g. `native-1-0.png`. The checks cover footer targets, page changes, pixel preservation and every stock sampling coordinate.
 
-## Vehicle build boundary
+## Upstream SupraLink vehicle build
 
 The [vehicle build](../tools/build-native.sh) is independent. The preview does not write to the installer or vehicle payload. An ARM object alone cannot run on the head unit.
 

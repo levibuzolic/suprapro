@@ -1,0 +1,18 @@
+--app
+suprapro
+--name
+SupraPro
+--compat
+suprapro-evo-1
+--bridge
+1.7
+--bridge-uses
+runner,controller
+--property
+Data|Simulated only
+--property
+Display|1280 x 480
+--text
+Parked display test only. All readings are simulated. No vehicle data or diagnostic access.
+--text
+Turn the controller to change layouts. Press to pause or resume. Back closes the app.
