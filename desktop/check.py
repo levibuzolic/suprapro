@@ -117,15 +117,17 @@ def corner(pixels, x, y, direction):
             for dy in range(3) for dx in range(3)]
 
 
-track = corner(overview, 994, 370, 1)
+pedal_left, pedal_right = 932, 1152
+partial_end = pedal_left + round((pedal_right - pedal_left) * .86)
+track = corner(overview, pedal_left, 370, 1)
 braking = extra("pedals")
-for shape in (corner(overview, 994, 324, 1), corner(overview, 1129, 324, -1),
-              corner(frame("sport", 1, 1), 1151, 324, -1),
-              corner(braking, 994, 370, 1), corner(overview, 166, 17, 1)):
+for shape in (corner(overview, pedal_left, 324, 1), corner(overview, partial_end - 1, 324, -1),
+              corner(frame("sport", 1, 1), pedal_right - 1, 324, -1),
+              corner(braking, pedal_left, 370, 1), corner(overview, 166, 17, 1)):
     assert max(abs(a-b) for a, b in zip(shape, track)) < .08
 
 # At 1% the fill is just two pixels wide and must stay within the track.
-start = (329 * 1280 + 994) * 4
+start = (329 * 1280 + pedal_left) * 4
 assert braking[start] == braking[start+4] > braking[start+8]
 assert braking[start+8] == braking[start+12]
 

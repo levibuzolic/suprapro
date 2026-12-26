@@ -93,8 +93,8 @@ int main() {
         data.value[PEDAL]=percent;
         data.value[BRAKE]=100-percent;
         frame.pedals();
-        assert(probe.fills[0]==(158*percent+50)/100);
-        assert(probe.fills[1]==(158*(100-percent)+50)/100);
+        assert(probe.fills[0]==(220*percent+50)/100);
+        assert(probe.fills[1]==(220*(100-percent)+50)/100);
     }
     for(int page=0;page<3;page++) frame.render(page);
     assert(probe.labels>60);

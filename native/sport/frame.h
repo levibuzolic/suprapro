@@ -161,10 +161,10 @@ template<class Canvas> struct Frame {
         for(int i=0;i<2;i++) {
             int y=329+i*46;
             double v=s.value[PEDAL+i];
-            out.text(i?"BRAKE":"ACCELERATOR",860,y,15,muted);
-            const int width=158;
+            out.text(i?"BRAKE":"ACCEL",860,y,15,muted);
+            const int start=932, width=1152-start;
             const int fill=v>=100?width:v>0?int(v*width/100+.5):0;
-            out.bar(994,y-BarHeight/2,width,BarHeight,BarRadius,fill,track,i?red:ink);
+            out.bar(start,y-BarHeight/2,width,BarHeight,BarRadius,fill,track,i?red:ink);
             out.text(num(v),1211,y,27,ink,Right,true); out.text("%",1216,y,16,muted);
         }
     }
