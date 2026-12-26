@@ -14,8 +14,7 @@
 #include "tire_settings.h"
 #include "fullscreen.h"
 #include "render.h"
-#include "trail.h"
-#include "boost_history.h"
+#include "simulation.h"
 
 namespace preview {
 sport::Settings settings;
@@ -83,27 +82,12 @@ static void label(int index,const char *value,unsigned band=5,bool stale=false) 
     paint(110+index,row.width,row.height,digits.pixels,nullptr,readout::colors[band]);
 }
 
-// Vary the height of successive pulls so old peaks visibly age out.
-static double boostPsi(double phase,Scene scene) {
-    if(scene==Hot) return 21.5;
-    return (26+3*cos(phase/8))*(.5+.5*sin(phase))-8;
-}
-
-static snapshot drive(double t,Scene scene,uint64_t now) {
-    snapshot s={};
-    s.time=now;
+static snapshot classicDrive(double t,Scene scene,uint64_t now) {
+    auto s=drive(t,scene,now);
     if(scene==Missing) return s;
-    const bool hot=scene==Hot;
-    double load=.5+.5*sin(t), boost=boostPsi(t,scene);
-    put(&s,BOOST,boost); put(&s,RPM,hot?6400:1400+4900*load);
-    put(&s,SPEED,(50+68*load)/1.609344); put(&s,PEDAL,hot?100:round(100*load));
-    put(&s,BRAKE,round(std::max(0.,33-90*load)));
-    put(&s,AFR,14.7-load*2.4); put(&s,PRESSURE,hot?12:35+43*load);
-    put(&s,INTAKE,hot?86:33+11*load); put(&s,OUTSIDE,23);
-    put(&s,OIL,hot?149:99+5*load); put(&s,COOLANT,hot?127:94);
-    put(&s,TRANS,hot?137:78); put(&s,RADIATOR,81);
+    double load=.5+.5*sin(t);
     put(&s,TURBO_PUMP_TARGET,60); put(&s,TURBO_PUMP_ACTUAL,59);
-    put(&s,TURBO_PUMP_CURRENT,3.2); put(&s,RADIATOR_FAN_REQUEST,35); put(&s,MANIFOLD,boost);
+    put(&s,TURBO_PUMP_CURRENT,3.2); put(&s,RADIATOR_FAN_REQUEST,35); put(&s,MANIFOLD,s.value[BOOST]);
     put(&s,PRE_THROTTLE,35+10*load); put(&s,FUEL_TEMP,39); put(&s,FUEL_FLOW,8+25*load);
     put(&s,RAIL_TARGET,2100); put(&s,RAIL_ACTUAL,2050+40*load);
     ignition_sweep sweep={};
@@ -112,10 +96,6 @@ static snapshot drive(double t,Scene scene,uint64_t now) {
         record_cylinder(&sweep,&s,CYL1+i,now);
     }
     put(&s,IGN_OUTPUT,11); put(&s,IGN_ACTUAL,10.8); put(&s,IGN_TARGET,12);
-    for(int i=0;i<4;i++) {
-        put(&s,FL_P+i*2,34.1+.4*i);
-        put(&s,FL_T+i*2,hot?101+i:32+i*3);
-    }
     s.updated=s.valid;
     return s;
 }
@@ -193,6 +173,7 @@ static void present(uint32_t *pixels,int page,Layout layout) {
 }
 
 int footerTab(Layout layout,int x,int y) {
+    if(layout==Lab) return sport::labTab(x,y);
     if(layout==Sport) return sportTab(x,y);
     if(layout==Stock) { x=x*W/Width; y=y*H/Height; }
     else { x-=54; y-=layout==Centered?17:34; }
@@ -206,38 +187,12 @@ int footerTab(Layout layout,int x,int y) {
 
 int render(uint32_t *pixels,int page,Layout layout,Scene scene,uint64_t ms) {
     double t=scene==Stale?1.:ms*.0008;
-    auto s=drive(t,scene,ms+1000);
-    if(layout==Sport) {
-        // A minute-long synthetic temperature cycle. Keep the 3 °C wheel
-        // offsets visible through the cold, warm and hot transitions.
-        if(scene==Drive) {
-            double phase=(double(ms)-1000)*6.283185307179586/60000;
-            double change=15*sin(phase)+5*(1-cos(phase));
-            for(int i=0;i<4;i++) s.value[FL_T+2*i]+=change;
-        }
-        // Deterministic 20 Hz fixture. Replay a rolling window of source
-        // timestamps so pausing and changing layout never adds a sample.
-        sport::Trail trail;
-        s.time=ms+sport::Trail::Duration;
-        if(scene!=Missing && scene!=Stale) {
-            for(uint64_t at=ms-ms%50;at<=s.time;at+=50) {
-                double phase=(double(at)-sport::Trail::Duration)*.0008;
-                trail.observe(at,true,.72*sin(2*phase),.43*cos(phase));
-            }
-        }
-        // Replay a full 30 seconds including the lead-in before launch.
-        // A stale fixture has a held reading but no fresh boost samples.
-        sport::BoostHistory peak(ms+sport::BoostHistory::Duration);
-        if(scene==Drive || scene==Hot) {
-            for(uint64_t at=ms-ms%50+50;at<peak.now;at+=50) {
-                double phase=(double(at)-sport::BoostHistory::Duration)*.0008;
-                peak.sample(at,boostPsi(phase,scene));
-            }
-            peak.sample(peak.now,s.value[BOOST]);
-        }
-        sportFrame(pixels,page,scene,s,trail,peak);
-        return scene==Missing?-1:int(round(s.value[SPEED]*1.609344));
+    if(layout==Sport || layout==Lab) {
+        Simulation sim(ms,scene,layout==Lab && page==sport::Trace);
+        sportFrame(pixels,page,scene,sim.s,sim.trail,sim.peak,layout==Lab?&sim.trace:nullptr);
+        return scene==Missing?-1:int(round(sim.s.value[SPEED]*1.609344));
     }
+    auto s=classicDrive(t,scene,ms+1000);
     for(auto &row:canvas) std::fill_n(row,W,0xff000000);
     if(!page) overview(s,scene);
     static Scene previous=Drive;

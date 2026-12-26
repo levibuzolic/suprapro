@@ -2,20 +2,31 @@
 
 From the checkout root, run `./tools/preview.sh` with Xcode Command Line Tools and Python 3 with venv and pip. The first build installs Pillow into an isolated environment under `build/preview`. Subsequent runs rebuild the atlas and app locally. Close the previous window before rebuilding. To reopen without compiling, double-click `build/preview/SupraPro Preview.app`.
 
-[Browse the dashboard gallery](../docs/gallery/README.md) for all eight pages and the fullscreen comparisons. Run `./tools/preview.sh --gallery` to refresh the linked screenshots. Inspect them and commit updated PNGs with the design. Use `./tools/preview.sh --check-gallery` to verify the saved pixels against a fresh render.
+[Browse the dashboard gallery](../docs/gallery/README.md) for all thirteen pages and the fullscreen comparisons. Run `./tools/preview.sh --gallery` to refresh the linked screenshots. Inspect them and commit updated PNGs with the design. Use `./tools/preview.sh --check-gallery` to verify the saved pixels against a fresh render.
 
 The AppKit toolbar sits outside the 1280 × 480 image. On Retina displays the image occupies 1280 × 480 points with interpolation disabled. Use the exported PNGs for pixel measurements.
 
 | Control | Action |
 | --- | --- |
 | Space | Pause or resume the simulated clock |
-| M | Cycle Sport, Native, Centred and Stock |
-| B in Sport | Cycle Flat, Soft and Round ends on the boost sweep |
+| L | Switch between Lab and Sport, remembering each page |
+| T in Lab | Start or stop switching layouts every eight seconds |
+| M | Cycle Sport, Native, Centred and Stock, or leave Lab for Sport |
+| B in Sport or Lab | Cycle Flat, Soft and Round ends on the boost sweep |
 | S | Cycle Drive, Hot, Stale and Missing fixtures |
 | 1–3 in Sport | Select Overview, Sprint or Grip |
-| 1–5 in other modes | Select Home, Oil & Cooling, Intake & Fuel, Ignition or G Meter |
+| 1–5 in Lab | Select Apex, Orbit, Shift, Trace or Vector |
+| 1–5 in original modes | Select Home, Oil & Cooling, Intake & Fuel, Ignition or G Meter |
 | Arrow keys or footer tabs | Change page in any mode |
 | Q | Quit |
+
+## Touring the five racing layouts
+
+Run `./tools/preview.sh --tour` for a continuous 40-second loop or `./tools/preview.sh --lab` to open Apex and control the pace yourself. **Space** freezes both the tour and the drive. Press **1–5** or use the arrow keys to compare layouts at the same instant. Manual page selection stops the tour. Press **T** to resume cycling, or use the Lab settings menu. **L** returns to the last Sport page.
+
+Each [Lab layout](../docs/gallery/README.md#lab) uses the same simulated drive, unit preferences, boost scale and data states as Sport. Apex puts speed above fluid temperatures and maps tyre temperatures onto the axles. Orbit wraps a tachometer around speed. Shift pairs a strip of RPM lights with upright pedal gauges. Trace shows eight seconds of boost and pedal history. Vector centres cornering forces between tyres and directional readings. The red zones and light thresholds are design experiments. No live signal or shift recommendation is involved.
+
+## Sport
 
 Sport opens by default. Overview combines boost, engine readings, tyres and pedals. Sprint pairs boost and speed with a G-meter. Grip pairs that meter with combined and directional G, tyres and pedals. The 7,000 RPM strip and −15 to 30 PSI scale are design choices for the simulation. The amber triangle outside the boost arc points to the highest reading in the last 30 seconds. The value beneath the dial uses the selected boost unit. Sport replays 20 Hz simulated readings including a lead-in before launch. Pausing freezes the window. Stale and Missing hide the peak. Soft and Round sweeps end cleanly, while Flat retains a white line at the live reading.
 
@@ -29,7 +40,7 @@ Sprint and Grip plot the last five seconds of paired acceleration samples and sh
 
 ## Sharing Sport with the head unit
 
-Edit [frame.h](../native/sport/frame.h) for page composition, [settings.h](../native/sport/settings.h) for display conversions and [trail.h](../native/sport/trail.h) for G history. The portable C++98 code uses the dashboard's source units (°C, PSI and mph) and applies warning limits before display conversion. Run `./tools/test-sport.sh` to exercise it on the host and compile an ARMv7 object with a test canvas. This checks compilation only.
+Edit [frame.h](../native/sport/frame.h) for the shared components and Sport pages, [lab.h](../native/sport/lab.h) for the five experiments, [settings.h](../native/sport/settings.h) for display conversions and [trail.h](../native/sport/trail.h) for G history. The portable C++98 code uses the dashboard's source units (°C, PSI and mph) and applies warning limits before display conversion. Run `./tools/test-sport.sh` to exercise it on the host and compile an ARMv7 object with a test canvas. This checks compilation only.
 
 The [Mac canvas](sport.mm) implements drawing primitives with Core Graphics and Core Text. It uses semi-condensed system numerals with tabular spacing, a foot on the 1 and straight-sided 6 and 9. Labels use Avenir Next Demi Bold. Changing values align by their advance width so neighbouring digits stay put. No fonts are bundled. For identical pixels, a portable software canvas with licensed glyph and icon atlases could run on both platforms. AppKit and QNX Screen would only present its buffers.
 
@@ -42,9 +53,9 @@ Pause on Home and press M twice to compare the boost digits and small labels aga
 ## Experiment and verify
 
 - Edit `present()` in [render.cpp](render.cpp) to adjust spacing. Keep cuts in blank gutters. Update `footerTab()` if you move the footer.
-- Edit `drive()` for synthetic values and `overview()` for gauge and readout choices. The original layouts use °C and PSI, with km/h in the toolbar. The original fuel display follows the PSI setting.
+- Edit [simulation.h](../native/sport/simulation.h) for shared synthetic values, `classicDrive()` for original page fixtures and `overview()` for gauge and readout choices. The original layouts use °C and PSI, with km/h in the toolbar. The original fuel display follows the PSI setting.
 - The three original layouts read the bundled XML and image ZIP through `fullscreen_art.py`. They use the production readout, boost arc, topic and warning colour code. Labels baked into backgrounds need new artwork to change typefaces. The host handles composition and simulated states separately from the QNX plugin. It does not run the collector, emulate iDrive, or test actual sensor timing.
-- Run `./tools/preview.sh --capture` for 83 deterministic frames and regression checks. Files under `build/preview` use `<layout>-<page 1–5>-<scene 0–3>.png` in toolbar order, e.g. `native-1-0.png`. The checks cover footer targets, page changes, pixel preservation and every stock sampling coordinate.
+- Run `./tools/preview.sh --capture` for 118 deterministic frames and regression checks. Files under `build/preview` use `<layout>-<page 1–5>-<scene 0–3>.png` in toolbar order, e.g. `native-1-0.png`. The checks cover footer targets, page changes, pixel preservation and every stock sampling coordinate.
 
 ## Vehicle build boundary
 

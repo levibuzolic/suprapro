@@ -76,8 +76,8 @@ template<class Canvas> struct Frame {
         }
         out.text("7000",1256,22,18,red,Right,true);
     }
-    void dial() {
-        const int x=213,y=231;
+    void dial(int y=231) {
+        const int x=213;
         const Pressure u=opts.boost;
         const BoostScale &scale=opts.scale;
         const double zero=scale.angle(0);
@@ -118,24 +118,29 @@ template<class Canvas> struct Frame {
         out.text("BOOST",x,y-50,16,muted,Centre);
         out.text(press(s.value[BOOST],u),x,y+4,76,ink,Centre,true);
         out.text(unit(u),x,y+57,18,muted,Centre);
-        out.text(peak.valid?press(peak.psi,u):"–",x,350,34,amber,Centre,true);
-        out.text("30 SEC PEAK",x,379,13,muted,Centre);
+        out.text(peak.valid?press(peak.psi,u):"–",x,y+119,34,amber,Centre,true);
+        out.text("30 SEC PEAK",x,y+148,13,muted,Centre);
     }
 
+    Color engineColour(int ch) const {
+        const limits::Settings &lim=limits::current();
+        double v=s.value[ch];
+        unsigned band=5;
+        if(ch==OIL || ch==COOLANT || ch==TRANS)
+            band=limits::fluid(v,ch==OIL?lim.oilHotC:ch==COOLANT?lim.coolantHotC:lim.transHotC);
+        if(ch==INTAKE) band=limits::intake(v,5);
+        if(ch==PRESSURE) band=limits::oilPressure(v,true,v-limits::oilPressureFloor(s.value[RPM],s.value[OIL]),5);
+        return missing()?dim:band==4?red:band==3?amber:band==1?blue:ink;
+    }
     void engine() {
         panel(426,48,396,362);
-        const limits::Settings &lim=limits::current();
         const int channels[]={OIL,COOLANT,TRANS,INTAKE,PRESSURE,AFR};
         for(int i=0;i<6;i++) {
             int ch=channels[i];
             int y=79+60*i;
             const char *names[]={"Engine oil","Coolant","Gearbox","Intake air","Oil pressure","Air–fuel ratio"};
             double v=s.value[ch];
-            unsigned band=5;
-            if(i<3) band=limits::fluid(v,i==0?lim.oilHotC:i==1?lim.coolantHotC:lim.transHotC);
-            if(ch==INTAKE) band=limits::intake(v,5);
-            if(ch==PRESSURE) band=limits::oilPressure(v,true,v-limits::oilPressureFloor(s.value[RPM],s.value[OIL]),5);
-            Color col=missing()?dim:band==4?red:band==3?amber:band==1?blue:ink;
+            Color col=engineColour(ch);
             if(i) out.box(448,y-30,352,1,divider);
             out.icon(ch,462,y,muted);
             out.text(names[i],494,y,20,muted);
@@ -213,23 +218,22 @@ template<class Canvas> struct Frame {
         out.text(suffix,537,387,16,muted,Centre);
         out.text(suffix,711,387,16,muted,Centre);
     }
-    void footer(int page) {
+    void footer(int page,const char *const *names,int count,int width,bool afr) {
         out.box(0,426,Width,54,surface);
         out.box(0,426,Width,1,divider);
-        const char *names[]={"Overview","Sprint","Grip"};
-        for(int i=0;i<3;i++) {
-            int x=left+i*tabWidth;
+        for(int i=0;i<count;i++) {
+            int x=(Width-count*width)/2+i*width;
             Color col=i==page?ink:muted;
             if(i==page) {
-                out.box(x,427,tabWidth,53,selectedTab);
-                out.box(x,426,tabWidth,3,red);
+                out.box(x,427,width,53,selectedTab);
+                out.box(x,426,width,3,red);
             }
-            out.text(names[i],x+tabWidth/2,453,19,col,Centre);
+            out.text(names[i],x+width/2,453,19,col,Centre);
         }
-        out.text(page==1?num(s.value[AFR],1):num(opts.velocity(s.value[SPEED])),82,453,29,ink,Right,true);
-        out.text(page==1?"AFR":opts.speedUnit(),92,454,16,muted);
+        out.text(afr?num(s.value[AFR],1):num(opts.velocity(s.value[SPEED])),82,453,29,ink,Right,true);
+        out.text(afr?"AFR":opts.speedUnit(),92,454,16,muted);
         if(stale || missing())
-            out.text(missing()?"NO DATA":"STALE",180,453,17,amber);
+            out.text(missing()?"NO DATA":"STALE",count>3?148:180,453,17,amber);
         out.text("OUTSIDE",1157,453,15,muted,Right);
         out.text(num(opts.degrees(s.value[OUTSIDE])),1219,453,27,ink,Right,true);
         out.text(opts.degreeUnit(),1228,453,17,muted);
@@ -241,7 +245,8 @@ template<class Canvas> struct Frame {
         if(page==0) engine(); else motion(page==2);
         if(page==1) forces(1047);
         else { tyres(); pedals(); }
-        footer(page);
+        const char *names[]={"Overview","Sprint","Grip"};
+        footer(page,names,3,tabWidth,page==1);
     }
 };
 }

@@ -3,7 +3,7 @@
 #import <CoreText/CoreText.h>
 #include <cmath>
 #include <initializer_list>
-#include "frame.h"
+#include "lab.h"
 #include "render.h"
 namespace preview {
 namespace {
@@ -100,6 +100,14 @@ struct Canvas {
         box(x,y,w,h,track);
         box(x-2*radius,y,fill+2*radius,h,active,radius);
         CGContextEndTransparencyLayer(c);
+        CGContextRestoreGState(c);
+    }
+    void verticalBar(int x,int y,int w,int h,int radius,int fill,Color track,Color active) {
+        // Reuse the horizontal clip, even for a two-pixel sliver at 1%.
+        CGContextSaveGState(c);
+        CGContextTranslateCTM(c,x,y+h);
+        CGContextRotateCTM(c,-M_PI/2);
+        bar(0,0,h,w,radius,fill,track,active);
         CGContextRestoreGState(c);
     }
     void stroke(Color col,double width,std::initializer_list<CGPoint> points) {
@@ -207,7 +215,7 @@ struct Canvas {
 };
 }
 void checkSportDigits() {
-    for(int size:{18,22,25,27,28,29,32,34,36,46,76,118}) {
+    for(int size:{16,18,22,23,25,26,27,28,29,30,32,34,35,36,38,40,42,46,53,75,76,82,95,106,114,118,134,188}) {
         auto font=instrumentFont(size);
         auto inkWidth=[&](unichar ch) {
             return CTLineGetBoundsWithOptions(symbol(font,ch),kCTLineBoundsUseGlyphPathBounds).size.width;
@@ -229,7 +237,7 @@ int sportTab(int x,int y) {
     return (x-left)/tabWidth;
 }
 
-void sportFrame(uint32_t *pixels,int page,Scene scene,const snapshot &s,const sport::Trail &trail,const sport::BoostHistory &peak) {
+void sportFrame(uint32_t *pixels,int page,Scene scene,const snapshot &s,const sport::Trail &trail,const sport::BoostHistory &peak,const sport::InputTrace *lab) {
     auto space=CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
     auto c=CGBitmapContextCreate(pixels,Width,Height,8,Width*4,space,kCGImageAlphaPremultipliedLast);
     CGColorSpaceRelease(space);
@@ -241,7 +249,8 @@ void sportFrame(uint32_t *pixels,int page,Scene scene,const snapshot &s,const sp
     CGContextSetLineJoin(c,kCGLineJoinRound);
     Canvas canvas{c};
     sport::Frame<Canvas> frame={canvas,s,settings,trail,scene==Missing,scene==Stale,peak,{}};
-    frame.render(page);
+    if(lab) sport::LabFrame<Canvas>(frame).render(page,*lab);
+    else frame.render(page);
     CGContextRelease(c);
 }
 }

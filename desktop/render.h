@@ -1,16 +1,16 @@
 #pragma once
 #include <cstdint>
 #include "settings.h"
-namespace sport { struct Trail; struct BoostHistory; }
+#include "scene.h"
+namespace sport { struct Trail; struct BoostHistory; struct InputTrace; }
 
 struct snapshot;
 namespace preview {
 constexpr int Width=1280, Height=480, Pages=5;
-enum Layout { Native, Centered, Stock, Sport };
-enum Scene { Drive, Hot, Stale, Missing };
+enum Layout { Native, Centered, Stock, Sport, Lab };
 constexpr int SportPages=3;
 extern sport::Settings settings;
-void sportFrame(uint32_t *pixels,int page,Scene scene,const snapshot &s,const sport::Trail &trail,const sport::BoostHistory &peak);
+void sportFrame(uint32_t *pixels,int page,Scene scene,const snapshot &s,const sport::Trail &trail,const sport::BoostHistory &peak,const sport::InputTrace *lab);
 void checkAtlasDigits();
 void checkSportDigits();
 int sportTab(int x,int y);

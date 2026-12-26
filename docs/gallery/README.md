@@ -1,12 +1,12 @@
 # Dashboard gallery
 
-These **1280 × 480** frames come from the [Mac preview](../../desktop/README.md) one second into the same simulated drive unless noted. Open an image at full size to inspect the type, tick marks and edges. Sport is a desktop design experiment. The [vehicle release](../../README.md) uses the original dashboard.
+These **1280 × 480** frames come from the [Mac preview](../../desktop/README.md) one second into the same simulated drive unless noted. Open an image at full size to inspect the type, tick marks and edges. Sport and Lab use simulated data. The [vehicle release](../../README.md) uses the original dashboard.
 
-[Sport](#sport) · [Original screens](#original-screens) · [Display modes](#display-modes) · [Settings and data states](#settings-and-data-states)
+[Sport](#sport) · [Lab](#lab) · [Original screens](#original-screens) · [Display modes](#display-modes) · [Settings and data states](#settings-and-data-states)
 
 ## Sport
 
-See the separate [instrument design study](../dashboard-design.md) for racing HUD references and an alternate Sprint layout.
+See the [instrument design study](../dashboard-design.md) for racing HUD references. Its first sketch became [Apex](#apex).
 
 ### Overview
 
@@ -25,6 +25,40 @@ Speed sits between the boost dial and a G-meter. The fading line traces five sec
 The centre panel breaks combined G into lateral and longitudinal readings. The tyres and pedals stay visible alongside the trail.
 
 ![Grip showing cornering forces, tyre pressures and temperatures, accelerator and brake](sport-3-0.png)
+
+## Lab
+
+Run `./tools/preview.sh --tour` on macOS to see the five layouts in motion. Press **Space** to freeze the simulated drive, then **1–5** to compare the same readings. **T** restarts the tour. [Design notes and references](../dashboard-design.md) explain the differences.
+
+### Apex
+
+A short rev strip sits over speed. The front pair of tyres is at the top of the diagram. Wheel colour tracks the matching temperature.
+
+![Apex with live boost, compact rev strip, speed, oil and coolant temperatures, tyres and pedals](lab-1-0.png)
+
+### Orbit
+
+The scale around speed reads thousands of RPM. The blue boost bar grows right from atmospheric pressure, while vacuum extends left in white.
+
+![Orbit with a central tachometer, boost bar, engine readings, pedal inputs and G-meter](lab-2-0.png)
+
+### Shift
+
+An RPM light strip spans the top. Brake and accelerator rise on opposite sides of speed. Compare [braking with 1% accelerator](lab-braking-3.png) and the [hot fixture in mixed units](lab-units-3-2.png).
+
+![Shift with a large speed readout, upright pedal bars and RPM lights](lab-3-0.png)
+
+### Trace
+
+Three graphs share an eight-second window. Each dot at the right edge corresponds to the number beside it. [Stale input](lab-4-2.png) leaves held numbers and clears the traces.
+
+![Trace with synchronised boost, accelerator and brake histories](lab-4-0.png)
+
+### Vector
+
+Wheel readings sit beside a five-second G trail. The signed bars use the same direction labels as the plot. Compare [missing readings](lab-5-3.png).
+
+![Vector showing wheel positions, G trail, speed, directional gauges and five-second peak](lab-5-0.png)
 
 ## Original screens
 

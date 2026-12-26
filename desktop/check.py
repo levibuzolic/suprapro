@@ -174,4 +174,47 @@ for state in ("cool", "warm", "hot"):
     if state == "hot":
         assert colours[-1] == bytes.fromhex("ff3934")
 assert tyre_colours(frame("sport", 1, 2)) == [bytes.fromhex("788290")] * 4
-print("PASS: 83 frames, boost scales, tyre colours, bar corners, sweep caps, mixed units, stock sampling")
+
+
+def rgb(pixels, x, y):
+    start = (y * 1280 + x) * 4
+    return pixels[start:start+3]
+
+
+# Exercise the same five layouts across time, data states and pressure units.
+# Compare instrument content above the footer to avoid a false pass when
+# only the active tab changes.
+lab_pages = set()
+for page in range(1, 6):
+    drive, hot, stale, absent = [frame("lab", page, scene) for scene in range(4)]
+    braking = extra(f"lab-braking-{page}")
+    lab_pages.add(drive[:1280*426*4])
+    assert len({drive, hot, stale, absent, braking}) == 5
+    for u in (1, 2):
+        assert extra(f"lab-units-{page}-{u}") != hot
+    for i in range(5):
+        assert (rgb(drive, 328 + i*156, 427) == bytes.fromhex("ff3934")) == (i+1 == page)
+    for pixels in (stale, absent):
+        assert any(rgb(pixels, x, 453) == bytes.fromhex("ffba50") for x in range(148, 240))
+assert len(lab_pages) == 5
+
+# Both axle diagrams show the same four temperatures as Sport Overview.
+for page, xs, ys in [(1, [1013, 1081], [121, 227]), (5, [168, 274], [165, 319])]:
+    for scene in (0, 1, 2):
+        pixels = frame("lab", page, scene)
+        assert [rgb(pixels, x, y) for y in ys for x in xs] == tyre_colours(frame("sport", 1, scene))
+
+# The 1% accelerator on Shift should light two rows and stay inside the
+# rounded base. Trace should not replay live history on stale or absent data.
+bottom = extra("lab-braking-3")
+assert rgb(bottom, 871, 341) == rgb(bottom, 871, 340) == bytes.fromhex("62e988")
+assert rgb(bottom, 871, 339) == bytes.fromhex("2c3038")
+assert rgb(bottom, 858, 341) == bytes.fromhex("07080a")
+for scene in range(4):
+    plots = frame("lab", 4, scene)
+    for y in (37, 160, 283):
+        marker = any(rgb(plots, 1042, row) == bytes.fromhex("f4f6fa")
+                     for row in range(y, y+86))
+        assert marker == (scene < 2)
+
+print("PASS: 118 frames, Lab motion and states, boost scales, tyre colours, bar corners, sweep caps, mixed units, stock sampling")

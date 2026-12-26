@@ -1,5 +1,5 @@
 // Compile the same layout for the target ABI without needing QNX Screen.
-#include "frame.h"
+#include "lab.h"
 struct Probe {
     unsigned labels,segments,pointers,peaks;
     double opacity;
@@ -7,6 +7,9 @@ struct Probe {
     int fills[2];
     void bar(int,int,int,int,int,int fill,unsigned,unsigned active) {
         fills[active==sport::red]=fill;
+    }
+    void verticalBar(int x,int y,int w,int h,int radius,int fill,unsigned track,unsigned active) {
+        bar(x,y,h,w,radius,fill,track,active);
     }
     void arc(double,double,double,double,double,double,unsigned,sport::Sweep=sport::Flat) {}
     void text(const char*,int,int,int,unsigned,sport::Align=sport::Left,bool=false) { ++labels; }
@@ -23,6 +26,7 @@ struct Probe {
     void icon(int,int,int,unsigned) {}
 };
 template struct sport::Frame<Probe>;
+template struct sport::LabFrame<Probe>;
 
 #if __STDC_HOSTED__
 #include <cassert>
@@ -105,5 +109,27 @@ int main() {
     }
     for(int page=0;page<3;page++) frame.render(page);
     assert(probe.labels>60);
+    LabFrame<Probe> lab(frame);
+    InputTrace history={};
+    for(int percent=0;percent<=100;percent++) {
+        data.value[PEDAL]=percent;
+        data.value[BRAKE]=100-percent;
+        lab.shift();
+        assert(probe.fills[0]==(210*percent+50)/100);
+        assert(probe.fills[1]==(210*(100-percent)+50)/100);
+    }
+    assert(labTab(LabLeft-1,451)==-1 && labTab(Width-LabLeft,451)==-1);
+    for(int i=0;i<LabCount;i++) {
+        assert(labTab(LabLeft+i*LabTab,426)==i);
+        assert(labTab(LabLeft+(i+1)*LabTab-1,479)==i);
+        lab.render(i,history);
+    }
+    probe.segments=0;
+    lab.trace(history);
+    assert(probe.segments==3*InputTrace::Steps && probe.opacity==1);
+    frame.stale=true;
+    probe.segments=0;
+    lab.trace(history);
+    assert(probe.segments==0);
 }
 #endif
