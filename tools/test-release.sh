@@ -21,6 +21,11 @@ fi
 SUPRAPRO_SIGNER_SHA256=$(openssl pkey -in "$SUPRAPRO_RELEASE_KEY" -pubout -outform DER | shasum -a 256 | awk '{print $1}')
 export SUPRAPRO_SIGNER_SHA256
 ./tools/release.sh "$1"
+verify=build/manager/manager/build/nbt-verify
+if [[ -x $verify ]]; then
+    "$verify" "build/release/SupraPro-demo-$1.nbt" build/release/SupraPro.pem suprapro suprapro-evo-1
+    "$verify" "build/release/SupraPro-live-$1.nbt" build/release/SupraPro.pem suprapro-live suprapro-live-evo-1
+fi
 cd build/release
 [[ $(find . -type f | wc -l) -eq 4 ]]
 shasum -a 256 -c SHA256SUMS

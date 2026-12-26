@@ -3,3 +3,8 @@
 __pycache__/
 *.pyc
 .DS_Store
+
+# Only the pinned public release signer belongs in source control.
+*.pem
+!release/SupraPro.pem
+*.nbt

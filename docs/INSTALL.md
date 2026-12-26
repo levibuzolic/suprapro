@@ -18,6 +18,8 @@ SupraPro runs inside NBT Manager on NBT Evo iDrive 6 at 1280 × 480. The develop
 2. Save **SupraPro-demo-N.nbt** for the simulation or **SupraPro-live-N.nbt** for engine data. For a first install also save **SupraPro.pem**. Ignore GitHub’s source archives. There is no need to compile a published package or enable SSH.
 3. Check the signer before adding trust. The release notes give the SHA-256 fingerprint of the public key in DER format. Manager shows its first 16 hex digits. The checksum of the PEM file in **SHA256SUMS** is different. If checking all three downloaded files on a Mac, run `shasum -a 256 -c SHA256SUMS` in their folder.
 
+**SupraPro release signer** · Compare **`aff6 58b9 6119 bed8`** against both screens. Stop on any difference. The [public key](../release/SupraPro.pem) has DER SHA-256 `aff658b96119bed8250e907e66f3bfb73bd4a6daa01876f4997f5d8775be4c36`. Self-built packages have their own signer.
+
 **Existing private builds** are bound to their original signing key. Adding another public key will not change that. Keep using your existing signer for updates unless you have planned a separate migration.
 
 ### Review in Manager

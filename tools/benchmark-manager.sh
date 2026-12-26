@@ -9,7 +9,7 @@ if [[ ! -f "$inputs/glyphs.inc" || ! -f "$inputs/sdk/include/nbt/app/diag.hpp" ]
     exit 1
 fi
 mkdir -p "$out"
-c++ -std=c++11 -O2 -Wall -Wextra -Werror -Inative/sport -Inative/telemetry \
+c++ -ffp-contract=off -std=c++11 -O2 -Wall -Wextra -Werror -Inative/sport -Inative/telemetry \
     -Iassets/generated -I"$inputs" -I"$inputs/sdk/include" \
     native/manager/benchmark.cpp -o "$out/benchmark"
 "$out/benchmark"
