@@ -7,14 +7,14 @@ suprapro-live-evo-1
 --bridge
 1.8
 --bridge-uses
-show,controller,diag
---bridge-diag
-12:read
+show,controller,most
+--bridge-most
+rx:06.F0.050,tx:06.F0.050,ctl:06.F0
 --property
 Data|DME read only
 --property
 Display|1280 x 480
 --text
-Parked telemetry test. Close other diagnostic dashboards before starting. A dash means no fresh reading.
+Parked test. Only engine readings via MOST. Close other diagnostic dashboards before starting.
 --text
 Turn the dial for signal ages. Back closes the app.

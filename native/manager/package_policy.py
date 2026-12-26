@@ -14,8 +14,8 @@ PROFILES = {
         "bridge": "1.7", "bridge-uses": "show,runner,controller", "bridge-optional": "",
     }),
     "live": Profile("suprapro-live", "SupraPro Live", "suprapro-live-evo-1", {
-        "bridge": "1.8", "bridge-uses": "show,controller,diag", "bridge-optional": "",
-        "bridge-diag": "12:read",
+        "bridge": "1.8", "bridge-uses": "show,controller,most", "bridge-optional": "",
+        "bridge-most": "rx:06.F0.050,tx:06.F0.050,ctl:06.F0",
     }),
 }
 
@@ -26,7 +26,11 @@ def validate(fields, kind, sequence):
             or fields["version"] != f"{kind}-{sequence}"):
         raise ValueError("Unexpected application, sequence or version")
     grants = {k: v for k, v in fields.items() if k.startswith("bridge")}
-    if grants != profile.grants:
+    expected = profile.grants
+    if kind == "live" and str(sequence) == "1":
+        expected = {"bridge": "1.8", "bridge-uses": "show,controller,diag", "bridge-optional": "",
+                    "bridge-diag": "12:read"}
+    if grants != expected:
         raise ValueError(f"Unexpected {kind} permissions")
     return profile
 

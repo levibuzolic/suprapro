@@ -31,6 +31,15 @@ class PackageTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             manifest_fields(LIVE, "demo", 1)
 
+    def test_most_scope(self):
+        most = LIVE.replace(b"live-1", b"live-2").replace(b"sequence=1", b"sequence=2")
+        most = most.replace(b"controller,diag", b"controller,most").replace(
+            b"bridge-diag=12:read", b"bridge-most=rx:06.F0.050,tx:06.F0.050,ctl:06.F0")
+        manifest_fields(most, "live", 2)
+        for grant in (b"tx:*.*.*", b"tx:06.F0.*", b"tx:06.F0.050,tx:01.00.111"):
+            with self.assertRaises(ValueError):
+                manifest_fields(most.replace(b"tx:06.F0.050", grant), "live", 2)
+
     def test_independent_versions(self):
         check_inventory(DEMO, "live", 1, first_install=True)
         check_inventory(BOTH, "demo", 3)

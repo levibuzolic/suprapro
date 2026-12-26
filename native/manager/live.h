@@ -3,6 +3,10 @@
 #include "telemetry.h"
 #include "nbt/app/clock.hpp"
 #include <unistd.h>
+#ifdef SUPRAPRO_MOST
+#include "most_reader.h"
+#include "../src/diagnostic_lease.h"
+#endif
 
 namespace suprapro {
 inline void liveFooter(Canvas &out,const View &v,bool signals) {
@@ -97,7 +101,11 @@ inline bool drawLive(uint32_t *pixels,const View &view,bool signals=false) {
 }
 
 class Live {
+#ifdef SUPRAPRO_MOST
+    MostReader diag;
+#else
     Diag diag;
+#endif
     Telemetry data;
     pthread_t thread;
     pthread_mutex_t mutex;
@@ -113,11 +121,24 @@ class Live {
             uint64_t sent=nbt::app::monotonic_ms();
             const scalar *r=schedule.next(sent);
             if(r) {
+#ifdef SUPRAPRO_MOST
+                // Same cooperative loopback lock as stock. Never read while another
+                // diagnostic client holds it. Release between individual samples.
+                int lease=reserve_gateway();
+                Reading reading={errno==EADDRINUSE?Diag::kBusy:Diag::kNoChannel,0,false};
+                if(lease>=0) {
+                    reading=diag.read(*r);
+                    close(lease);
+                }
+                auto route=lease>=0?Diag::kViaMost:Diag::kViaNone;
+#else
                 Reading reading=readInstrument(diag,*r);
+                auto route=diag.last_via();
+#endif
                 uint64_t received=nbt::app::monotonic_ms();
                 schedule.complete(r->channel,sent,received,reading.valid,reading.status);
                 pthread_mutex_lock(&mutex);
-                data.update(r->channel,sent,received,reading,diag.last_via());
+                data.update(r->channel,sent,received,reading,route);
                 pthread_mutex_unlock(&mutex);
                 if(reading.status==Diag::kCancelled || reading.status==Diag::kNoChannel ||
                    reading.status==Diag::kRefused) break;
