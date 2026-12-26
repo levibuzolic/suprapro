@@ -1,0 +1,31 @@
+# Offline SupraPro Live replay
+
+Inspect recorded **decoded** samples at specific times without connecting to the car. This Mac tool uses the same telemetry history, expiry rules and software renderer as SupraPro Live. It does not capture data or start the worker. Each PNG carries an amber **REPLAY** label with the elapsed time.
+
+Prepare the [Manager build dependencies](SUPRAPRO.md) once with `./tools/build-manager.sh --live`. Then, from the repo root, run the fully synthetic example offline.
+
+```sh
+./tools/replay.sh native/manager/replay/example.csv 800 1200 1825 1826 2500 4800
+open build/replay/overview-800.png build/replay/signals-1200.png
+```
+
+Each selected millisecond produces `overview-<ms>.png` and `signals-<ms>.png` in `build/replay/` at 1280 × 480. Repeating a time overwrites that pair. At 800 ms all eleven channels are available. By 1200 ms RPM has been rejected. Boost expires between 1825 and 1826 ms. A busy gateway clears the display at 2500 ms, then a MOST reply restores boost at 4800 ms.
+
+## Local CSV
+
+Keep private inputs under ignored `local-inputs/` and derived PNGs in ignored `build/replay/`. Never commit them. The checked-in [example](../native/manager/replay/example.csv) is synthetic.
+
+```csv
+sent_ms,received_ms,signal,value,route
+0,25,boost_psi,12.5,gateway
+75,100,rpm,3000,gateway
+150,450,oil_c,94,most
+```
+
+Use one row per completed request in chronological order. Times are non-negative elapsed milliseconds on the same clock. Requests cannot overlap. Samples become visible at receipt and age from request start. Preserve the live collector’s 50 ms minimum gap after a response for accurate peak history. Use `gateway` or `most` for the route.
+
+The signal column accepts `boost_psi`, `rpm`, `pedal_pct`, `afr`, `speed_kmh`, `oil_psi`, `oil_c`, `coolant_c`, `gearbox_c`, `intake_c` and `outside_c`. For a failed request use `invalid`, `busy` or `timeout` in place of the numerical value. Missing signals remain unavailable. No interpolation fills gaps.
+
+## Verification
+
+After rendering once, run `build/manager/venv/bin/python -B native/manager/replay/test_replay.py`. The tests compare synthetic output to the live gallery, verify response and expiry boundaries, and reject malformed data. In another worktree, set `MANAGER_BUILD` to the absolute path of a prepared `build/manager` directory and use that directory’s Python for the tests.

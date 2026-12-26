@@ -1,0 +1,16 @@
+sent_ms,received_ms,signal,value,route
+0,25,boost_psi,14.3152506,gateway
+75,100,rpm,3085,gateway
+150,175,oil_c,96,gateway
+225,250,oil_psi,45.69,gateway
+300,325,coolant_c,91.96,gateway
+375,400,gearbox_c,85.5,gateway
+450,475,intake_c,33,gateway
+525,550,afr,14.7,gateway
+600,625,speed_kmh,81,gateway
+675,700,pedal_pct,55,gateway
+750,775,outside_c,24,gateway
+825,875,boost_psi,7.1,gateway
+925,1000,rpm,invalid,gateway
+2200,2500,boost_psi,busy,most
+4500,4800,boost_psi,3.7,most
