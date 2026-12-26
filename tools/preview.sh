@@ -13,7 +13,7 @@ mkdir -p "$app/Contents/MacOS"
 cp desktop/Info.plist "$app/Contents/"
 binary="$app/Contents/MacOS/SupraLink"
 c++ -std=c++17 -O2 -Wall -fobjc-arc -I"$src" -Iassets/generated -I"$out" \
-    desktop/render.cpp desktop/main.mm -framework AppKit -lz -o "$binary"
+    desktop/render.cpp desktop/main.mm desktop/sport.mm -framework AppKit -framework CoreText -lz -o "$binary"
 if [[ ${1:-} == --capture ]]; then
     (cd "$out" && "./SupraLink Preview.app/Contents/MacOS/SupraLink" --capture)
     "$python" desktop/check.py "$out"

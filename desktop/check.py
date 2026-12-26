@@ -34,4 +34,12 @@ for page in range(1, 6):
                 assert target[y * 1280 + x] == source[start + x * 1172 // 1280]
     assert len(scenes) >= 3
 assert len(pages) == 5
-print("PASS: 60 dashboard frames, distinct pages and layouts, stock sampling")
+
+sport = {frame("sport", page, scene) for page in range(1, 4) for scene in range(4)}
+assert len(sport) == 12
+# Sample the diagonal edge of the boost ring. Intermediate shades must remain
+# between the red arc and the dark background after PNG export.
+overview = frame("sport", 1, 0)
+reds = {overview[(y * 1280 + x) * 4] for x in range(120, 140) for y in range(75, 110)}
+assert len(reds) > 10
+print("PASS: 72 frames, distinct Sport views, antialiased boost, stock sampling")

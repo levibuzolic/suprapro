@@ -7,10 +7,16 @@ The AppKit toolbar sits outside the 1280 × 480 image. On Retina displays the im
 | Control | Action |
 | --- | --- |
 | Space | Pause or resume the simulated clock |
-| M | Cycle Native, Centred and Stock while keeping the same page |
+| M | Cycle Sport, Native, Centred and Stock |
 | S | Cycle Drive, Hot, Stale and Missing fixtures |
-| 1–5, arrow keys or footer icons | Select Home, Oil & Cooling, Intake & Fuel, Ignition or G Meter |
+| 1–3 in Sport | Select Overview, Sprint or Grip |
+| 1–5 in other modes | Select Home, Oil & Cooling, Intake & Fuel, Ignition or G Meter |
+| Arrow keys or footer tabs | Change page in any mode |
 | Q | Quit |
+
+Sport opens by default. Overview combines boost, engine readings, tyres and pedals. Sprint pairs boost and speed with a G-meter. Grip pairs that meter with combined and directional G, tyres and pedals. The 7,000 RPM strip and −15 to 30 PSI scale are design choices for the simulation. The amber mark represents a simulated 21.5 PSI peak.
+
+Edit [sport.mm](sport.mm) for vector geometry, icons and typography. Sport shares the simulated snapshot and dashboard limits, and draws directly with Core Graphics and Core Text. It looks up DIN Alternate Bold and Avenir Next Demi Bold locally, falling back to the system font. No font files are bundled. A vehicle implementation would need a separate renderer and suitably licensed assets.
 
 Pause on Home and press M twice to compare the boost digits and small labels against stock. Stock uses the integer sampling in [fullscreen.h](../native/supralink/fullscreen.h), repeating 108 columns and 34 rows. Centred preserves the 1172 × 446 artwork with 54 px side margins and 17 px above and below. Native moves intact panels apart on a 1280 × 480 canvas and anchors the footer at the bottom. All three use the same source glyphs and sprites.
 
@@ -18,8 +24,8 @@ Pause on Home and press M twice to compare the boost digits and small labels aga
 
 - Edit `present()` in [render.cpp](render.cpp) to adjust spacing. Keep cuts in blank gutters. Update `footerTab()` if you move the footer.
 - Edit `drive()` for synthetic values and `overview()` for gauge and readout choices. The host supplies °C and PSI independently. Speed in km/h appears in the toolbar. The original fuel display follows the PSI setting.
-- The preview reads the bundled XML and image ZIP through `fullscreen_art.py`. It uses the production readout, boost arc, topic and warning colour code. Labels baked into backgrounds need new artwork to change typefaces. The host handles composition and simulated states separately from the QNX plugin. It does not run the collector, emulate iDrive, or test actual sensor timing.
-- Run `./tools/preview.sh --capture` for 60 deterministic frames and regression checks. Files under `build/preview` use `<layout>-<page 1–5>-<scene 0–3>.png` in toolbar order, e.g. `native-1-0.png`. The checks cover footer targets, page changes, pixel preservation and every stock sampling coordinate.
+- The three original layouts read the bundled XML and image ZIP through `fullscreen_art.py`. They use the production readout, boost arc, topic and warning colour code. Labels baked into backgrounds need new artwork to change typefaces. The host handles composition and simulated states separately from the QNX plugin. It does not run the collector, emulate iDrive, or test actual sensor timing.
+- Run `./tools/preview.sh --capture` for 72 deterministic frames and regression checks. Files under `build/preview` use `<layout>-<page 1–5>-<scene 0–3>.png` in toolbar order, e.g. `native-1-0.png`. The checks cover footer targets, page changes, pixel preservation and every stock sampling coordinate.
 
 ## Vehicle build boundary
 

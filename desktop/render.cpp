@@ -175,6 +175,7 @@ static void present(uint32_t *pixels,int page,Layout layout) {
 }
 
 int footerTab(Layout layout,int x,int y) {
+    if(layout==Sport) return sportTab(x,y);
     if(layout==Stock) { x=x*W/Width; y=y*H/Height; }
     else { x-=54; y-=layout==Centered?17:34; }
     for(auto &button:expanded::buttonBounds) {
@@ -188,6 +189,10 @@ int footerTab(Layout layout,int x,int y) {
 int render(uint32_t *pixels,int page,Layout layout,Scene scene,uint64_t ms) {
     double t=scene==Stale?1.:ms*.0008;
     auto s=drive(t,scene,ms+1000);
+    if(layout==Sport) {
+        sportFrame(pixels,page,scene,s,t);
+        return scene==Missing?-1:int(round(s.value[SPEED]));
+    }
     for(auto &row:canvas) std::fill_n(row,W,0xff000000);
     if(!page) overview(s,scene);
     static Scene previous=Drive;
