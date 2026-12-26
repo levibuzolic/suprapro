@@ -10,7 +10,7 @@ See the separate [instrument design study](../dashboard-design.md) for racing HU
 
 ### Overview
 
-The red outer line starts at the configurable high mark (15 PSI by default). The amber triangle and number show the highest boost over the last 30 seconds. The tyre panel pairs each pressure with its temperature.
+The red outer line is off by default. Compare the same frame with a [20 PSI high mark](boost-mark.png). The amber triangle and number show the highest boost over the last 30 seconds. The tyre panel pairs each pressure with its temperature.
 
 ![Overview with boost, six engine readings, four tyres and pedal inputs](sport-1-0.png)
 

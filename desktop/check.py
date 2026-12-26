@@ -88,8 +88,7 @@ styles = [extra(f"sweep-{i}") for i in range(3)]
 assert len(set(styles)) == 3 and styles[1] == frame("sport", 1, 0)
 assert extra("units-1") != extra("units-2")
 
-# Check the outer line either side of 15 PSI in all units. The track
-# underneath it keeps its normal colour.
+# The outer line is optional in all units. Compare the same drive at 20 PSI.
 def arc_pixel(pixels, angle, radius=178):
     from math import cos, radians, sin
     x = int(213 + radius * cos(radians(angle)))
@@ -100,8 +99,12 @@ def arc_pixel(pixels, angle, radius=178):
 
 for pixels in (overview, extra("units-1"), extra("units-2")):
     assert arc_pixel(pixels, 310) == "07080a"
-    assert arc_pixel(pixels, 320) == "ff3934"
+    assert arc_pixel(pixels, 320) == "07080a"
+    assert arc_pixel(pixels, 380) == "07080a"
     assert arc_pixel(pixels, 390, 164) == "2c3038"
+marked = extra("boost-mark")
+assert arc_pixel(marked, 340) == "07080a"
+assert arc_pixel(marked, 380) == "ff3934"
 custom = extra("boost-custom")
 assert arc_pixel(custom, 320) == "07080a"
 assert arc_pixel(custom, 330) == "ff3934"
@@ -171,4 +174,4 @@ for state in ("cool", "warm", "hot"):
     if state == "hot":
         assert colours[-1] == bytes.fromhex("ff3934")
 assert tyre_colours(frame("sport", 1, 2)) == [bytes.fromhex("788290")] * 4
-print("PASS: 82 frames, boost scales, tyre colours, bar corners, sweep caps, mixed units, stock sampling")
+print("PASS: 83 frames, boost scales, tyre colours, bar corners, sweep caps, mixed units, stock sampling")

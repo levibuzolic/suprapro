@@ -85,10 +85,15 @@ static NSBitmapImageRep *bitmap() {
 - (void)boostScale:(id)sender {
     NSAlert *alert=[NSAlert new];
     alert.messageText=@"Boost scale";
-    alert.informativeText=@"Choose a display range and where the red outer line begins. These are preview settings, not factory limits.";
+    alert.informativeText=@"Choose a maximum and an optional red outer line. The high mark is a visual reference only.";
     auto picker=[](int low,int high,int selected) {
         NSPopUpButton *button=[[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
         for(int psi=low;psi<=high;psi++) {
+            if(psi==0) {
+                [button addItemWithTitle:@"Off"];
+                button.lastItem.tag=0;
+                continue;
+            }
             NSString *title=[NSString stringWithFormat:@"%d PSI",psi];
             auto u=settings.boost;
             if(u!=sport::Psi) title=[NSString stringWithFormat:@"%.*f %s  (%@)",
@@ -100,7 +105,7 @@ static NSBitmapImageRep *bitmap() {
         return button;
     };
     auto top=picker(15,60,settings.scale.maximum);
-    auto start=picker(1,59,settings.scale.highMark);
+    auto start=picker(0,59,settings.scale.highMark);
     auto grid=[NSGridView gridViewWithViews:@[
         @[[NSTextField labelWithString:@"Maximum"],top],
         @[[NSTextField labelWithString:@"High mark"],start]]];
@@ -228,6 +233,8 @@ static int captures() {
         NSString *name=[NSString stringWithFormat:@"sweep-%d.png",int(style)];
         if(!capture(name,0,Sport,Drive)) return 1;
     }
+    settings.scale.set(30,20);
+    if(!capture(@"boost-mark.png",0,Sport,Drive)) return 1;
     settings.scale.set(35,20);
     if(!capture(@"boost-custom.png",0,Sport,Hot)) return 1;
     settings.scale=sport::BoostScale();

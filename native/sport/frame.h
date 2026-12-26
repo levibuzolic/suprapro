@@ -80,14 +80,17 @@ template<class Canvas> struct Frame {
         const int x=213,y=231;
         const Pressure u=opts.boost;
         const BoostScale &scale=opts.scale;
-        double zero=scale.angle(0), highMark=scale.angle(scale.highMark);
+        const double zero=scale.angle(0);
         out.arc(x,y,164,135,405,15,track,opts.sweep);
-        // Align the visible ends along the same radial, accounting for
-        // the different cap widths and radii of the track and outer line.
-        const double cap=opts.sweep==Round?7.5:opts.sweep==Soft?BarRadius:0;
-        const double degrees=57.295779513;
-        const double lineCap=cap?1.5/178*degrees:0;
-        out.arc(x,y,178,highMark+lineCap,405+cap/164*degrees-lineCap,3,red,cap?Round:Flat);
+        if(scale.highMark) {
+            const double highMark=scale.angle(scale.highMark);
+            // Align the visible ends along the same radial, accounting for
+            // the different cap widths and radii of the track and outer line.
+            const double cap=opts.sweep==Round?7.5:opts.sweep==Soft?BarRadius:0;
+            const double degrees=57.295779513;
+            const double lineCap=cap?1.5/178*degrees:0;
+            out.arc(x,y,178,highMark+lineCap,405+cap/164*degrees-lineCap,3,red,cap?Round:Flat);
+        }
         if(!missing()) {
             double a=scale.angle(s.value[BOOST]);
             out.arc(x,y,164,zero,a,15,a>=zero?red:blue,opts.sweep);
