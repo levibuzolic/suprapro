@@ -11,4 +11,4 @@ Use for requests such as “Which library supports the proposed CDS provider rel
 2. Trace imports, exports, strings and cross-references for CPxyVehicle, HMI, CDS and MOST. For SOME/IP, KOMBI or HUD claims, identify both endpoints and the actual call path.
 3. Record function address, library, supporting references and unresolved links. Prefer documented internal read interfaces. Label emulator observations separately from installed head-unit behavior.
 
-Start with [the project evidence](../../../native/src/most/dsi_abi.h). Use local source search and existing artifacts. Keep vehicle diagnostics read-only and perform fault injection only in offline fixtures.
+Start with [the project evidence](../../../docs/MOST.md). Use local source search and existing artifacts. Keep vehicle diagnostics read-only and perform fault injection only in offline fixtures.

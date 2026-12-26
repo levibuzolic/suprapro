@@ -1,5 +1,7 @@
 # MOST fallback
 
+> Historical SupraLink research. See [SupraPro Live](SUPRAPRO.md#live-dashboard) for current behaviour and permissions.
+
 On some cars the head unit has no route to the HSFZ diagnostic gateway. Without it the workers cannot connect, so the gauges stay blank and map or code requests fail. Every worker can then reach the DME through the head unit's own UDS tunnel over MOST.
 
 ## Workers
@@ -15,7 +17,7 @@ Bootmod3 (`bootmod3-qnx`) and xDrive (`xdrive-control-qnx`) stay on HSFZ. They w
 
 ## When a worker switches
 
-The [SupraLink dashboard collector](../native/supralink/README.md) uses MOST first in Auto and confirms a DME RPM reading before switching. Its Options menu also supports MOST only and ENET only. Its DME transmission reading uses `4650` on either transport. The DSC wheel and brake-travel reads run only on HSFZ.
+The [SupraLink dashboard collector](https://github.com/levibuzolic/suprapro/blob/54542be8bb79c6d13d81866a352b22295515d4cd/native/supralink/README.md) uses MOST first in Auto and confirms a DME RPM reading before switching. Its Options menu also supports MOST only and ENET only. Its DME transmission reading uses `4650` on either transport. The DSC wheel and brake-travel reads run only on HSFZ.
 
 The stock workers use these rules:
 

@@ -1,5 +1,5 @@
-#ifndef SUPRALINK_SPORT_TRAIL_H
-#define SUPRALINK_SPORT_TRAIL_H
+#ifndef SUPRAPRO_SPORT_TRAIL_H
+#define SUPRAPRO_SPORT_TRAIL_H
 #include "g_meter.h"
 namespace sport {
 // Accept paired source samples, never paint timestamps. Keep a live point even

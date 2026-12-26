@@ -10,7 +10,7 @@
 #include <string.h>
 #include <sys/socket.h>
 extern "C" {
-#include "../src/most/most_proto.h"
+#include "../telemetry/most_proto.h"
 }
 
 namespace suprapro {

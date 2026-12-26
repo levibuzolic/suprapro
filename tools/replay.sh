@@ -11,6 +11,6 @@ fi
 umask 077
 mkdir -p "$out"
 c++ -std=c++11 -O2 -Wall -Wextra -Werror -I"$deps" -I"$deps/sdk/include" \
-    -I"$root/native/manager" -I"$root/native/sport" -I"$root/native/supralink" \
+    -I"$root/native/manager" -I"$root/native/sport" -I"$root/native/telemetry" \
     -I"$root/assets/generated" "$root/native/manager/replay/render.cpp" -o "$out/render"
 exec "$deps/venv/bin/python" -B "$root/native/manager/replay/replay.py" "$@"

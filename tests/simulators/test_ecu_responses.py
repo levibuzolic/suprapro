@@ -6,7 +6,7 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[2]
-SPEC = importlib.util.spec_from_file_location("supralink_fixture", ROOT / "native/supralink/fixture.py")
+SPEC = importlib.util.spec_from_file_location("supralink_fixture", ROOT / "tests/simulators/fixture.py")
 ecu = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(ecu)
 

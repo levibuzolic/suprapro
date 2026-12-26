@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Offline display proof for NBT Manager. No signing, deployment or vehicle I/O.
+# Build SupraPro or SupraPro Live for NBT Manager. No signing, deployment or vehicle I/O.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=build/manager
@@ -32,14 +32,14 @@ if [[ ! -x "$python" ]]; then python3 -m venv "$out/venv"; fi
 if ! "$python" -c 'from PIL import ImageFont' 2>/dev/null; then "$python" -m pip install Pillow; fi
 "$python" native/manager/atlas.py "$out"
 if $live; then
-    c++ -Wall -Wextra -Werror -std=c++11 -O2 -pthread -Inative/sport -Inative/supralink -Iassets/generated -I"$out" \
+    c++ -Wall -Wextra -Werror -std=c++11 -O2 -pthread -Inative/sport -Inative/telemetry -Iassets/generated -I"$out" \
         -I"$sdk/include" native/manager/test_live.cpp "$sdk/src/"{clock,diag_channel,readers/diag_wire}.cpp -o "$out/test-live"
     (cd "$out" && ./test-live)
-    c++ -Wall -Wextra -Werror -std=c++11 -O2 -Inative/sport -Inative/supralink -Iassets/generated -I"$out" \
+    c++ -Wall -Wextra -Werror -std=c++11 -O2 -Inative/sport -Inative/telemetry -Iassets/generated -I"$out" \
         -I"$sdk/include" native/manager/test_session.cpp -o "$out/test-session"
     "$out/test-session"
-    cc -std=c11 -Wall -Wextra -Werror -O2 -c native/src/most/most_proto.c -o "$out/most-host.o"
-    c++ -Wall -Wextra -Werror -std=c++11 -O2 -pthread -Inative/sport -Inative/supralink -Iassets/generated -I"$out" \
+    cc -std=c11 -Wall -Wextra -Werror -O2 -c native/telemetry/most_proto.c -o "$out/most-host.o"
+    c++ -Wall -Wextra -Werror -std=c++11 -O2 -pthread -Inative/sport -Inative/telemetry -Iassets/generated -I"$out" \
         -I"$sdk/include" native/manager/test_most.cpp "$out/most-host.o" "$sdk/src/"{clock,readers/most_wire}.cpp -o "$out/test-most"
     "$out/test-most"
     "$python" native/manager/gallery.py "$out" "${1:-}" --live
@@ -47,7 +47,7 @@ if $live; then
     file "$out/suprapro-live"
     exit 0
 fi
-c++ -Wall -Wextra -Werror -std=c++11 -O2 -Inative/sport -Inative/supralink -Iassets/generated -I"$out" \
+c++ -Wall -Wextra -Werror -std=c++11 -O2 -Inative/sport -Inative/telemetry -Iassets/generated -I"$out" \
     native/manager/test.cpp -o "$out/test"
 (cd "$out" && ./test)
 "$python" native/manager/gallery.py "$out" "${1:-}"

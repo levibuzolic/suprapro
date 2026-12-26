@@ -1,5 +1,5 @@
-#ifndef SUPRALINK_SPORT_LAB_H
-#define SUPRALINK_SPORT_LAB_H
+#ifndef SUPRAPRO_SPORT_LAB_H
+#define SUPRAPRO_SPORT_LAB_H
 #include "frame.h"
 
 namespace sport {

@@ -44,11 +44,11 @@ Edit [frame.h](../native/sport/frame.h) for the shared components and Sport page
 
 The [Mac canvas](sport.mm) implements drawing primitives with Core Graphics and Core Text. It uses semi-condensed system numerals with tabular spacing, a foot on the 1 and straight-sided 6 and 9. Labels use Avenir Next Demi Bold. Changing values align by their advance width so neighbouring digits stay put. No fonts are bundled. For identical pixels, a portable software canvas with licensed glyph and icon atlases could run on both platforms. AppKit and QNX Screen would only present its buffers.
 
-The separate [SupraPro Manager module](../docs/SUPRAPRO.md) runs these layouts with an independent software canvas, IBM Plex Sans Condensed and the same [simulated drive](../native/sport/simulation.h). Its [host renders](../docs/gallery/manager/README.md) show the typography differences. Live readings, touch input and settings persistence remain future work. The original SupraLink plugin still uses its own renderer.
+The separate [SupraPro Manager module](../docs/SUPRAPRO.md) runs these layouts with an independent software canvas, IBM Plex Sans Condensed and the same [simulated drive](../native/sport/simulation.h). Its [host renders](../docs/gallery/manager/README.md) show the typography differences. The separate [Live app](../docs/INSTALL.md) reads engine data and loads saved Manager settings. Use [offline replay](../docs/REPLAY.md) to reproduce its pixels on a Mac.
 
 ## Original layouts
 
-Pause on Home and press M twice to compare the boost digits and small labels against stock. Stock uses the integer sampling in [fullscreen.h](../native/supralink/fullscreen.h), repeating 108 columns and 34 rows. Centred preserves the 1172 × 446 artwork with 54 px side margins and 17 px above and below. Native moves intact panels apart on a 1280 × 480 canvas and anchors the footer at the bottom. All three use the same source glyphs and sprites.
+Pause on Home and press M twice to compare the boost digits and small labels against stock. Stock uses the integer sampling in [fullscreen.h](stock/fullscreen.h), repeating 108 columns and 34 rows. Centred preserves the 1172 × 446 artwork with 54 px side margins and 17 px above and below. Native moves intact panels apart on a 1280 × 480 canvas and anchors the footer at the bottom. All three use the same source glyphs and sprites.
 
 ## Experiment and verify
 
@@ -56,14 +56,3 @@ Pause on Home and press M twice to compare the boost digits and small labels aga
 - Edit [simulation.h](../native/sport/simulation.h) for shared synthetic values, `classicDrive()` for original page fixtures and `overview()` for gauge and readout choices. The original layouts use °C and PSI, with km/h in the toolbar. The original fuel display follows the PSI setting.
 - The three original layouts read the bundled XML and image ZIP through `fullscreen_art.py`. They use the production readout, boost arc, topic and warning colour code. Labels baked into backgrounds need new artwork to change typefaces. The host handles composition and simulated states separately from the QNX plugin. It does not run the collector, emulate iDrive, or test actual sensor timing.
 - Run `./tools/preview.sh --capture` for 118 deterministic frames and regression checks. Files under `build/preview` use `<layout>-<page 1–5>-<scene 0–3>.png` in toolbar order, e.g. `native-1-0.png`. The checks cover footer targets, page changes, pixel preservation and every stock sampling coordinate.
-
-## Upstream SupraLink vehicle build
-
-The [vehicle build](../tools/build-native.sh) is independent. The preview does not write to the installer or vehicle payload. An ARM object alone cannot run on the head unit.
-
-The Clang route needs ARM-capable Clang, `ld.lld`, `readelf`, `sha256sum`, Python with Pillow and a host C++ compiler with zlib. It also needs these local inputs outside version control.
-
-- Under `STAGED_ROOT` for T24081I, `opt/hmi/ID5/lib/{libAppFramework.A.so,libCoreFramework.A.so}` and `lib/{libstdc++.so.6,libsocket.so.3,libz.so.2}`.
-- Under `SUPRALINK_LOCAL_INPUTS` (default `local-inputs`), `libc-imports.S` and `crt/{crt1.o,crti.o,crtbegin.o,crtend.o,crtn.o}`.
-
-The alternate SDK build uses QNX SDP 6.5 and qcc. Neither path establishes compatibility with T23235J.

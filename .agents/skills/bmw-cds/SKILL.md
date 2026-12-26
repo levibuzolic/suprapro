@@ -11,4 +11,4 @@ Use for requests such as “Why does the brake pedal display level out near 23%?
 2. Record raw value, units, timestamps, update frequency and invalid sentinels. Check freshness and source selection before attributing a plateau to a sensor.
 3. Compare measured pedal samples with any normalized or pressure-derived estimate and label each series. Treat the reported plateau cause as unresolved.
 
-Start with [the project evidence](../../../native/supralink/test_cds_pedals.cpp). Use local source search and existing artifacts. Keep vehicle diagnostics read-only and perform fault injection only in offline fixtures.
+Start with [the project evidence](../../../docs/SUPRALINK_FACTORY_TELEMETRY_AND_UI.md). Use local source search and existing artifacts. Keep vehicle diagnostics read-only and perform fault injection only in offline fixtures.

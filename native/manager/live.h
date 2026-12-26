@@ -7,7 +7,7 @@
 #include <unistd.h>
 #ifdef SUPRAPRO_MOST
 #include "most_reader.h"
-#include "../src/diagnostic_lease.h"
+#include "../telemetry/diagnostic_lease.h"
 #endif
 
 namespace suprapro {

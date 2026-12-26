@@ -1,5 +1,7 @@
 # Michelin Pilot Sport 4 S temperature evidence
 
+> Historical SupraLink research. See [SupraPro Live](SUPRAPRO.md#live-dashboard) for current behaviour and permissions.
+
 The question for SupraLink is which **factory wheel-sensor reading** marks the start of the warm or hot range for a Pilot Sport 4 S on a GR Supra. The manufacturer guidance and instrumented tests reviewed below do not establish either cutoff.
 
 | Source | Measurement or guidance | What it establishes |
@@ -12,4 +14,4 @@ The question for SupraLink is which **factory wheel-sensor reading** marks the s
 
 The closest firsthand dashboard example I found came from a Mercedes owner in Dubai. The owner identified the tires as Michelin Pilot 4S MO1 and reported 76°C (169°F) at the front wheels in 48°C (118°F) outside air. The post includes a dashboard photo but no grip measurements or observed onset of overheating. It shows a wheel-sensor reading under one set of conditions on a different vehicle. [Owner's original report](https://mbworld.org/forums/w213-s213-c238-a238-e-2017-2023-e-43-e-53-e-63-e-63s-sedan-wagon-coupe-cab/892972-tire-temperature-tpms.html)
 
-The former SupraLink Pilot Sport 4 S profile changed to green at 95°F (35°C), orange at 140°F (60°C), and red at 158°F (70°C). The catalog records these as **provisional owner-selected estimates**. The manual editor carries the first two cutoffs forward on upgrade, so Hot begins at 140°F for that profile. Owners can change either cutoff. Establishing a relationship to grip loss would require measurements of both the wheel-sensor readings and tire behavior on the same car. [Legacy profile and calibration status](../native/supralink/tire_temperature_profiles.json)
+The former SupraLink Pilot Sport 4 S profile changed to green at 95°F (35°C), orange at 140°F (60°C), and red at 158°F (70°C). The catalog records these as **provisional owner-selected estimates**. The manual editor carries the first two cutoffs forward on upgrade, so Hot begins at 140°F for that profile. Owners can change either cutoff. Establishing a relationship to grip loss would require measurements of both the wheel-sensor readings and tire behavior on the same car. [Legacy profile and calibration status](https://github.com/levibuzolic/suprapro/blob/54542be8bb79c6d13d81866a352b22295515d4cd/native/supralink/tire_temperature_profiles.json)

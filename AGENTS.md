@@ -1,13 +1,17 @@
-# SupraPro · SupraLink fork
+# SupraPro
 
-## Fork workflow
+## Project workflow
 
-- Push completed, tested checkpoints regularly to the fork on GitHub. Review outgoing commits for private material, leave unrelated drafts alone and verify the remote branch after each push.
-
-- Work in `levibuzolic/supralink` (origin). Keep `kchan438/supralink` as upstream. This fork is public. Keep private vehicle records, captures, backups, credentials, firmware and runtime inputs out of it.
+- Push completed, tested checkpoints regularly to origin/main on GitHub. Review outgoing commits for private material, leave unrelated drafts alone and verify the remote branch after each push.
+- Work in `levibuzolic/suprapro` (origin). Keep `kchan438/supralink` as upstream. This repository is public. Keep private vehicle records, captures, backups, credentials, firmware and runtime inputs out of it.
 - The companion Supra project lives at `../supra` in the usual checkout. For car management, start with its `AGENTS.md`, then check `installed.md` for current versions, menu checks and recovery history. See `README.md` for coding and local clones, `catalog.md` for tooling, and `notes.md` under “SupraLink install”, “SupraLink fullscreen text” and “SupraLink development” for context. Consult `ssh.md` only for an authorised hardware session. Record vehicle outcomes in that private project.
-- Before proposing an install or update, compare the installed firmware, release channel, dashboard coexistence and rollback path with the proposed package. The upstream NC-218 recipe below targets T24081I. A successful local build does not establish compatibility with another firmware or authorise deployment.
+- Before proposing an install or update, compare the installed firmware, release channel, dashboard coexistence and rollback path with the proposed package. Use [NBT Manager](docs/INSTALL.md) for installation and updates. Do not package the old plugin or build a dedicated installer. A successful local build does not establish compatibility with another firmware or authorise deployment.
 - For Mac UI work start with [the desktop guide](desktop/README.md). Run `./tools/preview.sh` for simulated data, then `./tools/preview.sh --capture` and inspect 1280 × 480 PNGs at 100%. Prefer °C, PSI and km/h. Keep AppKit under `desktop/`, portable Sport layout and telemetry presentation under `native/sport/`, and generated files under `build/preview/`. Run `./tools/test-sport.sh` for host tests and ARM compilation of the shared code. Preserve stock comparison modes. No vehicle connection is needed.
+
+## Development
+
+- Run `./tools/test-host.sh` for fast checks. Shared layout belongs in C++ under `native/sport`, signal code in `native/telemetry`, Manager integration in `native/manager` and Mac-specific code in `desktop`. Keep Python for host tools. Keep stock comparison resources under `desktop/stock`.
+- Preserve the original MIT notice and credit [kchan438 and SupraLink](https://github.com/kchan438/supralink). See the [source history](README.md#credits-and-licence) for retired Windows, NBTApps and scanner tools. Keep the existing app IDs, package sequences, compatibility families and signing identity stable.
 
 ## SupraPro and the vehicle
 
@@ -46,39 +50,6 @@ Use the smallest set of available skills that covers the request. Search the kno
 For a recurring failure, identify the last successful operation and the first failed one. Compare working and failing logs, captures and interface state on a common timeline. Reproduce the supported hypothesis offline, then change the smallest implicated component. Record the regression result, failed experiments, and remaining vehicle check. A retry or timeout adjustment needs evidence from that timeline.
 
 Treat skill selection as guidance. A request to research deployment, simulate a fault or evaluate routing grants no permission to contact hardware. Preserve read-only diagnostics and match each validation claim to its actual target and firmware.
-
-## Rebuild the installer on NC-218
-
-When the user says **“rebuild the installer”**, build the SupraLink-only T24081I Windows ZIP from the current checkout, including uncommitted changes. Preserve the working tree and skip the emulator. From a Windows-hosted chat, run the following steps in order.
-
-1. **Build the native payload in Ubuntu.** NC-218 has a saved Codex approval for the PowerShell command below. Run it exactly as written in its own tool call with `sandbox_permissions: require_escalated` so it matches the approval. Run any diagnostics separately. The build prints the Clang and LLD versions it uses.
-
-   ```powershell
-   wsl.exe -d Ubuntu --cd /mnt/c/Users/Kevin.Desktop/Documents/GitHub/supralink --exec bash tools/build-native.sh
-   ```
-
-   If the approved command still reports a WSL launch error, use the same distro, checkout and approval scope with `/bin/true` in place of `bash tools/build-native.sh` to isolate the failure. Continue to packaging in the normal Windows sandbox only after the native build exits successfully.
-
-2. **Package on Windows.** Run this block in one PowerShell invocation from the checkout root. It points the repo packager at the freshly compiled payload and uses the local Go toolchain and offline caches.
-
-   ```powershell
-   $ErrorActionPreference = 'Stop'
-   $localGo = Join-Path $PWD 'build/toolchain/go/bin/go.exe'
-   if (Test-Path -LiteralPath $localGo) { $env:GO = $localGo }
-   $env:GOCACHE = Join-Path $PWD 'build/gocache'
-   $env:GOMODCACHE = Join-Path $PWD 'build/modcache'
-   $python = Join-Path $env:USERPROFILE '.cache/codex-runtimes/codex-primary-runtime/dependencies/python/python.exe'
-   if (-not (Test-Path -LiteralPath $python)) { $python = (Get-Command python).Source }
-
-   & $python tools/package-windows.py --payload build/native/SupraLink
-   if ($LASTEXITCODE -ne 0) { throw "Installer packaging failed (exit $LASTEXITCODE)." }
-
-   $zip = Get-Item -LiteralPath 'build/SupraLink-Installer-T24081I-Fullscreen-Windows.zip'
-   $zip.FullName
-   (Get-FileHash -Algorithm SHA256 -LiteralPath $zip.FullName).Hash
-   ```
-
-3. **Verify and report.** Check the packager output for passing Go tests and the separate `x64` and `arm64` verification lines. Each line confirms the archived executable's PE architecture and a byte-for-byte match for its embedded payload files. Confirm the PowerShell hash matches the packager's ZIP digest. Report both architecture results, the absolute Windows ZIP path and its SHA-256. If a stage fails, diagnose that stage before reporting a build. A ZIP from an earlier run may still exist.
 
 ## SupraPro Live
 

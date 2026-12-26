@@ -11,4 +11,4 @@ Use for requests such as “Make the tire readouts easier to scan at night.” R
 2. Exercise the requested layout with wide values, warnings, stale and unavailable samples. Compare day/night contrast, gauge size, typography and touch regions.
 3. Use host dashboard tests for logic. Inspect rendered frames for clipping and measure refresh and animation on the relevant target before claiming smooth interaction.
 
-Start with [the project evidence](../../../native/supralink/test_dashboard.c). Use local source search and existing artifacts. Keep vehicle diagnostics read-only and perform fault injection only in offline fixtures.
+Start with [the project evidence](../../../native/sport/test_frame.cpp). Use local source search and existing artifacts. Keep vehicle diagnostics read-only and perform fault injection only in offline fixtures.

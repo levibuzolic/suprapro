@@ -1,0 +1,29 @@
+name: SupraPro issue
+description: Report a problem with the preview, demo or Live dashboard.
+body:
+  - type: markdown
+    attributes:
+      value: Please omit VINs, pairing information, keys, private files and raw vehicle logs.
+  - type: dropdown
+    id: app
+    attributes:
+      label: Where did this happen?
+      options:
+        - SupraPro Live
+        - SupraPro demo
+        - Mac preview
+        - Offline replay or build
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      description: Include Manager and firmware versions if known, or macOS version for the preview.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened and what did you expect?
+      description: Include steps to reproduce. For a missing reading, include the state shown on Signals if available.
+    validations:
+      required: true

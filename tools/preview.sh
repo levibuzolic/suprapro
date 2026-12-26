@@ -2,8 +2,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=build/preview
-src=native/supralink
-payload=installer/payload/SupraLink
+src=desktop/stock
+payload=$src/assets
 python="$out/venv/bin/python"
 if [[ ! -x "$python" ]]; then python3 -m venv "$out/venv"; fi
 if ! "$python" -c 'import PIL' 2>/dev/null; then "$python" -m pip install Pillow; fi
@@ -12,7 +12,7 @@ app="$out/SupraPro Preview.app"
 mkdir -p "$app/Contents/MacOS"
 cp desktop/Info.plist "$app/Contents/"
 binary="$app/Contents/MacOS/SupraPro"
-c++ -std=c++17 -O2 -Wall -fobjc-arc -Inative/sport -I"$src" -Iassets/generated -I"$out" \
+c++ -std=c++17 -O2 -Wall -fobjc-arc -Inative/sport -Inative/telemetry -I"$src" -I"$payload" -Iassets/generated -I"$out" \
     desktop/render.cpp desktop/main.mm desktop/sport.mm -framework AppKit -framework CoreText -lz -o "$binary"
 case ${1:-} in
   --capture|--gallery|--check-gallery)

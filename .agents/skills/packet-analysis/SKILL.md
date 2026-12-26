@@ -11,4 +11,4 @@ Use for requests such as “Where do these working and failing HSFZ captures fir
 2. Compare handshakes, reassembled frames, acknowledgments, retransmissions and resets. Correlate request and reply by direction, addresses, service, DID and time.
 3. Report the first divergence with frame numbers and latency. Distinguish missing capture bytes from an ECU timeout. Export only minimal sanitized diagnostic payloads as fixtures.
 
-Start with [the project evidence](../../../native/src/diag_link.c). Use local source search and existing artifacts. Keep vehicle diagnostics read-only and perform fault injection only in offline fixtures.
+Start with [the project evidence](../../../knowledge/README.md). Use local source search and existing artifacts. Keep vehicle diagnostics read-only and perform fault injection only in offline fixtures.

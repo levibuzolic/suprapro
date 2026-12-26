@@ -1,5 +1,5 @@
-#ifndef SUPRALINK_SPORT_SETTINGS_H
-#define SUPRALINK_SPORT_SETTINGS_H
+#ifndef SUPRAPRO_SPORT_SETTINGS_H
+#define SUPRAPRO_SPORT_SETTINGS_H
 namespace sport {
 enum Pressure { Psi, Bar, KPa };
 enum Sweep { Flat, Soft, Round };

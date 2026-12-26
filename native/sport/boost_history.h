@@ -1,5 +1,5 @@
-#ifndef SUPRALINK_SPORT_BOOST_HISTORY_H
-#define SUPRALINK_SPORT_BOOST_HISTORY_H
+#ifndef SUPRAPRO_SPORT_BOOST_HISTORY_H
+#define SUPRAPRO_SPORT_BOOST_HISTORY_H
 #include <stdint.h>
 
 namespace sport {

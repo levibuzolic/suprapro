@@ -1,5 +1,5 @@
-#ifndef SUPRALINK_SPORT_FRAME_H
-#define SUPRALINK_SPORT_FRAME_H
+#ifndef SUPRAPRO_SPORT_FRAME_H
+#define SUPRAPRO_SPORT_FRAME_H
 #include "dashboard.h"
 #include "value_limits.h"
 #include "tire_settings.h"

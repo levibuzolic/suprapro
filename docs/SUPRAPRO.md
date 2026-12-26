@@ -1,20 +1,18 @@
 # SupraPro on NBT Manager
 
-**Default build · local display demo.** The ARM module builds for NBT Manager's runner. It runs a synthetic drive with three Sport pages and five Lab pages. The lower right always says **SIMULATED** or **DEMO PAUSED**. The module requests only the display, runner and controller. It has no telemetry, network, diagnostic or file bridge grants. The [separate live experiment](#live-overview-experiment) builds locally as an unsigned executable.
+[Installation and controls](INSTALL.md) · [Manager gallery](gallery/manager/README.md) · [Mac preview](../desktop/README.md) · [Offline replay](REPLAY.md)
 
-[Software-rendered gallery](gallery/manager/README.md) · [Interactive Mac preview](../desktop/README.md) · [Layout studies](dashboard-design.md)
+## Application identities
 
-## Why this can be separate
-
-| | SupraPro | Upstream SupraLink |
+| | SupraPro | SupraPro Live |
 | --- | --- | --- |
-| Installer | NBT Manager developer package, `.nbt` | NBTApps, `.nbtpkg`, or upstream Windows installer |
-| Identity | `suprapro`, compatibility family `suprapro-evo-1` | `com.github.kchan438.supralink`, plugin `SupraLink`, connector 130 |
-| Launch | Managed app inside App Manager | My Vehicle → SupraLink |
-| Renderer | Shared [Sport](../native/sport/frame.h) and [Lab](../native/sport/lab.h) code | Original RHMI / fullscreen plugin |
-| Data | Simulated only | Original collector and vehicle services |
+| App ID | `suprapro` | `suprapro-live` |
+| Compatibility family | `suprapro-evo-1` | `suprapro-live-evo-1` |
+| Payload | Runner module | Standalone QNX executable |
+| Data | Simulated drive, eight layouts | Eleven engine readings, four pages |
+| Bridge | Display, runner, controller | Display, controller, restricted MOST |
 
-The upstream [package manifest](../nbtapps/manifest.json) targets the same six files as stock SupraLink. Its [plugin](../native/plugin/SupraLink.manifest) and [runtime paths](../native/supralink/app_identity.h) also share that identity. Renaming a ZIP would leave those collisions. SupraPro uses the [managed app bridge](https://github.com/NBTFoundry/manager/blob/v0.43.0/docs/app-bridge.md) instead. It has no iDrive plugin, collector or new connector to register. Coexistence is a design goal pending a parked check.
+Both use [Manager’s app bridge](https://github.com/NBTFoundry/manager/blob/v0.43.0/docs/app-bridge.md). The default build produces the demo. Pass `--live` for Live. Each app has its own update sequence. Neither replaces the original SupraLink plugin.
 
 ## Build on Apple Silicon
 
@@ -35,8 +33,20 @@ A private installation uses [Manager developer keys](https://github.com/NBTFound
 Keep the RSA-3072 private key outside the checkout at `~/.local/share/SupraPro/signing/developer.pem` with owner-only permissions. Keep an encrypted backup separate from the computer. Do not regenerate it for routine builds or put it in a phone transfer folder. Packaging also needs OpenSSL and zstd.
 
 ```sh
-# Example for a subsequent local build. Use an unused, increasing sequence.
-./tools/package-manager.sh 2
+# First use only. Refuse to overwrite an existing signing key.
+(
+  set -eu
+  umask 077
+  dir="$HOME/.local/share/SupraPro/signing"
+  mkdir -p "$dir"
+  set -C
+  openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 > "$dir/developer.pem"
+)
+
+# For an existing key, skip generation and run only the desired package command.
+# Examples for a new installation. Increase the sequence for each update.
+./tools/package-manager.sh 3
+./tools/package-manager.sh --live 5
 ```
 
 The command rebuilds, checks the gallery, runs the [0.43.0 packager](https://github.com/NBTFoundry/manager/blob/v0.43.0/tools/package.py), and verifies the signature, manifest, digests, exact executable and presentation assets. It prints the package SHA-256 and the first 16 hex digits of the public key fingerprint. Only `SupraPro.pem` (public) and `SupraPro-demo-<sequence>.nbt` belong in `build/manager/transfer-<sequence>/`. A rebuild can produce a new digest because each package has a fresh package ID.
@@ -52,17 +62,11 @@ Both checks run the host tests, compare the gallery and build the ARM payload. T
 
 The red **SP** icon identifies the simulated app. The blue **LIVE** icon identifies the independent telemetry app. After separate authorisation, `./tools/package-manager.sh --live 5` signs Live build 5 using the local developer key and verifies the signed package. It writes `build/manager/transfer-live-5/SupraPro-live-5.nbt` and the public PEM. Live has its own increasing sequence, independent of demo builds. Check the exact app name and permissions before any transfer. The packaging command has no vehicle access.
 
-## Handoff for a separately authorised parked session
+## Parked tests
 
-Use the companion Supra project for the vehicle record. Check its `AGENTS.md`, `installed.md`, `catalog.md` and `notes.md` first. The intended baseline is NBT Evo T23235J, 1280 × 480, Manager 0.43.0 and a working NBTApps SupraLink beta.9. Record the actual firmware, Manager and phone versions, package digest, display results and recovery outcome privately. No connection, signing-key enrolment or installation is performed by the build scripts.
+Follow the [installation guide](INSTALL.md) to pair, install and launch. Check the red demo first for a simulation label on all eight pages, clean edges, smooth animation and controller input. Back should restore normal iDrive input. If you have another dashboard installed, exit it before starting Live. Keep vehicle notes and logs private.
 
-1. **Before changing anything** confirm a parked, powered session, a paired NBT Manager phone with developer-key support, and working App Manager input and exit. Keep the original SupraLink package and preferences intact. Stop if the installed versions, supported bridge or recovery options differ from the plan.
-2. **Review trust separately.** On the paired phone choose the [public PEM](https://github.com/NBTFoundry/mobile-app/blob/main/src/protocol/developerKey.ts) as a developer key. Compare the phone and car fingerprints against the local signing output before approving. Never transfer the private key. Stop on any mismatch.
-3. **Review the application.** Select the local `.nbt` in NBT Manager. Expect a SupraPro install or update, a matching digest and signer, and only `show,runner,controller`. Cancel on unexpected permissions, an update to another app, or any request to replace SupraLink. Wait for Manager’s health check. It exercises offscreen rendering and heartbeats without taking display or controller input.
-4. **Check the display while parked.** Open Media/Radio → NBT App Manager and briefly press the dial on SupraPro. It has no separate My Vehicle entry. Verify the simulated label on all eight pages, full-panel edges, readable digits and animated inputs. Turn to change pages, press briefly to pause or resume and press Back to exit. Long push is Manager's stop control. The module targets 20 Hz. Check actual frame pacing on hardware. Stop on blank output, lost control, input leaking into iDrive or a restart.
-5. **Recovery.** Exit and remove only SupraPro through NBT Manager if it misbehaves. Check normal iDrive navigation, stock SupraLink, BoostDeck and CarPlay separately. Review developer-key removal independently. Avoid replacing any existing plugin or changing the trust policy to force a failed installation.
-
-## Live overview experiment
+## Live dashboard
 
 ```sh
 ./tools/build-manager.sh --live --check-gallery
@@ -72,7 +76,7 @@ This builds **SupraPro Live** at `build/manager/suprapro-live`, an unsigned ARM 
 
 The [live descriptor](../native/manager/live.args) uses the independent app ID `suprapro-live`. Live-1 used Manager’s diagnostic bridge with `12:read`. Manager 0.43 can keep selecting a connected Ethernet gateway even when engine reads time out. Live-2 through Live-5 use the [Manager MOST bridge](https://github.com/NBTFoundry/manager/blob/v0.43.0/docs/most-bridge.md) with `show,controller,most` and exactly `rx:06.F0.050,tx:06.F0.050,ctl:06.F0`. Manager enforces the function boundary. Its review includes command transmission. The app enforces the narrower engine-read restriction.
 
-The [reader](../native/manager/most_reader.h) reuses SupraLink’s [tunnel framing](../native/src/most/most_proto.c) and [scalar decoders](../native/supralink/dashboard.h). It only accepts the eleven fixed single-identifier DME reads, service `0x22` and ECU `0x12`. It acquires the same cooperative diagnostic lease as stock around each request. Use Back to exit fully before opening another dashboard. Health checks never start the reader. The live app never substitutes simulated data for missing signals.
+The [reader](../native/manager/most_reader.h) reuses SupraLink’s [tunnel framing](../native/telemetry/most_proto.c) and [scalar decoders](../native/telemetry/dashboard.h). It only accepts the eleven fixed single-identifier DME reads, service `0x22` and ECU `0x12`. It acquires the same cooperative diagnostic lease as stock around each request. Use Back to exit fully before opening another dashboard. Health checks never start the reader. The live app never substitutes simulated data for missing signals.
 
 Live-3 accepts outer routing and padding variations while checking the inner routine, ECU, identifier, payload width and decoded value. Its first sixteen request summaries log transport status and match counts without sensor values. A synthetic reply can reproduce a Live-2 timeout. That alone cannot identify why a particular vehicle request timed out.
 

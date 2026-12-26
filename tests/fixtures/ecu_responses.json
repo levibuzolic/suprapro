@@ -1,5 +1,5 @@
 {
-  "provenance": "Synthetic expectations for native/supralink/fixture.py. Each row is [fixture phase, ECU address, read request, expected response].",
+  "provenance": "Synthetic expectations for tests/simulators/fixture.py. Each row is [fixture phase, ECU address, read request, expected response].",
   "cases": [
     [0, "12", "225545", "6255450000"],
     [1, "12", "225545", "6255450fa0"],

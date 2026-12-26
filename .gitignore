@@ -2,5 +2,4 @@
 /local-inputs/
 __pycache__/
 *.pyc
-/native/build/
-SupraLink-Installer*.zip
+.DS_Store
