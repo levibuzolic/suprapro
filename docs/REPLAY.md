@@ -24,7 +24,17 @@ sent_ms,received_ms,signal,value,route
 
 Use one row per completed request in chronological order. Times are non-negative elapsed milliseconds on the same clock. Requests cannot overlap. Samples become visible at receipt and age from request start. Preserve the live collector’s 50 ms minimum gap after a response for accurate peak history. Use `gateway` or `most` for the route.
 
-The signal column accepts `boost_psi`, `rpm`, `pedal_pct`, `afr`, `speed_kmh`, `oil_psi`, `oil_c`, `coolant_c`, `gearbox_c`, `intake_c` and `outside_c`. For a failed request use `invalid`, `busy` or `timeout` in place of the numerical value. Missing signals remain unavailable. No interpolation fills gaps.
+The signal column accepts `boost_psi`, `rpm`, `pedal_pct`, `afr`, `speed_kmh`, `oil_psi`, `oil_c`, `coolant_c`, `gearbox_c`, `intake_c` and `outside_c`. For a failed request use `invalid`, `out_of_range`, `bad_length`, `rejected`, `busy`, `no_match` or `timeout` in place of the numerical value. Missing signals remain unavailable. No interpolation fills gaps.
+
+## AFR recovery
+
+The [synthetic AFR sequence](../native/manager/replay/afr.csv) isolates one channel. It supplies decoded outcomes directly to the renderer and session counters. It does not simulate the transport or identify the cause of a real vehicle fault.
+
+```sh
+./tools/replay.sh native/manager/replay/afr.csv 275 525 775 5825 12850 19900 24975 25950 25951
+```
+
+Compare Signals and Overview. An out-of-range response at 275 ms clears the number until the next valid response at 525 ms. Bad length, rejection, unmatched replies and timeout each have their own label. The final reading arrives at 24975 ms and stays fresh through 25950 ms, exactly one second after the request started. At 25951 ms it expires.
 
 ## Verification
 

@@ -37,10 +37,19 @@ int main() {
         std::string route;
         if(!(std::cin>>sent>>index>>value>>route) || index>=InstrumentCount) return 1;
         auto ch=channels[index];
-        auto status=action=="busy"?Diag::kBusy:action=="timeout"?Diag::kTimeout:Diag::kOk;
         if(ch==SPEED) value/=1.609344;
-        stats.update(ch,sent,now,{status,value,action=="sample"});
-        data.update(ch,sent,now,{status,value,action=="sample"},
+        Reading reading{Diag::kOk,value,action=="sample"};
+        if(action=="busy") reading.status=Diag::kBusy;
+        else if(action=="timeout") reading.status=Diag::kTimeout;
+        else if(action=="no_match") {
+            reading.status=Diag::kTimeout;
+            reading.issue=Issue::NoMatch;
+        } else if(action=="out_of_range") reading.issue=Issue::OutOfRange;
+        else if(action=="bad_length") reading.issue=Issue::BadLength;
+        else if(action=="rejected") reading.issue=Issue::Rejected;
+        else if(action!="invalid" && action!="sample") return 1;
+        stats.update(ch,sent,now,reading);
+        data.update(ch,sent,now,reading,
                     route=="most"?Diag::kViaMost:Diag::kViaGateway);
     }
     return std::cin.eof()?0:1;

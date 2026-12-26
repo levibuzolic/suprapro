@@ -1,0 +1,9 @@
+sent_ms,received_ms,signal,value,route
+0,25,afr,14.7,most
+250,275,afr,out_of_range,most
+500,525,afr,14.7,most
+750,775,afr,bad_length,most
+5800,5825,afr,rejected,most
+10850,12850,afr,no_match,most
+17900,19900,afr,timeout,most
+24950,24975,afr,14.7,most

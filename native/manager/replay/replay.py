@@ -39,7 +39,7 @@ def commands(source, times):
                 raise ValueError("Expected non-overlapping requests in chronological order")
             if signal not in LIMITS or route not in ("gateway", "most"):
                 raise ValueError("Unknown signal or route")
-            if raw in ("invalid", "busy", "timeout"):
+            if raw in ("invalid", "busy", "timeout", "out_of_range", "bad_length", "rejected", "no_match"):
                 action, value = raw, 0
             else:
                 action, value = "sample", float(raw)

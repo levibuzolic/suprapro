@@ -23,6 +23,35 @@ class ReplayTests(unittest.TestCase):
             with self.subTest(line=line), self.assertRaises(ValueError):
                 list(commands(StringIO(",".join(HEADER) + "\n" + line), [100]))
 
+    def test_afr_recovery(self):
+        times = [25, 274, 275, 524, 525, 775, 5825, 12850, 19900, 24975, 25950, 25951]
+        with Path(__file__).with_name("afr.csv").open() as src:
+            stream = "".join(cmd + "\n" for cmd in commands(src, times))
+        # Inspect actual rendered rows without overwriting the user's replay PNGs.
+        states, values = {}, {}
+        with subprocess.Popen([BUILD/"render"], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
+            proc.stdin.write(stream.encode("ascii"))
+            proc.stdin.close()
+            for ms in times:
+                for page in ("overview", "sprint", "signals", "session"):
+                    raw = proc.stdout.read(1280 * 480 * 4)
+                    image = Image.frombytes("RGB", (1280, 480), raw, "raw", "BGRX")
+                    if page == "signals":
+                        states[ms] = image.crop((465, 264, 620, 301)).tobytes()
+                    if page == "overview":
+                        values[ms] = image.crop((650, 355, 805, 400)).tobytes()
+            self.assertEqual(proc.stdout.read(), b"")
+            self.assertEqual(proc.wait(), 0)
+        # Fresh, five distinct failure reasons and expired.
+        self.assertEqual(len(set(states.values())), 7)
+        self.assertEqual(states[275], states[524])
+        self.assertNotEqual(values[25], values[275])
+        for ms in (25, 274, 525, 24975, 25950):
+            self.assertEqual(states[ms], states[25])
+            self.assertEqual(values[ms], values[25])
+        for ms in (275, 524, 775, 5825, 12850, 19900, 25951):
+            self.assertEqual(values[ms], values[275])
+
     def test_host_frames(self):
         here = Path(__file__).resolve().parent
         subprocess.run([sys.executable, here/"replay.py", here/"example.csv",
