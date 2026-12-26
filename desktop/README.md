@@ -1,6 +1,6 @@
-# SupraLink on macOS
+# SupraPro on macOS
 
-From the checkout root, run `./tools/preview.sh` with Xcode Command Line Tools and Python 3 with venv and pip. The first build installs Pillow into an isolated environment under `build/preview`. Subsequent runs rebuild the atlas and app locally. Close the previous window before rebuilding. To reopen without compiling, double-click `build/preview/SupraLink Preview.app`.
+From the checkout root, run `./tools/preview.sh` with Xcode Command Line Tools and Python 3 with venv and pip. The first build installs Pillow into an isolated environment under `build/preview`. Subsequent runs rebuild the atlas and app locally. Close the previous window before rebuilding. To reopen without compiling, double-click `build/preview/SupraPro Preview.app`.
 
 [Browse the dashboard gallery](../docs/gallery/README.md) for all eight pages and the fullscreen comparisons. Run `./tools/preview.sh --gallery` to refresh the linked screenshots. Inspect them and commit updated PNGs with the design. Use `./tools/preview.sh --check-gallery` to verify the saved pixels against a fresh render.
 

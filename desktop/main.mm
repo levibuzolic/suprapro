@@ -259,7 +259,7 @@ int main(int argc,char **argv) {
         auto window=[[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,Width,Height+48)
             styleMask:NSWindowStyleMaskTitled|NSWindowStyleMaskClosable|NSWindowStyleMaskMiniaturizable
             backing:NSBackingStoreBuffered defer:NO];
-        window.title=@"SupraLink   ·   1280 × 480   ·   Simulated";
+        window.title=@"SupraPro   ·   1280 × 480   ·   Simulated";
         window.releasedWhenClosed=NO;
         window.contentView=[[Dashboard alloc] initWithFrame:window.contentView.bounds];
         [window makeFirstResponder:window.contentView];

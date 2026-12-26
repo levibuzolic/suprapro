@@ -8,10 +8,10 @@ python="$out/venv/bin/python"
 if [[ ! -x "$python" ]]; then python3 -m venv "$out/venv"; fi
 if ! "$python" -c 'import PIL' 2>/dev/null; then "$python" -m pip install Pillow; fi
 "$python" -B "$src/fullscreen_art.py" "$payload" "$out/fullscreen_atlas.inc"
-app="$out/SupraLink Preview.app"
+app="$out/SupraPro Preview.app"
 mkdir -p "$app/Contents/MacOS"
 cp desktop/Info.plist "$app/Contents/"
-binary="$app/Contents/MacOS/SupraLink"
+binary="$app/Contents/MacOS/SupraPro"
 c++ -std=c++17 -O2 -Wall -fobjc-arc -Inative/sport -I"$src" -Iassets/generated -I"$out" \
     desktop/render.cpp desktop/main.mm desktop/sport.mm -framework AppKit -framework CoreText -lz -o "$binary"
 case ${1:-} in
