@@ -1,5 +1,7 @@
 # Racing instruments at 1280 × 480
 
+[Next study · centre-screen gauges and manual laps](gauge-study/README.md) compares ten SupraPro concepts with Apple, Porsche, Hyundai and racing displays.
+
 The [five live experiments](gallery/README.md#lab) share a clock, units and simulated data. Run `./tools/preview.sh --tour` on macOS, or press **L** in the preview. Pause once and switch pages to compare what you can pick out at a glance.
 
 | Layout | Reference and question to test |
