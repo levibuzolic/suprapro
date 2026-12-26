@@ -40,7 +40,7 @@ Pause on Home and press M twice to compare the boost digits and small labels aga
 - Edit `present()` in [render.cpp](render.cpp) to adjust spacing. Keep cuts in blank gutters. Update `footerTab()` if you move the footer.
 - Edit `drive()` for synthetic values and `overview()` for gauge and readout choices. The original layouts use °C and PSI, with km/h in the toolbar. The original fuel display follows the PSI setting.
 - The three original layouts read the bundled XML and image ZIP through `fullscreen_art.py`. They use the production readout, boost arc, topic and warning colour code. Labels baked into backgrounds need new artwork to change typefaces. The host handles composition and simulated states separately from the QNX plugin. It does not run the collector, emulate iDrive, or test actual sensor timing.
-- Run `./tools/preview.sh --capture` for 77 deterministic frames and regression checks. Files under `build/preview` use `<layout>-<page 1–5>-<scene 0–3>.png` in toolbar order, e.g. `native-1-0.png`. The checks cover footer targets, page changes, pixel preservation and every stock sampling coordinate.
+- Run `./tools/preview.sh --capture` for 78 deterministic frames and regression checks. Files under `build/preview` use `<layout>-<page 1–5>-<scene 0–3>.png` in toolbar order, e.g. `native-1-0.png`. The checks cover footer targets, page changes, pixel preservation and every stock sampling coordinate.
 
 ## Vehicle build boundary
 

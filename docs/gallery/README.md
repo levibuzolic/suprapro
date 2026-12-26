@@ -1,6 +1,6 @@
 # Dashboard gallery
 
-These **1280 × 480** frames come from the [Mac preview](../../desktop/README.md) one second into the same simulated drive. Open an image at full size to inspect the type, tick marks and edges. Sport is a desktop design experiment. The [vehicle release](../../README.md) uses the original dashboard.
+These **1280 × 480** frames come from the [Mac preview](../../desktop/README.md) one second into the same simulated drive unless noted. Open an image at full size to inspect the type, tick marks and edges. Sport is a desktop design experiment. The [vehicle release](../../README.md) uses the original dashboard.
 
 [Sport](#sport) · [Original screens](#original-screens) · [Display modes](#display-modes) · [Settings and data states](#settings-and-data-states)
 
@@ -66,6 +66,7 @@ These five pages use the **Native** layout. The [comparison table](#display-mode
 | --- | --- |
 | Boost sweep ends | [Flat](sweep-0.png) · [Soft (default)](sport-1-0.png) · [Round](sweep-2.png) |
 | Mixed units | [Boost in bar](units-1.png) · [Boost in kPa](units-2.png) |
+| Pedal bar edges | [1% accelerator and partial brake at 5.625 seconds](pedals.png) · [Full accelerator](sport-1-1.png) |
 | Simulated conditions | [Hot](sport-1-1.png) · [Stale](sport-1-2.png) · [Missing](sport-1-3.png) |
 
 ## Updating the gallery

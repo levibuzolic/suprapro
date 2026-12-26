@@ -87,6 +87,21 @@ struct Canvas {
         CGContextFillPath(c);
         CGPathRelease(path);
     }
+    void bar(int x,int y,int w,int h,int radius,int fill,Color track,Color active) {
+        if(fill==0 || fill==w) return box(x,y,w,h,fill?active:track,radius);
+        // Composite inside one rounded mask. The moving end keeps its radius
+        // even at 1%, and the common left edge is antialiased only once.
+        CGContextSaveGState(c);
+        auto path=CGPathCreateWithRoundedRect(CGRectMake(x,y,w,h),radius,radius,nullptr);
+        CGContextAddPath(c,path);
+        CGPathRelease(path);
+        CGContextClip(c);
+        CGContextBeginTransparencyLayerWithRect(c,CGRectMake(x,y,w,h),nullptr);
+        box(x,y,w,h,track);
+        box(x-2*radius,y,fill+2*radius,h,active,radius);
+        CGContextEndTransparencyLayer(c);
+        CGContextRestoreGState(c);
+    }
     void stroke(Color col,double width,std::initializer_list<CGPoint> points) {
         color(col);
         CGContextSetLineWidth(c,width);

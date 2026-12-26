@@ -4,6 +4,10 @@ struct Probe {
     unsigned labels,segments,pointers,peaks;
     double opacity;
     void box(double,double,double,double,unsigned,double=0) {}
+    int fills[2];
+    void bar(int,int,int,int,int,int fill,unsigned,unsigned active) {
+        fills[active==sport::red]=fill;
+    }
     void arc(double,double,double,double,double,double,unsigned,sport::Sweep=sport::Flat) {}
     void text(const char*,int,int,int,unsigned,sport::Align=sport::Left,bool=false) { ++labels; }
     void scaleLabel(const char*,int,int,double,double,unsigned) {}
@@ -73,6 +77,13 @@ int main() {
     cfg.sweep=Flat;
     frame.dial();
     assert(probe.pointers==1 && probe.peaks==3);
+    for(int percent=0;percent<=100;percent++) {
+        data.value[PEDAL]=percent;
+        data.value[BRAKE]=100-percent;
+        frame.pedals();
+        assert(probe.fills[0]==(158*percent+50)/100);
+        assert(probe.fills[1]==(158*(100-percent)+50)/100);
+    }
     for(int page=0;page<3;page++) frame.render(page);
     assert(probe.labels>60);
 }

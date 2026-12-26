@@ -152,9 +152,9 @@ static NSBitmapImageRep *bitmap() {
 }
 @end
 
-static bool capture(NSString *name,int page,Layout mode,Scene sample) {
+static bool capture(NSString *name,int page,Layout mode,Scene sample,uint64_t ms=1000) {
     auto frame=bitmap();
-    render((uint32_t *)frame.bitmapData,page,mode,sample,1000);
+    render((uint32_t *)frame.bitmapData,page,mode,sample,ms);
     return [[frame representationUsingType:NSBitmapImageFileTypePNG properties:@{}]
              writeToFile:name atomically:YES];
 }
@@ -171,6 +171,7 @@ static int captures() {
                 mode==Sport?"sport":mode==Native?"native":mode==Centered?"centred":"stock",page+1,int(sample)];
             if(!capture(name,page,mode,sample)) return 1;
         }
+    if(!capture(@"pedals.png",0,Sport,Drive,5625)) return 1;
     for(auto style:{sport::Flat,sport::Soft,sport::Round}) {
         settings.sweep=style;
         NSString *name=[NSString stringWithFormat:@"sweep-%d.png",int(style)];

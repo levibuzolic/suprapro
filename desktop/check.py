@@ -87,4 +87,25 @@ for name in ("units-1", "units-2"):
 styles = [extra(f"sweep-{i}") for i in range(3)]
 assert len(set(styles)) == 3 and styles[1] == frame("sport", 1, 0)
 assert extra("units-1") != extra("units-2")
-print("PASS: 77 frames, Sport views, sweep caps, mixed units, stock sampling")
+# Compare antialias coverage, independent of foreground and background colour.
+def corner(pixels, x, y, direction):
+    def red(x, y):
+        return pixels[(y * 1280 + x) * 4]
+    base = red(x - direction, y)
+    solid = red(x + 4 * direction, y)
+    return [(red(x + dx * direction, y + dy) - base) / (solid - base)
+            for dy in range(3) for dx in range(3)]
+
+
+track = corner(overview, 994, 370, 1)
+braking = extra("pedals")
+for shape in (corner(overview, 994, 324, 1), corner(overview, 1129, 324, -1),
+              corner(frame("sport", 1, 1), 1151, 324, -1),
+              corner(braking, 994, 370, 1), corner(overview, 166, 17, 1)):
+    assert max(abs(a-b) for a, b in zip(shape, track)) < .08
+
+# At 1% the fill is just two pixels wide and must stay within the track.
+start = (329 * 1280 + 994) * 4
+assert braking[start] == braking[start+4] > braking[start+8]
+assert braking[start+8] == braking[start+12]
+print("PASS: 78 frames, Sport views, bar corners, sweep caps, mixed units, stock sampling")

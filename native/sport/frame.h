@@ -15,6 +15,7 @@ const Color ink=0xf4f6fa, muted=0xadb5c2, dim=0x788290, red=0xff3934,
 
 const int tabWidth=178, left=(Width-3*tabWidth)/2;
 enum Align { Left, Centre, Right };
+enum { PanelRadius=14, BarHeight=10, BarRadius=3, MarkerRadius=2 };
 
 
 // Canvas supplies the platform primitives. No Foundation, STL or heap storage.
@@ -34,14 +35,14 @@ template<class Canvas> struct Frame {
         return buf;
     }
     const char *press(double psi,Pressure p) { return num(pressure(psi,p),precision(p)); }
-    void panel(int x,int y,int w,int h) { out.box(x,y,w,h,0x14171c,14); }
+    void panel(int x,int y,int w,int h) { out.box(x,y,w,h,0x14171c,PanelRadius); }
     void header() {
         out.text("RPM",24,22,15,muted);
         out.text(num(s.value[RPM]),142,22,28,ink,Right,true);
         int n=missing()?0:int(s.value[RPM]*48/7000+.5);
         for(int i=0;i<48;i++) {
             Color col=i>=42?red:i>=38?amber:ink;
-            out.box(166+i*21,17,17,10,i<n?col:i>=42?0x54201f:line,2);
+            out.box(166+i*21,17,17,BarHeight,i<n?col:i>=42?0x54201f:line,BarRadius);
         }
         out.text("7000",1256,22,18,red,Right,true);
     }
@@ -115,7 +116,7 @@ template<class Canvas> struct Frame {
             int ch=FL_P+2*i;
             unsigned band=tires::temperatureBand(tires::defaults(),!missing(),s.value[ch+1],true);
             Color heat=band==1?blue:band==4?red:band==2?0x6bddae:dim;
-            out.box(x,y-20,5,40,heat,2);
+            out.box(x,y-20,5,40,heat,MarkerRadius);
             out.text(label[i],x+16,y,16,muted);
             out.text(press(s.value[ch],opts.tyres),x+110,y,32,ink,Right,true);
             out.text(num(opts.degrees(s.value[ch+1])),x+170,y,27,heat,Right,true);
@@ -128,8 +129,8 @@ template<class Canvas> struct Frame {
             double v=s.value[PEDAL+i];
             out.text(i?"BRAKE":"ACCELERATOR",860,y,15,muted);
             const int track=158;
-            out.box(994,y-5,track,10,line,3);
-            if(v>0) out.box(994,y-5,int(v*track/100+.5),10,i?red:ink,1);
+            const int fill=v>=100?track:v>0?int(v*track/100+.5):0;
+            out.bar(994,y-BarHeight/2,track,BarHeight,BarRadius,fill,line,i?red:ink);
             out.text(num(v),1211,y,27,ink,Right,true); out.text("%",1216,y,16,muted);
         }
     }
