@@ -122,7 +122,8 @@ template<class Canvas> struct Frame {
             out.box(x,y-20,5,40,heat,MarkerRadius);
             out.text(label[i],x+16,y,16,muted);
             out.text(press(s.value[ch],opts.tyres),x+110,y,32,ink,Right,true);
-            out.text(num(opts.degrees(s.value[ch+1])),x+170,y,27,heat,Right,true);
+            if(band) snprintf(buf,sizeof buf,"%.0f°",opts.degrees(s.value[ch+1]));
+            out.text(band?buf:"–",x+175,y,27,heat,Right,true);
         }
     }
     void pedals() {
