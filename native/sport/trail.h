@@ -38,14 +38,14 @@ struct Trail {
         }
         return best;
     }
-    template<class Canvas> void paint(Canvas &out,uint64_t now,int cx,int cy) const {
+    template<class Canvas> void paint(Canvas &out,uint64_t now,int cx,int cy,int radius) const {
         if(!fresh(now)) return;
         double px=cx,py=cy;
         bool first=true;
         for(unsigned i=0;i<count;i++) {
             const Sample &s=at(i);
             if(now-s.time>Duration) continue;
-            double g=gm::length(s.x,s.y), scale=g>1.5?144/g:96;
+            double g=gm::length(s.x,s.y), scale=radius/(g>1.5?g:1.5);
             double x=cx+s.x*scale,y=cy+s.y*scale;
             double f=1-double(now-s.time)/Duration;
             if(!first) out.segment(px,py,x,y,2+5*f,0xff4639,f*(.4+.6*f));

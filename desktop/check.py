@@ -69,6 +69,21 @@ def extra(name):
         return image.tobytes()
 
 
+# Check actual ink bounds, including narrow digits and the missing-data dash.
+def check_boost_peak(pixels):
+    for top, bottom in [(333, 368), (370, 390)]:
+        columns = [x for x in range(150, 276)
+                   if any(pixels[(1280 * y + x) * 4] > 100 for y in range(top, bottom))]
+        assert columns and abs((columns[0] + columns[-1] + 1) / 2 - 213) <= 1
+
+
+for page in (1, 2):
+    for scene in range(4):
+        check_boost_peak(frame("sport", page, scene))
+for name in ("units-1", "units-2"):
+    check_boost_peak(extra(name))
+
+
 styles = [extra(f"sweep-{i}") for i in range(3)]
 assert len(set(styles)) == 3 and styles[1] == frame("sport", 1, 0)
 assert extra("units-1") != extra("units-2")

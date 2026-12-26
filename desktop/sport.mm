@@ -55,10 +55,13 @@ struct Canvas {
             (__bridge NSString *)kCTForegroundColorFromContextAttributeName:@YES};
         auto string=[[NSAttributedString alloc] initWithString:@(str) attributes:attr];
         auto row=CTLineCreateWithAttributedString((__bridge CFAttributedStringRef)string);
-        double w=CTLineGetTypographicBounds(row,nullptr,nullptr,nullptr);
+        // Use visible glyph edges so side bearings and trailing tracking
+        // don't shift a centred readout or a column of right-aligned digits.
+        CGRect bounds=CTLineGetBoundsWithOptions(row,kCTLineBoundsUseGlyphPathBounds);
+        double anchor=CGRectGetMinX(bounds)+align*CGRectGetWidth(bounds)*.5;
         color(col);
         CGContextSetTextMatrix(c,CGAffineTransformMakeScale(1,-1));
-        CGContextSetTextPosition(c,round(x-align*w*.5),round(y+font.capHeight*.5));
+        CGContextSetTextPosition(c,round(x-anchor),round(y+font.capHeight*.5));
         CTLineDraw(row,c);
         CFRelease(row);
     }

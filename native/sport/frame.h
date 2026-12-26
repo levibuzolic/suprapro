@@ -71,14 +71,14 @@ template<class Canvas> struct Frame {
             out.tick(x,y,a,major?134:142,149,major?2.5:1.25,major?ink:dim);
             if(major) {
                 snprintf(buf,sizeof buf,"%.*f",u==Bar?1:0,i*(u==Psi?1.:u==Bar?.1:10.));
-                out.scaleLabel(buf,x,y,a,114,i<0?muted:ink);
+                out.scaleLabel(buf,x,y,a,u==Bar?110:114,i<0?muted:ink);
             }
         }
         out.text("BOOST",x,y-50,16,muted,Centre);
         out.text(press(s.value[BOOST],u),x,y+4,76,ink,Centre,true);
         out.text(unit(u),x,y+57,18,muted,Centre);
-        out.text("30s PEAK",x-8,365,15,muted,Right);
-        out.text(peak.valid?press(peak.psi,u):"–",x+5,365,26,amber,Left,true);
+        out.text(peak.valid?press(peak.psi,u):"–",x,350,34,amber,Centre,true);
+        out.text("30 SEC PEAK",x,379,13,muted,Centre);
     }
 
     void engine() {
@@ -88,7 +88,7 @@ template<class Canvas> struct Frame {
         for(int i=0;i<6;i++) {
             int ch=channels[i];
             int y=79+60*i;
-            const char *names[]={"Oil temp","Coolant","Gearbox","Intake air","Oil pressure","Air / fuel"};
+            const char *names[]={"Engine oil","Coolant","Gearbox","Intake air","Oil pressure","Air–fuel ratio"};
             double v=s.value[ch];
             unsigned band=5;
             if(i<3) band=limits::fluid(v,i==0?lim.oilHotC:i==1?lim.coolantHotC:lim.transHotC);
@@ -99,18 +99,18 @@ template<class Canvas> struct Frame {
             out.icon(ch,462,y,muted);
             out.text(names[i],494,y,20,muted);
             out.text(i==4?press(v,opts.oil):num(i<4?opts.degrees(v):v,i==5),744,y,36,col,Right,true);
-            out.text(i<4?opts.degreeUnit():i==4?unit(opts.oil):"AFR",756,y+2,16,muted);
+            if(i<5) out.text(i<4?opts.degreeUnit():unit(opts.oil),756,y,16,muted);
         }
     }
     void tyres() {
         panel(836,48,422,232);
-        out.text("TYRES",860,76,16,muted);
-        snprintf(buf,sizeof buf,"%s  /  %s",unit(opts.tyres),opts.degreeUnit());
-        out.text(buf,1234,76,15,muted,Right);
+        out.text("TYRES",860,73,15,muted);
+        snprintf(buf,sizeof buf,"Pressure (%s)     Temp (%s)",unit(opts.tyres),opts.degreeUnit());
+        out.text(buf,1234,73,15,muted,Right);
         out.box(860,94,374,1,line);
-        out.box(1047,112,1,145,line);
+        out.box(1047,113,1,148,line);
         for(int i=0;i<4;i++) {
-            int x=860+(i%2)*202,y=139+(i/2)*81;
+            int x=860+(i%2)*202,y=141+(i/2)*92;
             const char *label[]={"FL","FR","RL","RR"};
             int ch=FL_P+2*i;
             unsigned band=tires::temperatureBand(tires::defaults(),!missing(),s.value[ch+1],true);
@@ -126,42 +126,47 @@ template<class Canvas> struct Frame {
         for(int i=0;i<2;i++) {
             int y=329+i*46;
             double v=s.value[PEDAL+i];
-            out.text(i?"BRAKE":"THROTTLE",860,y,15,muted);
-            out.box(970,y-5,182,10,line,3);
-            if(v>0) out.box(970,y-5,int(v*1.82+.5),10,i?red:ink,1);
+            out.text(i?"BRAKE":"ACCELERATOR",860,y,15,muted);
+            const int track=158;
+            out.box(994,y-5,track,10,line,3);
+            if(v>0) out.box(994,y-5,int(v*track/100+.5),10,i?red:ink,1);
             out.text(num(v),1211,y,27,ink,Right,true); out.text("%",1216,y,16,muted);
         }
     }
     void forces(int x) {
-        const int y=222;
-        for(int r=48;r<=144;r+=48) out.arc(x,y,r,0,360,1.5,line);
-        out.box(x-152,y,305,1,dim); out.box(x,y-152,1,305,dim);
-        out.text("BRAKE",x,60,14,muted,Centre);
-        out.text("ACCEL",x,385,14,muted,Centre);
-        out.text("R",x-169,y,16,muted,Centre);
-        out.text("L",x+169,y,16,muted,Centre);
-        out.text("1.0",x+9,y-109,16,dim,Left,true);
-        trail.paint(out,s.time,x,y);
+        const int y=206, radius=129;
+        for(int r=radius/3;r<=radius;r+=radius/3) out.arc(x,y,r,0,360,1.5,line);
+        out.box(x-radius,y,2*radius+1,1,dim); out.box(x,y-radius,1,2*radius+1,dim);
+        out.text("BRAKE",x,58,14,muted,Centre);
+        out.text("ACCEL",x,355,14,muted,Centre);
+        out.text("R",x-radius-20,y,16,muted,Centre);
+        out.text("L",x+radius+20,y,16,muted,Centre);
+        out.text("1.0 g",x+9,y-2*radius/3-13,15,dim,Left,true);
+        trail.paint(out,s.time,x,y,radius);
         if(trail.fresh(s.time)) {
-            snprintf(buf,sizeof buf,"5s PEAK  %.2f g",trail.peak(s.time));
-            out.text(buf,x,406,14,muted,Centre);
+            snprintf(buf,sizeof buf,"%.2f g",trail.peak(s.time));
+            out.text(buf,x,383,25,ink,Centre,true);
+            out.text("5 SEC PEAK",x,407,13,muted,Centre);
         }
     }
     void motion(bool grip) {
         panel(426,48,396,362);
-        out.text(grip?"COMBINED G":"SPEED",624,90,18,muted,Centre);
+        out.text(grip?"G-FORCE":"SPEED",624,90,18,muted,Centre);
         bool live=trail.fresh(s.time);
         double lat=live?trail.at(trail.count-1).x:0, lon=live?trail.at(trail.count-1).y:0;
         out.text(grip?(live?num(gm::length(lat,lon),2):"–"):num(opts.velocity(s.value[SPEED])),624,168,118,ink,Centre,true);
-        out.text(grip?"g":opts.speedUnit(),624,239,24,muted,Centre);
+        out.text(grip?"g":opts.speedUnit(),624,235,24,muted,Centre);
         out.box(450,275,348,1,line);
         out.box(624,300,1,86,line);
-        out.text(grip?"LATERAL":(opts.temperature==Celsius?"OIL  °C":"OIL  °F"),535,309,16,muted,Centre);
-        out.text(grip?"LONGITUDINAL":(opts.temperature==Celsius?"INTAKE  °C":"INTAKE  °F"),713,309,16,muted,Centre);
-        out.text(grip?(live?num(lat,2):"–"):num(opts.degrees(s.value[OIL])),535,358,46,
+        out.text(grip?"LATERAL":"ENGINE OIL",537,309,15,muted,Centre);
+        out.text(grip?"LONGITUDINAL":"INTAKE AIR",711,309,15,muted,Centre);
+        out.text(grip?(live?num(lat,2):"–"):num(opts.degrees(s.value[OIL])),537,351,46,
              !grip && limits::fluid(s.value[OIL],limits::current().oilHotC)==4?red:ink,Centre,true);
-        out.text(grip?(live?num(lon,2):"–"):num(opts.degrees(s.value[INTAKE])),713,358,46,
+        out.text(grip?(live?num(lon,2):"–"):num(opts.degrees(s.value[INTAKE])),711,351,46,
              !grip && limits::intake(s.value[INTAKE],5)==4?red:ink,Centre,true);
+        const char *suffix=grip?"g":opts.degreeUnit();
+        out.text(suffix,537,387,16,muted,Centre);
+        out.text(suffix,711,387,16,muted,Centre);
     }
     void footer(int page) {
         out.box(0,426,Width,54,0x111318);

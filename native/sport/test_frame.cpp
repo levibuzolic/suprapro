@@ -39,7 +39,7 @@ int main() {
     }
     assert(trail.at(0).time>=5000 && trail.fresh(10250) && !trail.fresh(10251));
     Probe probe={};
-    trail.paint(probe,10000,0,0);
+    trail.paint(probe,10000,0,0,132);
     assert(probe.segments>100 && probe.opacity==1);
     unsigned n=trail.count;
     trail.observe(10000,true,.9,0);
