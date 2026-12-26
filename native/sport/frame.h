@@ -79,31 +79,38 @@ template<class Canvas> struct Frame {
     void dial() {
         const int x=213,y=231;
         const Pressure u=opts.boost;
-        // Major divisions are 5 PSI, 0.5 bar or 50 kPa.
-        const int low=u==Psi?-15:-10,high=u==Psi?30:20;
-        const double step=270./(high-low);
-        const double factor=u==Psi?6:u==Bar?90:.9;
+        const BoostScale &scale=opts.scale;
+        double zero=scale.angle(0), highMark=scale.angle(scale.highMark);
         out.arc(x,y,164,135,405,15,track,opts.sweep);
-        out.arc(x,y,178,225+pressure(25,u)*factor,405,3,red);
+        // Align the visible ends along the same radial, accounting for
+        // the different cap widths and radii of the track and outer line.
+        const double cap=opts.sweep==Round?7.5:opts.sweep==Soft?BarRadius:0;
+        const double degrees=57.295779513;
+        const double lineCap=cap?1.5/178*degrees:0;
+        out.arc(x,y,178,highMark+lineCap,405+cap/164*degrees-lineCap,3,red,cap?Round:Flat);
         if(!missing()) {
-            double a=225+pressure(s.value[BOOST],u)*factor;
-            a=a<135?135:a>405?405:a;
-            out.arc(x,y,164,225,a,15,a>=225?red:blue,opts.sweep);
+            double a=scale.angle(s.value[BOOST]);
+            out.arc(x,y,164,zero,a,15,a>=zero?red:blue,opts.sweep);
             if(opts.sweep==Flat) out.tick(x,y,a,152,176,3,ink);
-            // Keep the peak outside the band, even at the current reading.
-            if(peak.valid) {
-                double angle=225+pressure(peak.psi,u)*factor;
-                out.pointer(x,y,angle<135?135:angle>405?405:angle,182,12,14,amber);
-            }
+            if(peak.valid) out.pointer(x,y,scale.angle(peak.psi),182,12,14,amber);
         }
-        for(int i=low;i<=high;i++) {
-            double a=225+i*step;
-            bool major=i%5==0;
-            out.tick(x,y,a,major?134:142,149,major?2.5:1.25,major?ink:dim);
+        // Keep divisions round in display units. Reserve room for the exact
+        // endpoint even when the configured maximum falls between divisions.
+        const double minor=u==Psi?1:u==Bar?.1:10;
+        const double psiStep=minor/pressure(1,u);
+        const int every=scale.maximum>40 && u==Psi?10:5;
+        for(int i=int(-15/psiStep);;i++) {
+            double psi=i*psiStep;
+            bool end=psi>=scale.maximum;
+            double a=scale.angle(psi);
+            bool major=end || (i%every==0 && 405-a>=22);
+            if(end || 405-a>=2)
+                out.tick(x,y,a,major?134:142,149,major?2.5:1.25,major?ink:dim);
             if(major) {
-                snprintf(buf,sizeof buf,"%.*f",u==Bar?1:0,i*(u==Psi?1.:u==Bar?.1:10.));
+                snprintf(buf,sizeof buf,"%.*f",u==Bar?(end?2:1):0,end?pressure(scale.maximum,u):i*minor);
                 out.scaleLabel(buf,x,y,a,u==Bar?110:114,i<0?muted:ink);
             }
+            if(end) break;
         }
         out.text("BOOST",x,y-50,16,muted,Centre);
         out.text(press(s.value[BOOST],u),x,y+4,76,ink,Centre,true);

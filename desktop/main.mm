@@ -61,7 +61,11 @@ static NSBitmapImageRep *bitmap() {
 }
 - (void)loadSettings {
     NSUserDefaults *defaults=NSUserDefaults.standardUserDefaults;
-    [defaults registerDefaults:@{@"Sweep":@(sport::Soft)}];
+    sport::BoostScale scale;
+    [defaults registerDefaults:@{@"Sweep":@(sport::Soft),@"BoostMaxPSI":@(scale.maximum),
+                                @"BoostHighMarkPSI":@(scale.highMark)}];
+    scale.set([defaults integerForKey:@"BoostMaxPSI"],[defaults integerForKey:@"BoostHighMarkPSI"]);
+    settings.scale=scale;
     auto choice=^(NSString *key,int count) {
         NSInteger value=[defaults integerForKey:key];
         return value>=0 && value<count?int(value):0;
@@ -77,6 +81,48 @@ static NSBitmapImageRep *bitmap() {
     [NSUserDefaults.standardUserDefaults setInteger:item.tag forKey:item.representedObject];
     [self loadSettings];
     [self refresh];
+}
+- (void)boostScale:(id)sender {
+    NSAlert *alert=[NSAlert new];
+    alert.messageText=@"Boost scale";
+    alert.informativeText=@"Choose a display range and where the red outer line begins. These are preview settings, not factory limits.";
+    auto picker=[](int low,int high,int selected) {
+        NSPopUpButton *button=[[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
+        for(int psi=low;psi<=high;psi++) {
+            NSString *title=[NSString stringWithFormat:@"%d PSI",psi];
+            auto u=settings.boost;
+            if(u!=sport::Psi) title=[NSString stringWithFormat:@"%.*f %s  (%@)",
+                sport::precision(u),sport::pressure(psi,u),sport::unit(u),title];
+            [button addItemWithTitle:title];
+            button.lastItem.tag=psi;
+        }
+        [button selectItemWithTag:selected];
+        return button;
+    };
+    auto top=picker(15,60,settings.scale.maximum);
+    auto start=picker(1,59,settings.scale.highMark);
+    auto grid=[NSGridView gridViewWithViews:@[
+        @[[NSTextField labelWithString:@"Maximum"],top],
+        @[[NSTextField labelWithString:@"High mark"],start]]];
+    [grid setFrameSize:grid.fittingSize];
+    alert.accessoryView=grid;
+    [alert addButtonWithTitle:@"Apply"];
+    [alert addButtonWithTitle:@"Cancel"];
+    [alert addButtonWithTitle:@"Restore Defaults"];
+    for(;;) {
+        auto response=[alert runModal];
+        if(response==NSAlertSecondButtonReturn) return;
+        sport::BoostScale scale;
+        if(response==NSAlertFirstButtonReturn && !scale.set(top.selectedTag,start.selectedTag)) {
+            alert.informativeText=@"Choose a high mark below the maximum.";
+            continue;
+        }
+        [NSUserDefaults.standardUserDefaults setInteger:scale.maximum forKey:@"BoostMaxPSI"];
+        [NSUserDefaults.standardUserDefaults setInteger:scale.highMark forKey:@"BoostHighMarkPSI"];
+        [self loadSettings];
+        [self refresh];
+        return;
+    }
 }
 - (void)options:(NSButton *)sender {
     NSMenu *menu=[[NSMenu alloc] initWithTitle:@"Sport settings"];
@@ -100,6 +146,8 @@ static NSBitmapImageRep *bitmap() {
             item.state=NSInteger(j)==selected;
         }
     }
+    [menu addItem:NSMenuItem.separatorItem];
+    [menu addItemWithTitle:@"Boost scale…" action:@selector(boostScale:) keyEquivalent:@""].target=self;
     [menu popUpMenuPositioningItem:nil atLocation:NSMakePoint(0,0) inView:sender];
 }
 - (void)toggle {
@@ -180,6 +228,9 @@ static int captures() {
         NSString *name=[NSString stringWithFormat:@"sweep-%d.png",int(style)];
         if(!capture(name,0,Sport,Drive)) return 1;
     }
+    settings.scale.set(35,20);
+    if(!capture(@"boost-custom.png",0,Sport,Hot)) return 1;
+    settings.scale=sport::BoostScale();
     settings.temperature=sport::Fahrenheit;
     settings.speed=sport::Mph;
     settings.oil=sport::KPa;

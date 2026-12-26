@@ -6,7 +6,25 @@ enum Sweep { Flat, Soft, Round };
 enum Temperature { Celsius, Fahrenheit };
 enum Speed { Kmh, Mph };
 
+// Display scale in gauge PSI, independent of the chosen readout unit.
+struct BoostScale {
+    int maximum,highMark;
+    BoostScale():maximum(30),highMark(15) {}
+    bool set(int top,int start) {
+        if(top<15 || top>60 || start<1 || start>=top) return false;
+        maximum=top;
+        highMark=start;
+        return true;
+    }
+    double angle(double psi) const {
+        if(psi<=-15) return 135;
+        if(psi>=maximum) return 405;
+        return 135+270*(psi+15)/(maximum+15);
+    }
+};
+
 struct Settings {
+    BoostScale scale;
     Temperature temperature;
     Speed speed;
     Pressure boost, oil, tyres;

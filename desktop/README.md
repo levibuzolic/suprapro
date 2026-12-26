@@ -21,6 +21,8 @@ Sport opens by default. Overview combines boost, engine readings, tyres and peda
 
 Open **Sport settings** to select °C or °F, km/h or mph, and PSI, bar or kPa independently for boost, oil and tyres. The defaults are °C, km/h and PSI with Soft sweep ends. macOS remembers selections locally. The original layouts and deterministic captures ignore these preferences. Pause on Overview and press B to compare sweep ends without changing the pointer position.
 
+Open **Sport settings → Boost scale…** to set the maximum (15–60 PSI) and high mark (1 PSI up to one below the maximum). Restore Defaults returns to 30 and 15 PSI. Both are display choices for simulated data. No factory limit is implied. The scale keeps a fixed −15 PSI floor. The controls show equivalent values for bar and kPa in whole-PSI steps. Changing units preserves the physical range. A thin red line runs outside the track from the high mark to the maximum. Above the maximum the pointers stop at the end while the numbers still show the measured values.
+
 In Sport, Drive cycles simulated tyre temperatures over one minute, with a 3 °C difference between wheels. Overview and Grip map the unrounded sensor value to the same colour in either display unit. The default scale moves from blue through teal at 35 °C, stays green through roughly 50 °C, then turns amber and reaches red at a displayed 60 °C. Stale values turn grey and absent readings show a dash. The [provisional display settings](../docs/PILOT_SPORT_4S_TPMS_TEMPERATURES.md) do not establish grip or safety limits.
 
 Sprint and Grip plot the last five seconds of paired acceleration samples and show the largest combined G in that window. The fixture replays a synthetic 20 Hz stream. The trail clears on invalid samples or gaps over 250 ms. Pausing freezes sample time and fading.
@@ -42,7 +44,7 @@ Pause on Home and press M twice to compare the boost digits and small labels aga
 - Edit `present()` in [render.cpp](render.cpp) to adjust spacing. Keep cuts in blank gutters. Update `footerTab()` if you move the footer.
 - Edit `drive()` for synthetic values and `overview()` for gauge and readout choices. The original layouts use °C and PSI, with km/h in the toolbar. The original fuel display follows the PSI setting.
 - The three original layouts read the bundled XML and image ZIP through `fullscreen_art.py`. They use the production readout, boost arc, topic and warning colour code. Labels baked into backgrounds need new artwork to change typefaces. The host handles composition and simulated states separately from the QNX plugin. It does not run the collector, emulate iDrive, or test actual sensor timing.
-- Run `./tools/preview.sh --capture` for 81 deterministic frames and regression checks. Files under `build/preview` use `<layout>-<page 1–5>-<scene 0–3>.png` in toolbar order, e.g. `native-1-0.png`. The checks cover footer targets, page changes, pixel preservation and every stock sampling coordinate.
+- Run `./tools/preview.sh --capture` for 82 deterministic frames and regression checks. Files under `build/preview` use `<layout>-<page 1–5>-<scene 0–3>.png` in toolbar order, e.g. `native-1-0.png`. The checks cover footer targets, page changes, pixel preservation and every stock sampling coordinate.
 
 ## Vehicle build boundary
 

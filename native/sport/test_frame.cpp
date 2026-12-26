@@ -29,6 +29,12 @@ template struct sport::Frame<Probe>;
 #include <cmath>
 int main() {
     using namespace sport;
+    BoostScale scale;
+    assert(scale.angle(-15)==135 && scale.angle(0)==225 && scale.angle(25)==375);
+    assert(!scale.set(14,10) && !scale.set(61,25) && !scale.set(20,0) && !scale.set(20,20));
+    assert(scale.maximum==30 && scale.highMark==15);
+    assert(scale.set(45,18) && scale.angle(45)==405 && scale.angle(0)==202.5);
+    assert(scale.angle(-20)==135 && scale.angle(55)==405);
     Settings cfg;
     assert(cfg.temperature==Celsius && cfg.boost==Psi && cfg.speed==Kmh);
     assert(fabs(cfg.velocity(60)-96.56064)<.00001);

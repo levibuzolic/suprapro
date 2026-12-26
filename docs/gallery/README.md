@@ -6,9 +6,11 @@ These **1280 × 480** frames come from the [Mac preview](../../desktop/README.md
 
 ## Sport
 
+See the separate [instrument design study](../dashboard-design.md) for racing HUD references and an alternate Sprint layout.
+
 ### Overview
 
-The amber triangle and number show the highest boost over the last 30 seconds. The tyre panel pairs each pressure with its temperature.
+The red outer line starts at the configurable high mark (15 PSI by default). The amber triangle and number show the highest boost over the last 30 seconds. The tyre panel pairs each pressure with its temperature.
 
 ![Overview with boost, six engine readings, four tyres and pedal inputs](sport-1-0.png)
 
@@ -64,6 +66,7 @@ These five pages use the **Native** layout. The [comparison table](#display-mode
 
 | Sport Overview | Examples |
 | --- | --- |
+| Boost scale | [35 PSI maximum with a 20 PSI high mark](boost-custom.png) |
 | Boost sweep ends | [Flat](sweep-0.png) · [Soft (default)](sport-1-0.png) · [Round](sweep-2.png) |
 | Mixed units | [Boost in bar](units-1.png) · [Boost in kPa](units-2.png) |
 | Tyre temperatures | [Cool at 46 seconds](tyres-cool.png) · [Warm at 6 seconds](tyres-warm.png) · [Approaching hot at 16 seconds](tyres-hot.png) |
