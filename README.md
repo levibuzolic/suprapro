@@ -229,6 +229,8 @@ SupraLink was laid out for the Supra and reads the Supra's engine computer. The 
 | [`tools`](tools) | Build, packaging and test scripts |
 | [`docs`](docs) and [`knowledge`](knowledge/README.md) | Notes on MOST, telemetry and the UI, design plans, previews and the evidence index |
 
+**Preview on macOS.** Run `./tools/preview.sh` to open the interactive 1280 × 480 dashboard with simulated readings. Press Space to pause and M to compare layouts. See the [desktop guide](desktop/README.md) for controls, captures and build requirements.
+
 **Test on Linux.** Run `bash tools/test-host.sh` with GCC, G++, Python 3 with Pillow, zlib development files and loopback access. It builds the host worker and exercises failover, recovery, tires, replay, local CDS pedals and both dashboard renderers.
 
 [Polling rates by dashboard page](docs/DASHBOARD_POLLING.md) lists the fixed targets, measured MOST reply gaps and freshness rules.
