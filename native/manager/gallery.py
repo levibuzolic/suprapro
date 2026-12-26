@@ -9,7 +9,6 @@ from badge import badge
 out, mode = Path(sys.argv[1]), sys.argv[2]
 gallery = Path("docs/gallery/manager")
 live = "--live" in sys.argv
-prefix = "live-" if live else ""
 
 
 def export(name, image):
@@ -25,8 +24,8 @@ def export(name, image):
                 sys.exit(f"{path} differs. Inspect and refresh with tools/build-manager.sh {'--live ' if live else ''}--gallery")
 
 
-icon = f"{prefix}icon.png"
-export(icon, badge(live))
+icon = "icon.png"
+export(icon, badge())
 if (out / icon).stat().st_size > 128 * 1024:
     sys.exit("Launcher artwork exceeds Manager's 128 KiB limit")
 if live:

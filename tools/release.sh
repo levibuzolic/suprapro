@@ -8,6 +8,7 @@ seq=${1:-}
 [[ ! -e build/release ]] || { echo 'Release directory already exists' >&2; exit 1; }
 : "${SUPRAPRO_RELEASE_KEY:?Missing signing key path}"
 : "${SUPRAPRO_SIGNER_SHA256:?Missing expected public key fingerprint}"
+cmp build/stage/demo/icon.png build/stage/live/icon.png
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 openssl pkey -in "$SUPRAPRO_RELEASE_KEY" -pubout -out "$work/SupraPro.pem"

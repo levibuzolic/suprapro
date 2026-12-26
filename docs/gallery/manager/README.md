@@ -1,10 +1,8 @@
 # SupraPro · Manager renderer
 
-| SupraPro · simulated | SupraPro Live · engine readings |
-| --- | --- |
-| ![Red SP Demo launcher](icon.png) | ![Blue SP Live launcher](live-icon.png) |
+![SupraPro launcher icon](icon.png)
 
-The [launcher artwork](../../../native/manager/badge.py) ships as 256 × 256 RGBA PNGs. Manager displays 48 or 96 pixel tiles and a 128 pixel review preview. Earlier builds through build 6 use dial icons.
+The [same artwork](../../../native/manager/badge.py) supplies the macOS Dock icon and the 256 × 256 RGBA PNG in both Manager packages. Use the app name to distinguish **SupraPro** (simulation) from **SupraPro Live** (engine readings). Manager displays 48 or 96 pixel tiles and a 128 pixel review preview. Earlier builds through build 6 use dial icons.
 
 These 1280 × 480 frames use the [standalone module’s canvas](../../../native/manager/canvas.h) compiled for the host. They are **simulations**. Timing, panel colour, OpenGL presentation and controller behaviour still need a parked test. Compare the [Mac preview](../README.md) at the same timestamp.
 

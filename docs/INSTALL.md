@@ -30,8 +30,8 @@ SupraPro runs inside NBT Manager on NBT Evo iDrive 6 at 1280 × 480. The develop
 
 | Application | Expected access |
 | --- | --- |
-| SupraPro · red SP | Display, runner and controller. All readings simulated. |
-| SupraPro Live · blue LIVE | Display, controller and MOST receive/transmit on `06.F0.050` with control registration `06.F0`. Manager permits transmission on this function. SupraPro restricts itself to eleven read-only engine queries. |
+| SupraPro | Display, runner and controller. All readings simulated. |
+| SupraPro Live | Display, controller and MOST receive/transmit on `06.F0.050` with control registration `06.F0`. Manager permits transmission on this function. SupraPro restricts itself to eleven read-only engine queries. |
 
 ## Open and use
 

@@ -9,7 +9,8 @@ if [[ ! -x "$python" ]]; then python3 -m venv "$out/venv"; fi
 if ! "$python" -c 'import PIL' 2>/dev/null; then "$python" -m pip install Pillow; fi
 "$python" -B "$src/fullscreen_art.py" "$payload" "$out/fullscreen_atlas.inc"
 app="$out/SupraPro Preview.app"
-mkdir -p "$app/Contents/MacOS"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+"$python" -B native/manager/badge.py "$app/Contents/Resources/SupraPro.icns"
 cp desktop/Info.plist "$app/Contents/"
 binary="$app/Contents/MacOS/SupraPro"
 c++ -std=c++17 -O2 -Wall -fobjc-arc -Inative/sport -Inative/telemetry -I"$src" -I"$payload" -Iassets/generated -I"$out" \

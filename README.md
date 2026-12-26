@@ -10,8 +10,8 @@ A native 1280 × 480 dashboard for the Toyota GR Supra. SupraPro runs inside **N
 
 | App | What you can try |
 | --- | --- |
-| **SupraPro Live** · blue LIVE icon | Overview and Sprint with engine data, Signals for freshness and Session for timing and missed readings. Choose units, boost range and opening page in Manager. |
-| **SupraPro** · red SP icon | Eight animated layouts with simulated data. Pause the drive to compare screens. No diagnostic access. |
+| **SupraPro Live** | Overview and Sprint with engine data, Signals for freshness and Session for timing and missed readings. Choose units, boost range and opening page in Manager. |
+| **SupraPro** | Eight animated layouts with simulated data. Pause the drive to compare screens. No diagnostic access. |
 
 **Development status.** Check [GitHub Releases](https://github.com/levibuzolic/suprapro/releases) for signed downloads. Until the first package is published, use the Mac preview or a self-built package. Live-2 showed ten of eleven fresh readings on one parked Supra. Air–fuel ratio remained unavailable. Live-5 has passed offline checks and is awaiting vehicle validation. All gallery images use synthetic data.
 

@@ -60,11 +60,11 @@ The command rebuilds, checks the gallery, runs the [0.43.0 packager](https://git
 
 Both checks run the host tests, compare the gallery and build the ARM payload. The pinned packager assembles the assets and manifest in a temporary directory. The check examines the signature request and stops before signing. No developer key is needed and no transfer folder is created. Use `python3 -B native/manager/test_package.py` for just the identity, permission and inventory tests.
 
-The red **SP** icon identifies the simulated app. The blue **LIVE** icon identifies the independent telemetry app. After separate authorisation, `./tools/package-manager.sh --live 5` signs Live build 5 using the local developer key and verifies the signed package. It writes `build/manager/transfer-live-5/SupraPro-live-5.nbt` and the public PEM. Live has its own increasing sequence, independent of demo builds. Check the exact app name and permissions before any transfer. The packaging command has no vehicle access.
+Both apps use one SupraPro icon. The launcher names are **SupraPro** for simulation and **SupraPro Live** for engine data. After separate authorisation, `./tools/package-manager.sh --live 5` signs Live build 5 using the local developer key and verifies the signed package. It writes `build/manager/transfer-live-5/SupraPro-live-5.nbt` and the public PEM. Live has its own increasing sequence, independent of demo builds. Check the exact app name and permissions before any transfer. The packaging command has no vehicle access.
 
 ## Parked tests
 
-Follow the [installation guide](INSTALL.md) to pair, install and launch. Check the red demo first for a simulation label on all eight pages, clean edges, smooth animation and controller input. Back should restore normal iDrive input. If you have another dashboard installed, exit it before starting Live. Keep vehicle notes and logs private.
+Follow the [installation guide](INSTALL.md) to pair, install and launch. Check the demo first for a simulation label on all eight pages, clean edges, smooth animation and controller input. Back should restore normal iDrive input. If you have another dashboard installed, exit it before starting Live. Keep vehicle notes and logs private.
 
 ## Live dashboard
 

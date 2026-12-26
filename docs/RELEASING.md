@@ -8,8 +8,8 @@ A single GitHub prerelease contains two independent NBT Manager packages for ARM
 
 | File | Purpose |
 | --- | --- |
-| `SupraPro-demo-N.nbt` | Red SP icon, simulated drive |
-| `SupraPro-live-N.nbt` | Blue LIVE icon, eleven engine readings |
+| `SupraPro-demo-N.nbt` | SupraPro, simulated drive |
+| `SupraPro-live-N.nbt` | SupraPro Live, eleven engine readings |
 | `SupraPro.pem` | Public developer key for first-time setup |
 | `SHA256SUMS` | SHA-256 of those three files |
 

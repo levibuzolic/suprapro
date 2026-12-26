@@ -3,6 +3,7 @@
 <dict>
     <key>CFBundleExecutable</key><string>SupraPro</string>
     <key>CFBundleIdentifier</key><string>dev.levibuzolic.SupraProPreview</string>
+    <key>CFBundleIconFile</key><string>SupraPro.icns</string>
     <key>CFBundleName</key><string>SupraPro Preview</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>NSHighResolutionCapable</key><true/>

@@ -19,13 +19,12 @@ if [[ $kind == live ]]; then
     dest="$out/transfer-live-$seq"
     descriptor=live
     binary=suprapro-live
-    icon=live-icon.png
 else
     dest="$out/transfer-$seq"
     descriptor=package
     binary=suprapro.so
-    icon=icon.png
 fi
+icon=icon.png
 stage="build/stage/$kind"
 if [[ $mode == local || $mode == prepared ]]; then
     if [[ $mode == prepared ]]; then
