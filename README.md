@@ -2,7 +2,7 @@
 
 A native 1280 × 480 dashboard for the Toyota GR Supra. SupraPro runs inside **NBT Manager** on NBT Evo iDrive 6. A Mac preview lets you try layouts and typography without a car.
 
-[**Install with NBT Manager**](docs/INSTALL.md) · [Mac preview](desktop/README.md) · [Dashboard gallery](docs/gallery/manager/README.md) · [Build and sign](docs/SUPRAPRO.md)
+[**Install with NBT Manager**](docs/INSTALL.md) · [Mac preview](desktop/README.md) · [Dashboard gallery](docs/gallery/manager/README.md) · [Build and sign](docs/SUPRAPRO.md) · [Release workflow](docs/RELEASING.md)
 
 [![SupraPro Live overview with simulated engine readings, speed and boost](docs/gallery/manager/live.png)](docs/gallery/manager/README.md)
 
@@ -13,7 +13,7 @@ A native 1280 × 480 dashboard for the Toyota GR Supra. SupraPro runs inside **N
 | **SupraPro Live** · blue LIVE icon | Overview and Sprint with engine data, Signals for freshness and Session for timing and missed readings. Choose units, boost range and opening page in Manager. |
 | **SupraPro** · red SP icon | Eight animated layouts with simulated data. Pause the drive to compare screens. No diagnostic access. |
 
-**Development builds only.** There is no public SupraPro package yet. The install guide covers self-built, signed packages. Live-2 showed ten of eleven fresh readings on one parked Supra. Air–fuel ratio remained unavailable. Live-5 has passed offline checks and is awaiting vehicle validation. All gallery images use synthetic data.
+**Development status.** Check [GitHub Releases](https://github.com/levibuzolic/suprapro/releases) for signed downloads. Until the first package is published, use the Mac preview or a self-built package. Live-2 showed ten of eleven fresh readings on one parked Supra. Air–fuel ratio remained unavailable. Live-5 has passed offline checks and is awaiting vehicle validation. All gallery images use synthetic data.
 
 [![Sprint with simulated tachometer, boost peak, speed and accelerator](docs/gallery/manager/live-sprint.png)](docs/gallery/manager/live-sprint.png)
 

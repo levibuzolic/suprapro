@@ -2,7 +2,7 @@
 
 **Already paired with the car?** [Skip to the signed package](#install-your-package).
 
-SupraPro runs inside NBT Manager on NBT Evo iDrive 6 at 1280 × 480. The development baseline is Manager 0.43.0 and firmware NBTevo_T23235J. Other combinations are unverified. There is no public SupraPro download yet. You can [try it on a Mac](../desktop/README.md) without changing your car.
+SupraPro runs inside NBT Manager on NBT Evo iDrive 6 at 1280 × 480. The development baseline is Manager 0.43.0 and firmware NBTevo_T23235J. Other combinations are unverified. You can [try it on a Mac](../desktop/README.md) without changing your car.
 
 > Modifying head-unit software can disable iDrive and require professional recovery. Read [NBTFoundry’s risk notice](https://github.com/NBTFoundry/manager/blob/main/DISCLAIMER.md) first. Park, ensure stable battery support and stop before starting an update if power or connectivity is unreliable.
 
@@ -14,11 +14,17 @@ SupraPro runs inside NBT Manager on NBT Evo iDrive 6 at 1280 × 480. The develop
 
 ## Install your package
 
-For now, [build and sign locally](SUPRAPRO.md#local-signing-and-updates). Transfer only the signed `.nbt` and public `SupraPro.pem` to your phone. Keep the private key on your development machine. No separate SupraPro installer, SSH session or change to an existing SupraLink installation is needed.
+1. Visit [SupraPro Releases](https://github.com/levibuzolic/suprapro/releases). Read the release notes and expand **Assets**. If there are no published packages, use the Mac preview or [build and sign locally](SUPRAPRO.md#local-signing-and-updates).
+2. Save **SupraPro-demo-N.nbt** for the simulation or **SupraPro-live-N.nbt** for engine data. For a first install also save **SupraPro.pem**. Ignore GitHub’s source archives. There is no need to compile a published package or enable SSH.
+3. Check the signer before adding trust. The release notes give the SHA-256 fingerprint of the public key in DER format. Manager shows its first 16 hex digits. The checksum of the PEM file in **SHA256SUMS** is different. If checking all three downloaded files on a Mac, run `shasum -a 256 -c SHA256SUMS` in their folder.
 
-1. **First use of your key.** Open **Car → Developer keys** in the [phone app](https://github.com/NBTFoundry/mobile-app/blob/main/docs/ui.md). Import the public PEM, compare the phone and car fingerprints with your signing output and approve only a match. Trust applies to other apps signed by that key too.
+**Existing private builds** are bound to their original signing key. Adding another public key will not change that. Keep using your existing signer for updates unless you have planned a separate migration.
+
+### Review in Manager
+
+1. **First use of your key.** Open **Car → Developer keys** in the [phone app](https://github.com/NBTFoundry/mobile-app/blob/main/docs/ui.md). Import the public PEM, compare the phone and car fingerprints with the verified release fingerprint or your local signing output and approve only a match. Trust applies to other apps signed by that key too.
 2. **Send the app.** Open **More → Downloads**, choose the local `.nbt` file and follow the install prompts. The phone sends the package. Review and approve it in iDrive.
-3. **Check the review.** Confirm name, version, signer and requested access against the table. Cancel on any mismatch. Wait for the health check to finish before launching.
+3. **Check the review.** Confirm name, version, signer and requested access against the table. Cancel on any mismatch. Wait for Manager to confirm installation. Updates also run a health check.
 
 | Application | Expected access |
 | --- | --- |
