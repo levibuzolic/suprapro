@@ -30,3 +30,40 @@ SupraPro currently schedules eleven individual engine reads across pages, starti
 Reuse the [group parser](https://github.com/kchan438/supralink/blob/v0.1.0-beta.9/native/supralink/collector.c#L128-L201) and [fallback logic](https://github.com/kchan438/supralink/blob/v0.1.0-beta.9/native/supralink/collector.c#L903-L946) behind Manager's existing lease. Validate exact lengths and ordered identifiers before publishing. Measure median and worst-case gaps against the individual baseline before expanding the engine allowlist.
 
 See also [upstream pedal semantics](https://github.com/kchan438/supralink/blob/v0.1.0-beta.9/native/supralink/README.md#L11), [fuel sources](https://github.com/kchan438/supralink/blob/v0.1.0-beta.9/native/supralink/README.md#L141-L153) and [related telemetry projects](telemetry-sources.md).
+
+## Dashboard coverage
+
+This audit covers the [Manager renderer](../native/manager/live.h), [Sprint](../native/manager/live_sprint.h), [shared panels](../native/sport/frame.h) and [five alternate layouts](../native/sport/lab.h). The [gallery](gallery/manager/README.md) uses synthetic data. A screenshot with numbers does not verify a vehicle feed.
+
+| Screen | Data used by the live app | Recommendation |
+|---|---|---|
+| Overview | RPM, boost and 30-second peak, oil temperature and pressure, coolant, gearbox, intake, AFR, accelerator, outside temperature, speed or tyres | Keep speed as default. Offer tyres once verified. Keep an unavailable AFR distinct from zero. |
+| Sprint | RPM, speed, boost and peak, G trail and five-second peak | Keep. Check both acceleration axes on Feeds if the plot is empty. |
+| Grip | RPM, G trail, peak, magnitude and axes, accelerator, brake contact, four wheel pairs | Replace the wheel panel with speed while tyre support is experimental. |
+| Apex | Boost and peak, RPM, speed, oil and coolant temperatures, accelerator, brake contact, four wheel pairs | Use oil pressure, intake and gearbox temperatures in the wheel panel. |
+| Orbit | RPM, speed, boost and peak, oil and coolant temperatures, G trail and peak, accelerator, brake contact | Keep. The G plot relies on paired events. |
+| Shift | RPM and shift lights, speed, boost, accelerator, brake contact, oil and coolant temperatures | Keep. The lights use RPM alone. No gear estimate required. |
+| Trace | Speed, RPM, boost peak and eight seconds of boost, accelerator and brake contact | Keep the switch trace and gaps for unavailable samples. |
+| Vector | Speed, G trail, axes and peak, four wheel pairs | Try a directional G history in the wheel panel, or leave Vector in the layout gallery until distinct from Grip. |
+
+These are proposed layout changes. Prefer a fixed selection for each session so intermittent signals cannot move the instruments around. Keep a diagnostic path for unsupported feeds and retain individual wheel gaps when only some corners are available.
+
+### What the data supports
+
+- **Engine** — Ten of eleven readings have appeared together. AFR has worked intermittently. An out-of-range lambda reply is different from a missing reply. Keep it on Signals and track both in Session. A fresh count measures response validity, not calibration accuracy.
+- **Motion** — [Manager events](../native/manager/feeds.h) can supply accelerator, speed and RPM with engine fallback. Paired acceleration events have been seen. Axis signs, scaling and freshness during motion still need validation. G magnitude, trail and peak are calculated locally. The brake and accelerator labels around a G circle indicate directions.
+- **Wheels** — Four pressures and four temperatures remain unverified. Zero counts for units, status, pressure and temperature after engine recovery put the first check upstream of unit conversion. Keep Tyres accessible for the [next test](parked-test.md).
+- **Controls** — The live dashboard treats brake contact as a switch. A proportional brake bar in the simulation is not evidence of pedal travel. The optional DSC travel request returned a rejection. The clutch has shown two states and the gear code has stayed at zero while parked. Neither is used on a main screen. Keep raw Manual and Travel checks out of the everyday rotation once diagnostics have a separate entry point.
+
+### Which additional identifiers matter
+
+The [beta.9 page masks and scalar table](https://github.com/kchan438/supralink/blob/v0.1.0-beta.9/native/supralink/dashboard.h) account for 22 engine identifiers beyond the eleven in SupraPro. These counts exclude separate load qualification, event feeds and chassis requests.
+
+| Group | Additional identifiers | What they supply |
+|---|---:|---|
+| Cooling | 4 | Radiator outlet, fan request, turbo pump target and combined pump speed/current feedback |
+| Intake and fuel | 6 | Manifold pressure, pre-throttle temperature, rail actual and target, fuel temperature and experimental flow |
+| Ignition | 9 | Six cylinder angles and three timing values |
+| Other pump probes | 3 | Target, actual and current definitions outside the standard cooling page mask |
+
+Start with session peaks for the temperatures already available. Then consider a dedicated cooling page and matched rail pressures on demand. Test grouped reads against individual reads before adding steady traffic. Keep optional probes outside the default polling loop.
