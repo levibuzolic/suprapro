@@ -119,7 +119,35 @@ static void contact() {
     }
 }
 
+static void manual() {
+    Feeds f;
+    auto clutch=feedNames[5], gear=feedNames[6];
+    assert(!f.gearLabel() && !f.levels);
+    f.observe(1,1,clutch,R"({"clutchPedal":{"position":0}})");
+    f.observe(2,2,clutch,R"({"clutchPedal":{"position":37}})");
+    f.observe(3,3,clutch,R"({"clutchPedal":{"position":100}})");
+    f.observe(4,3,clutch,R"({"clutchPedal":{"position":45}})");
+    f.observe(5,4,clutch,R"({"clutchPedal":{"position":37}})");
+    assert(f.clutchLow==0 && f.clutchHigh==100 && f.levels==3 && f.samples(clutch)==4);
+    assert(f.active(1005,clutch) && !f.active(1006,clutch));
+    f.observe(6,5,clutch,R"({"clutchPedal":{"position":255}})");
+    assert(!f.active(6,clutch) && f.levels==3);
+    char buf[72];
+    for(int i=0;i<=9;i++) {
+        snprintf(buf,sizeof buf,R"({"gear":%d})",i);
+        f.observe(i,i+1,gear,buf);
+        assert(bool(f.gearLabel())==(i!=0 && i!=3));
+    }
+    f.observe(10,11,gear,R"({"gear":9})");
+    assert(f.gearChanges==9 && !strcmp(f.gearLabel(),"Possible 6th"));
+    f.gearHistory(buf,sizeof buf);
+    assert(!strcmp(buf,"2  3  4  5  6  7  8  9"));
+    f.observe(11,12,gear,R"({"gear":-1})");
+    assert(!f.active(11,gear) && !f.gearLabel() && f.gearChanges==9);
+}
+
 int main() {
+    manual();
     scalars();
     acceleration();
     contact();

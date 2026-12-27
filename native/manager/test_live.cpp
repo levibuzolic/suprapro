@@ -148,7 +148,7 @@ int main() {
     missing.turn(-1);
     missing.press();
     for(int i=0;i<LivePages-FeedsPage;i++) {
-        assert(missing.draw(pixels) && pixels[427*Width+265+150*i]==red);
+        assert(missing.draw(pixels) && pixels[427*Width+190+150*i]==red);
         missing.turn(1);
     }
     missing.press();
@@ -263,6 +263,16 @@ int main() {
     feeds.observe(8000,1,feedNames[2],R"({"speedActual":108})");
     feeds.observe(8000,1,feedNames[4],R"({"brakeContact":0})");
     feeds.apply(driving.s);
+    for(int n=0;n<=60;n++) {
+        char event[64];
+        snprintf(event,sizeof event,R"({"clutchPedal":{"position":%d}})",n<=50?2*n:100-4*(n-50));
+        feeds.observe(5000+50*n,n+1,feedNames[5],event);
+    }
+    feeds.observe(5000,1,feedNames[6],R"({"gear":1})");
+    feeds.observe(6000,2,feedNames[6],R"({"gear":4})");
+    feeds.observe(7000,3,feedNames[6],R"({"gear":1})");
+    feeds.observe(7900,4,feedNames[6],R"({"gear":5})");
+    capture("live-manual.bgra",driving,ManualPage,Settings(),Session(),feeds);
     Tyres tyres;
     const uint8_t units[]={0,0,0,1,0,0,0,3,0,0,0,0};
     const uint8_t status[]={0,0,0x20,0,0};

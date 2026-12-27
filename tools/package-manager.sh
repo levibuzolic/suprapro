@@ -13,8 +13,8 @@ if [[ $# != 1 || ! $1 =~ ^[1-9][0-9]*$ ]]; then
     exit 2
 fi
 seq=$1
-if [[ $kind == live && $seq -lt 13 ]]; then
-    echo "SupraPro with tyre subscriptions requires build sequence 13 or later." >&2
+if [[ $kind == live && $seq -lt 14 ]]; then
+    echo "SupraPro with manual feeds requires build sequence 14 or later." >&2
     exit 2
 fi
 python3 -B native/manager/test_package.py

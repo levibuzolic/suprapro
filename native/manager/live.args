@@ -9,7 +9,7 @@ suprapro-live-evo-1
 --bridge-uses
 show,controller,most,car-data
 --bridge-cds
-driving.acceleratorPedal,engine.RPMSpeed,driving.speedActual,driving.acceleration,driving.brakeContact
+driving.acceleratorPedal,engine.RPMSpeed,driving.speedActual,driving.acceleration,driving.brakeContact,driving.clutchPedal,driving.gear
 --bridge-most
 rx:06.F0.050,tx:06.F0.050,ctl:06.F0,rx:05.00.C1F,rx:05.00.C01,rx:05.00.C02,rx:05.00.C09,sub:05.00.C1F,sub:05.00.C01,sub:05.00.C02,sub:05.00.C09
 --property
@@ -17,7 +17,7 @@ Data|Engine, motion and tyres
 --property
 Display|1280 x 480
 --text
-Read-only engine, motion and tyre data. Optional parked DSC brake travel test. Close other dashboards first.
+Engine, motion, clutch, gear and tyre data. Optional parked DSC brake test. Close other dashboards first.
 --text
 Turn or tilt for pages. Press for data. On Travel, press to test while parked. Back exits.
 --setting

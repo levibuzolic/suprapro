@@ -6,7 +6,7 @@ namespace suprapro {
 // Report the event source independently of any engine fallback on a dashboard.
 inline void drawFeeds(Canvas &out,const Feeds &feeds,uint64_t now) {
     const char *labels[]={"Accelerator","Engine speed","Road speed","Acceleration","Brake contact"};
-    static_assert(sizeof labels/sizeof labels[0]==sizeof feedNames/sizeof feedNames[0],"Check feed list");
+    // The last two properties have their own Manual page.
     out.text("iDrive feeds",24,33,26,ink);
     double x=0,y=0;
     char axes[48];

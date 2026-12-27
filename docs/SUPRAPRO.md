@@ -45,8 +45,8 @@ Keep the RSA-3072 private key outside the checkout at `~/.local/share/SupraPro/s
 
 # For an existing key, skip generation and run only the desired package command.
 # Examples for a new installation. Increase the sequence for each update.
-./tools/package-manager.sh 13
-./tools/package-manager.sh --live 13
+./tools/package-manager.sh 14
+./tools/package-manager.sh --live 14
 ```
 
 The command rebuilds, checks the gallery, runs the [0.43.0 packager](https://github.com/NBTFoundry/manager/blob/v0.43.0/tools/package.py), and verifies the signature, manifest, digests, exact executable and presentation assets. It prints the package SHA-256 and the first 16 hex digits of the public key fingerprint. Only `SupraPro.pem` (public) and `SupraPro-demo-<sequence>.nbt` belong in `build/manager/transfer-<sequence>/`. A rebuild can produce a new digest because each package has a fresh package ID.
@@ -54,13 +54,13 @@ The command rebuilds, checks the gallery, runs the [0.43.0 packager](https://git
 ### Check a package without signing
 
 ```sh
-./tools/package-manager.sh --check 13
-./tools/package-manager.sh --check --live 13
+./tools/package-manager.sh --check 14
+./tools/package-manager.sh --check --live 14
 ```
 
 Both checks run the host tests, compare the gallery and build the ARM payload. The pinned packager assembles the assets and manifest in a temporary directory. The check examines the signature request and stops before signing. No developer key is needed and no transfer folder is created. Use `python3 -B native/manager/test_package.py` for just the identity, permission and inventory tests.
 
-Both apps use one SupraPro icon. `./tools/package-manager.sh --live 13` signs SupraPro version `build-13` with the local developer key and verifies the signed package. It writes `build/manager/transfer-live-13/SupraPro-13.nbt` and the public PEM. Check the exact app name, signer and permissions before any transfer. Packaging has no vehicle access.
+Both apps use one SupraPro icon. `./tools/package-manager.sh --live 14` signs SupraPro version `build-14` with the local developer key and verifies the signed package. It writes `build/manager/transfer-live-14/SupraPro-14.nbt` and the public PEM. Check the exact app name, signer and permissions before any transfer. Packaging has no vehicle access.
 
 ## Parked tests
 
@@ -72,7 +72,7 @@ Follow the [installation guide](INSTALL.md) to pair, install and launch. If test
 ./tools/build-manager.sh --live --check-gallery
 ```
 
-This builds **SupraPro** at `build/manager/suprapro-live`, an unsigned ARM QNX executable with eight dashboards and five diagnostics pages. Turn the dial to switch pages and press Back to exit. It runs the host tests with the real SDK diagnostics client and synthetic replies over a local Unix socket pair. [All nineteen fixture frames](gallery/manager/README.md#live-overview-fixtures) carry a host-only simulation label. The build does no signing, installation or vehicle I/O. The default packaging command still targets only the demo.
+This builds **SupraPro** at `build/manager/suprapro-live`, an unsigned ARM QNX executable with eight dashboards and six diagnostics pages. Turn the dial to switch pages and press Back to exit. It runs the host tests with the real SDK diagnostics client and synthetic replies over a local Unix socket pair. [All twenty fixture frames](gallery/manager/README.md#live-overview-fixtures) carry a host-only simulation label. The build does no signing, installation or vehicle I/O. The default packaging command still targets only the demo.
 
 The [descriptor](../native/manager/live.args) retains the app ID `suprapro-live`. The first build used Manager’s diagnostics bridge with `12:read`. Since build 2, the [Manager MOST bridge](https://github.com/NBTFoundry/manager/blob/v0.43.0/docs/most-bridge.md) permits `rx:06.F0.050,tx:06.F0.050,ctl:06.F0`. Manager enforces the function boundary and its review includes command transmission. SupraPro limits requests to read-only engine data and the opt-in parked DSC test.
 
@@ -86,9 +86,9 @@ Since build 3, the reader accepts outer routing and padding variations while che
 
 <a id="live-5-parked-checks"></a>
 
-### Build 13 parked checks
+### Build 14 parked checks
 
-This batch includes the build 12 brake contact and travel changes. Skip installing 12. Check the [permissions](INSTALL.md#install-your-package) before approving an update. Keep the parking brake applied throughout testing.
+Use the [ignition off and on checklist](parked-test.md). This batch combines the brake, tyre and manual changes. Skip 12 and 13. Press for Feeds and turn right once to check Manual. Check the [permissions](INSTALL.md#install-your-package) before approving an update. Keep the parking brake applied throughout testing.
 
 - **Tyres** — Press the dial on any dashboard, then turn left twice. Check counts, ages and states on Units, Status, Pressure and Temperature. Waiting means no report was seen. An expired or incomplete set can leave dashes. Compare available readings to the factory display. The 3.5 second limit measures report age, not the age of the sensor measurement.
 - **Layout and units** — In Manager, stop SupraPro and set Overview panel to tyres. Change Tyre pressure independently of boost and oil. Relaunch and compare Overview, Grip, Apex, Vector and Tyres. The default panel remains speed.

@@ -4,8 +4,8 @@
 #include <cstring>
 
 namespace suprapro {
-enum LivePage { OverviewPage, SprintPage, GripPage, ApexPage, OrbitPage, ShiftPage, TracePage, VectorPage, FeedsPage, SignalsPage, SessionPage, TyresPage, TravelPage, LivePages };
-const char *const liveNames[]={"Overview","Sprint","Grip","Apex","Orbit","Shift","Trace","Vector","Feeds","Signals","Session","Tyres","Travel"};
+enum LivePage { OverviewPage, SprintPage, GripPage, ApexPage, OrbitPage, ShiftPage, TracePage, VectorPage, FeedsPage, ManualPage, SignalsPage, SessionPage, TyresPage, TravelPage, LivePages };
+const char *const liveNames[]={"Overview","Sprint","Grip","Apex","Orbit","Shift","Trace","Vector","Feeds","Manual","Signals","Session","Tyres","Travel"};
 static_assert(sizeof liveNames/sizeof liveNames[0]==LivePages,"Missing Live page");
 
 struct Navigation {

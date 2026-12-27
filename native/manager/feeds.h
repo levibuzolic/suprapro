@@ -2,19 +2,20 @@
 #include "pedal.h"
 #include "trail.h"
 #include <limits.h>
+#include <stdio.h>
 #include <string.h>
 
 namespace suprapro {
 
 static const char *const feedNames[]={
     "driving.acceleratorPedal","engine.RPMSpeed","driving.speedActual",
-    "driving.acceleration","driving.brakeContact"
+    "driving.acceleration","driving.brakeContact","driving.clutchPedal","driving.gear"
 };
 
 // Called on the display thread. Manager exposes the most recent event per
 // property. Count observed sequences, never frames or inferred missing events.
 class Feeds {
-    enum Id { Pedal, Revs, Speed, Motion, Contact, Count };
+    enum Id { Pedal, Revs, Speed, Motion, Contact, Clutch, Gear, Count };
     static_assert(sizeof feedNames/sizeof *feedNames==Count,"Missing CDS feed");
     static Id index(const char *name) {
         if(name) for(unsigned i=0;i<Count;++i)
@@ -28,6 +29,9 @@ class Feeds {
         bool seen=false,valid=false;
     };
     Slot slots[Count];
+    bool clutchSeen[101]={};
+    int codes[8]={};
+    unsigned codeCount=0;
     bool haveX=false,haveY=false;
     uint64_t motionTime=0;
     double x=0,y=0;
@@ -53,6 +57,9 @@ class Feeds {
         pedal_json::parser p;
         const int root=pedal_json::parse(p,json);
         if(id==Motion) return motion(now,p,root,v);
+        if(id==Clutch)
+            return pedal_json::number(p,pedal_json::member(p,root,"clutchPedal"),"position",0,100,v) && v==int(v);
+        if(id==Gear) return pedal_json::number(p,root,"gear",0,255,v) && v==int(v);
         // Manager's %hu and %d fields are integers. Reject error codes and
         // values outside the road car's display range before converting.
         const char *key=id==Revs?"RPMSpeed":id==Speed?"speedActual":"brakeContact";
@@ -64,11 +71,30 @@ class Feeds {
         const Slot &s=slots[id];
         // The SDK's shared speed subscription refreshes about once a second.
         // Other feeds are change events. A fixed file is not a heartbeat.
-        static const unsigned maxAge[Count]={250,250,1250,gm::GapMs,1000};
+        static const unsigned maxAge[Count]={250,250,1250,gm::GapMs,1000,1000,1000};
         return s.valid && now>=s.received && now-s.received<=maxAge[id];
     }
 public:
     sport::Trail trail;
+    int clutchLow=100,clutchHigh=0;
+    unsigned levels=0,gearChanges=0;
+
+    const char *gearLabel() const {
+        const char *labels[]={nullptr,"Possible neutral","Possible reverse",nullptr,
+            "Possible 1st","Possible 2nd","Possible 3rd","Possible 4th","Possible 5th","Possible 6th"};
+        int raw=int(slots[Gear].value);
+        return slots[Gear].valid && raw>=0 && raw<10?labels[raw]:nullptr;
+    }
+    void gearHistory(char *out,size_t size) const {
+        if(!size) return;
+        out[0]=0;
+        size_t used=0;
+        for(unsigned i=0;i<codeCount;i++) {
+            int n=snprintf(out+used,size-used,"%s%d",i?"  ":"",codes[i]);
+            if(n<0 || size_t(n)>=size-used) return;
+            used+=size_t(n);
+        }
+    }
 
     void observe(uint64_t now,uint64_t sequence,const char *name,const char *json) {
         Id id=index(name);
@@ -83,6 +109,20 @@ public:
         double value=0;
         s.valid=decode(id,now,json,value);
         if(!s.valid) return;
+        if(id==Clutch) {
+            int v=int(value);
+            if(!clutchSeen[v]) { clutchSeen[v]=true; ++levels; }
+            if(v<clutchLow) clutchLow=v;
+            if(v>clutchHigh) clutchHigh=v;
+        }
+        if(id==Gear && (!s.count || s.value!=value)) {
+            if(s.count && gearChanges<UINT_MAX) ++gearChanges;
+            if(codeCount==8) {
+                memmove(codes,codes+1,7*sizeof *codes);
+                --codeCount;
+            }
+            codes[codeCount++]=int(value);
+        }
         s.value=value;
         s.received=now;
         if(s.count<UINT_MAX) ++s.count;

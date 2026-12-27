@@ -5,6 +5,7 @@
 #include "live_feeds.h"
 #include "travel.h"
 #include "live_tyres.h"
+#include "manual.h"
 #include "live_lab.h"
 #include "telemetry.h"
 #include "nbt/app/clock.hpp"
@@ -155,6 +156,7 @@ inline bool drawLive(uint32_t *pixels,const View &view,LivePage page=OverviewPag
         }
         if(page==TyresPage) drawTyres(out,s,opts,tyres);
         if(page==TravelPage) drawTravel(out,test,feeds,s.time);
+        if(page==ManualPage) drawManual(out,feeds,s.time);
         if(page==FeedsPage) drawFeeds(out,feeds,s.time);
         if(page==SignalsPage) drawSignals(out,view);
         if(page==SessionPage) drawSession(out,view,stats);

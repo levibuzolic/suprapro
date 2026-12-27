@@ -4,16 +4,16 @@ For installation, see [Install with NBT Manager](INSTALL.md). This page is for m
 
 ## What a release includes
 
-A single GitHub prerelease contains two independent NBT Manager packages for ARM NBT Evo, one public key and a checksum file. Both packages use the same build number. Choose an unused number of at least 13, greater than all earlier public or test builds intended to receive this update. Keep the same release signer across versions. Changing the key breaks in-place updates.
+A single GitHub prerelease contains two independent NBT Manager packages for ARM NBT Evo, one public key and a checksum file. Both packages use the same build number. Choose an unused number of at least 14, greater than all earlier public or test builds intended to receive this update. Keep the same release signer across versions. Changing the key breaks in-place updates.
 
 | File | Purpose |
 | --- | --- |
 | `SupraPro-demo-N.nbt` | SupraPro Demo, simulated drive |
-| `SupraPro-N.nbt` | SupraPro, eleven engine readings plus five read-only iDrive feeds, four tyre notifications and optional parked DSC brake travel checks |
+| `SupraPro-N.nbt` | SupraPro, eleven engine readings plus seven read-only iDrive feeds, four tyre notifications and optional parked DSC brake travel checks |
 | `SupraPro.pem` | Public developer key for first-time setup |
 | `SHA256SUMS` | SHA-256 of those three files |
 
-Build 13 packages `SupraPro-13.nbt` as `build-13` under the existing `suprapro-live` ID and `SupraPro-demo-13.nbt` as `demo-13` under `suprapro`. Check that only the engine dashboard requests `car-data` for the five feeds in the [installation guide](INSTALL.md#install-your-package).
+Build 14 packages `SupraPro-14.nbt` as `build-14` under the existing `suprapro-live` ID and `SupraPro-demo-14.nbt` as `demo-14` under `suprapro`. Check that only the engine dashboard requests `car-data` for the seven feeds in the [installation guide](INSTALL.md#install-your-package).
 
 ## One-time setup
 
@@ -33,7 +33,7 @@ gh variable set SUPRAPRO_SIGNER_SHA256 --env release --body "$FINGERPRINT"
 1. Open [Actions → SupraPro packages](https://github.com/levibuzolic/suprapro/actions/workflows/release.yml) and choose **Run workflow** on main. Enter the sequence and leave the draft option **off** for a rehearsal. The build runs host and gallery checks, builds both ARM payloads and tests replay. A fresh runner signs with a disposable key, verifies the packages and discards them. Only unsigned inputs pass between jobs.
 2. Check the commit and results. Run again with the draft option **on**. Approve the release environment only after reviewing the exact source commit, permissions and build. A separate runner signs the staged payloads, checks the fingerprint, verifies both packages, then creates a **draft prerelease**. Only the signing step receives the key. Signed packages are attached directly to the draft.
 3. Under [Releases](https://github.com/levibuzolic/suprapro/releases), download all four assets to an empty folder. Run `shasum -a 256 -c SHA256SUMS`. Confirm the signer matches the published fingerprint. Verify the target commit, package versions and bridge permissions. Add release notes, tested firmware, known issues and any unverified features.
-4. Run the [parked checks](SUPRAPRO.md#build-13-parked-checks) on an authorised development unit with stable power. Check installation, settings, Back and relaunch. For subsequent builds, verify an upgrade with the same signer. Keep a working private installation intact when it uses another key.
+4. Run the [parked checks](SUPRAPRO.md#build-14-parked-checks) on an authorised development unit with stable power. Check installation, settings, Back and relaunch. For subsequent builds, verify an upgrade with the same signer. Keep a working private installation intact when it uses another key.
 5. Publish the reviewed prerelease manually. Confirm the four assets are available while signed out. A draft is visible only to collaborators with the appropriate access. Never distribute a disposable test package.
 
 ## Local rehearsal
@@ -41,9 +41,9 @@ gh variable set SUPRAPRO_SIGNER_SHA256 --env release --body "$FINGERPRINT"
 From a clean checkout with the [build prerequisites](SUPRAPRO.md#build-on-apple-silicon), run the following commands. No signing credential is necessary. Staging refuses to overwrite an existing `build/stage/demo` or `build/stage/live` directory.
 
 ```sh
-./tools/package-manager.sh --stage 13
-./tools/package-manager.sh --stage --live 13
-./tools/test-release.sh 13
+./tools/package-manager.sh --stage 14
+./tools/package-manager.sh --stage --live 14
+./tools/test-release.sh 14
 ```
 
 ## Optional NBTFoundry catalogue

@@ -38,6 +38,8 @@ def validate(fields, kind, sequence):
         expected["bridge-cds"] = "driving.acceleratorPedal,engine.RPMSpeed,driving.speedActual,driving.acceleration,driving.brakeContact"
     if kind == "live" and int(sequence) >= 13:
         expected["bridge-most"] += ",rx:05.00.C1F,rx:05.00.C01,rx:05.00.C02,rx:05.00.C09,sub:05.00.C1F,sub:05.00.C01,sub:05.00.C02,sub:05.00.C09"
+    if kind == "live" and int(sequence) >= 14:
+        expected["bridge-cds"] += ",driving.clutchPedal,driving.gear"
     if grants != expected:
         raise ValueError(f"Unexpected {kind} permissions")
     return profile
