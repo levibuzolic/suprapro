@@ -36,12 +36,51 @@ class MostReader {
 
     static Reading error(Diag::Status status) { return {status,0,false}; }
 
+    uint16_t vehicle=0;
+    uint64_t nextPoll=0;
+    uint32_t tyreSequence=0;
+    void route(uint16_t address) {
+        if(vehicle!=address) tyres.clear();
+        vehicle=address;
+    }
+    void registry(const uint8_t *wire,size_t n) {
+        nbt_most_wire_entry entries[NBT_MOST_WIRE_REGISTRY_MAX];
+        long count=nbt_most_wire_decode_registry(wire,n,entries,NBT_MOST_WIRE_REGISTRY_MAX);
+        for(long i=0;i<count && i<long(NBT_MOST_WIRE_REGISTRY_MAX);++i) {
+            const auto &e=entries[i];
+            if(e.key==0x0500 && e.address>=0x100 && e.address<=0x4fff) {
+                route(e.address);
+                return;
+            }
+        }
+        route(0);
+    }
+    // Manager restricts functions. Keep the operation and empty body fixed here.
+    void pollTyres() {
+        const uint64_t now=nbt::app::monotonic_ms();
+        if(!vehicle || now<nextPoll) return;
+        nextPoll=now+1000;
+        const uint16_t ids[]={Tyres::Units,Tyres::Status,Tyres::Pressure,Tyres::Temperature};
+        for(auto id:ids) {
+            if(stopped.load()) return;
+            nbt_most_wire_message get={};
+            get.dst=vehicle;
+            get.fblock=5;
+            get.fkt=id;
+            get.op=1;
+            get.request=0x80000000u | (++tyreSequence & 0x7fffffffu);
+            uint8_t wire[32];
+            const long n=nbt_most_wire_encode_message(NBT_MOST_WIRE_SEND,&get,wire,sizeof wire);
+            if(n<=0 || send(fd,wire,n,MSG_DONTWAIT)!=n) break;
+        }
+    }
+
     // The same Manager socket carries unsolicited Vehicle notifications,
     // including while waiting for the send acknowledgement after a reply.
     // Only tunnel reports participate in diagnostic matching and timeouts.
     bool diagnostic(const uint8_t *wire,size_t n,nbt_most_wire_message &msg) {
         if(nbt_most_wire_decode_message(wire,n,&msg)) return false;
-        if(msg.fblock==5 && msg.inst==0) {
+        if(vehicle && msg.src==vehicle && msg.fblock==5 && msg.inst==0) {
             if(msg.op==0x0c) tyres.observe(nbt::app::monotonic_ms(),msg.fkt,msg.data,msg.length);
             else if(msg.op==0x0f) tyres.observe(nbt::app::monotonic_ms(),msg.fkt,nullptr,0);
         }
@@ -50,7 +89,7 @@ class MostReader {
     bool linkLost(const uint8_t *wire,size_t n) {
         nbt_most_wire_state state;
         if(nbt_most_wire_decode_state(wire,n,&state) || state.link==NBT_MOST_LINK_UP) return false;
-        tyres.clear();
+        route(0);
         return true;
     }
 
@@ -135,7 +174,8 @@ private:
             if(type==NBT_MOST_WIRE_MESSAGE) {
                 nbt_most_wire_message queued;
                 diagnostic(wire,n,queued); // Preserve tyres, discard old diagnostic replies.
-            } else if(type==NBT_MOST_WIRE_STATE) linkLost(wire,n);
+            } else if(type==NBT_MOST_WIRE_REGISTRY) registry(wire,n);
+            else if(type==NBT_MOST_WIRE_STATE) linkLost(wire,n);
         }
         const uint8_t uds[]={0x22,uint8_t(r.id>>8),uint8_t(r.id)};
         uint8_t frame[12];
@@ -146,10 +186,13 @@ private:
         msg.data=frame;
         msg.length=most_tunnel_build(frame,sizeof frame,Source,Instance,Routine,r.target,uds,sizeof uds);
         if(msg.length!=sizeof frame) return error(Diag::kMalformed);
-        msg.request=++sequence;
+        sequence=(sequence+1)&0x7fffffffu;
+        msg.request=sequence;
         const long length=nbt_most_wire_encode_message(NBT_MOST_WIRE_SEND,&msg,wire,sizeof wire);
         if(length<0) return error(Diag::kMalformed);
         if(send(fd,wire,length,MSG_DONTWAIT)!=length) return error(Diag::kNoChannel);
+
+        if(r.target!=Dsc) pollTyres();
 
         // Bound the impact of an unsupported optional route on engine telemetry.
         const uint64_t deadline=nbt::app::monotonic_ms()+(r.target==Dsc?500:2000);
@@ -190,6 +233,8 @@ private:
                     op=response.op;
                     received=answer(response,r,value);
                 }
+            } else if(type==NBT_MOST_WIRE_REGISTRY) {
+                registry(wire,n);
             } else if(type==NBT_MOST_WIRE_STATE && linkLost(wire,n)) {
                 return error(Diag::kNoRoute);
             }

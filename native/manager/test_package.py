@@ -69,6 +69,14 @@ class PackageTest(unittest.TestCase):
         for other in (b"", b",driving.shiftIndicator", b",driving.gear,driving.gear"):
             with self.assertRaises(ValueError):
                 manifest_fields(manual.replace(b",driving.gear", other), "live", 14)
+        direct = manual.replace(b"build-14", b"build-15").replace(b"sequence=14", b"sequence=15")
+        direct = direct.replace(b"ctl:06.F0", b"ctl:06.F0,ctl:05.00").replace(b"sub:05.", b"tx:05.")
+        manifest_fields(direct, "live", 15)
+        for wrong in (b"", b",sub:05.00.C02", b",tx:05.00.*", b",tx:05.00.C03", b",tx:05.00.C02,tx:05.00.C03"):
+            with self.assertRaises(ValueError):
+                manifest_fields(direct.replace(b",tx:05.00.C02", wrong), "live", 15)
+        with self.assertRaises(ValueError):
+            manifest_fields(direct.replace(b",ctl:05.00", b""), "live", 15)
         for invalid in (b"", settings + settings, settings.replace(b"kmh", b"mph")):
             with self.assertRaises(ValueError):
                 manifest_fields(five + invalid, "live", 5)

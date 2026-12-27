@@ -176,9 +176,16 @@ static void linkDown() {
     sendRecord(wire,nbt_most_wire_encode_state(&state,wire,sizeof wire));
 }
 
-static void passiveTyres() {
+static void activeTyres() {
     MostReader reader;
     assert(reader.init());
+    auto announce=[] {
+        const nbt_most_wire_entry entries[]={{0x400,0x0600},{0x401,0x0500}};
+        uint8_t wire[64];
+        sendRecord(wire,nbt_most_wire_encode_registry(entries,2,wire,sizeof wire));
+    };
+    report({0,0,0xa0,0,0},0xc,5,0,0xc01); // No trusted source yet.
+    announce();
     // Drain queued units and status, ignoring stale RPM, echoes and other instances.
     report({0,0,0,1,0,0,0,3,0,0,0,0},0xc,5,0,0xc1f);
     report({0,0,0xa0,0,0},0xc,5,0,0xc01);
@@ -186,6 +193,18 @@ static void passiveTyres() {
     report({1,44,1,44,1,44,1,44},1,5,0,0xc02);
     report({1,44,1,44,1,44,1,44},0xc,5,1,0xc02);
     auto rpm=exchange(reader,RPM,[](uint32_t id) {
+        for(auto f:{Tyres::Units,Tyres::Status,Tyres::Pressure,Tyres::Temperature}) {
+            uint8_t wire[64];
+            pollfd p={peer,POLLIN,0};
+            assert(poll(&p,1,250)==1);
+            ssize_t n=recv(peer,wire,sizeof wire,0);
+            nbt_most_wire_message get={};
+            assert(n==24 && nbt_most_wire_type(wire,n)==NBT_MOST_WIRE_SEND);
+            assert(!nbt_most_wire_decode_message(wire,n,&get));
+            assert(get.fblock==5 && !get.inst && get.dst==0x401 && get.fkt==f);
+            assert(get.request!=id && get.op==1 && !get.length);
+            result(get.request,NBT_MOST_SENT);
+        }
         report({1,64,1,74,1,84,1,94},0xc,5,0,0xc02);
         report({0xf0,0x63,0x71,1,15,11,0x12,0,5,0x62,0x48,7,0x18,0x1a});
         // This arrives between the matching diagnostic reply and send result.
@@ -209,6 +228,7 @@ static void passiveTyres() {
     assert(travel(reader,100).valid);
     assert(!reader.tyres.fresh(nbt::app::monotonic_ms(),Tyres::Temperature));
 
+    announce();
     // Tyre traffic alone cannot count as a diagnostic report or extend a deadline.
     auto timeout=chassis(reader,0xdbf5,[](uint32_t id) {
         result(id,NBT_MOST_SENT);
@@ -356,7 +376,7 @@ int main() {
     assert(!busy.valid && busy.status==Diag::kBusy);
     auto refused=exchange(reader,BOOST,[](uint32_t id) { result(id,NBT_MOST_NOT_ALLOWED); });
     assert(!refused.valid && refused.status==Diag::kRefused);
-    passiveTyres();
+    activeTyres();
     brakeChecks();
     afrRecovery(reader);
     auto start=std::chrono::steady_clock::now();

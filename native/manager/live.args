@@ -11,7 +11,7 @@ show,controller,most,car-data
 --bridge-cds
 driving.acceleratorPedal,engine.RPMSpeed,driving.speedActual,driving.acceleration,driving.brakeContact,driving.clutchPedal,driving.gear
 --bridge-most
-rx:06.F0.050,tx:06.F0.050,ctl:06.F0,rx:05.00.C1F,rx:05.00.C01,rx:05.00.C02,rx:05.00.C09,sub:05.00.C1F,sub:05.00.C01,sub:05.00.C02,sub:05.00.C09
+rx:06.F0.050,tx:06.F0.050,ctl:06.F0,ctl:05.00,rx:05.00.C1F,rx:05.00.C01,rx:05.00.C02,rx:05.00.C09,tx:05.00.C1F,tx:05.00.C01,tx:05.00.C02,tx:05.00.C09
 --property
 Data|Engine, motion and tyres
 --property
