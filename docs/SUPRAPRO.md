@@ -9,7 +9,7 @@
 | App ID | `suprapro` | `suprapro-live` |
 | Compatibility family | `suprapro-evo-1` | `suprapro-live-evo-1` |
 | Payload | Runner module | Standalone QNX executable |
-| Data | Simulated drive, eight layouts | Eleven dashboards, eleven core readings, nine extra engine identifiers on demand |
+| Data | Simulated drive, eight layouts | Eleven dashboards, eleven core readings, nine extra engine identifiers with idle-time checks |
 | Bridge | Display, runner, controller | Display, controller, restricted MOST, eight read-only iDrive properties, engine read access |
 
 Both use [Manager’s app bridge](https://github.com/NBTFoundry/manager/blob/v0.43.0/docs/app-bridge.md). The default build produces the demo. Pass `--live` for SupraPro. Build 8 renamed SupraPro Live to SupraPro and the simulation to SupraPro Demo. The existing IDs stay unchanged for upgrades. Each app has its own update sequence. Neither replaces the original SupraLink plugin.
@@ -92,6 +92,12 @@ Run the [parked checklist](parked-test.md) with ignition on. A temporary MOST co
 
 A busy gateway yields for 300 ms and preserves samples only until their normal expiry. Timeouts back off the affected identifier for five seconds without an extra two-second global pause. Channel errors allow two retries at least two seconds apart. Access refusal or cancellation still stops the engine worker immediately. If the Manager descriptor remains closed, exit and relaunch the app.
 
+### Build 22 background readings
+
+With Manager on a responsive gateway, SupraPro aims to check all nine extra identifiers within a minute and revisit each after at least 45 seconds. The ten readings include separate pump speed and current from a shared reply. A visible Cooling or Fuel page keeps its normal schedule. Core and visible requests take priority. If no suitable gap opens, the background check waits. Direct MOST and the opt-in Travel test never perform background reads.
+
+The worker sends at most one background request per second. A gateway timeout is a requested budget. Manager can take longer during retries or route changes, so an in-flight read can still delay a foreground sample. Slow or failed reads suspend background checks for at least 15 seconds. See [Health](HEALTH.md) for interpreting coverage.
+
 ### Build 21 tyre display
 
 The [parked check](parked-test.md) compares the Tyres page with the factory display. No grants or request rates changed. Valid pressure, temperature, direct units and status reports can support display for 30 seconds each. The Tyres page distinguishes **Fresh** (up to 3.5 seconds) from **Held**. A new pressure report cannot refresh the age of a temperature or status report. Matching iDrive and direct unit sources can hand over without clearing valid samples. Explicit errors, invalid corners, incompatible units, source changes and link loss still withdraw affected readings immediately.
@@ -122,7 +128,7 @@ Use the [combined checklist](parked-test.md). The [latest gallery](gallery/manag
 - **Auto** begins with individual requests. After valid boost, RPM and oil pressure samples it tries the three together on a boost turn. A successful group must echo all identifiers in order, with exact lengths and valid values. All three measurements use the same timestamp. A failed group, or three consecutive groups costing at least 90% of separate reads, switches to individual requests for that launch. The group deadline is 500 ms. Session shows the mode, successful groups and misses. A failed group adds one miss without publishing partial readings. Choose Single in Manager to disable grouping.
 - **Cooling** requests radiator outlet temperature, requested fan percentage, turbo pump feedback and target. Feedback supplies speed and current. Speed and target are raw until their scale is verified.
 - **Fuel** requests manifold pressure, actual and requested fuel rail pressure, pre-throttle temperature and fuel temperature. Rail pressures use the oil pressure unit. Boost and manifold use the boost unit. Each rail reading has its own age. Lambda comes from the same validated measurement as AFR.
-- **Polling** uses the existing MOST function and lease. The [detail allowlist](../native/manager/auxiliary.h) is separate from the core schedule. Extra requests run only on the matching page after a valid regular read, at most five per second with a 500 ms deadline. A request already in flight may finish after a page turn. Manifold and rail readings expire after two seconds, others after five. Unsupported identifiers (NRC 0x31 or 0x11) are skipped for the rest of the launch. Other invalid replies back off for 15 seconds. The core freshness total stays out of eleven.
+- **Polling** uses the existing MOST function and lease. The [detail allowlist](../native/manager/auxiliary.h) is separate from the core schedule. Foreground detail requests run on the matching page after a valid regular read, at most five per second with a 500 ms deadline. A request already in flight may finish after a page turn. Manifold and rail readings expire after two seconds, others after five. Requests rejected with NRC 0x31 or 0x11 are skipped for the rest of the launch. Other invalid replies back off for 15 seconds. The core freshness total stays out of eleven.
 - **Controls** and units are in the [installation guide](INSTALL.md). Tyres are optional on Overview. Grip uses speed, Apex uses oil pressure and temperatures, and Vector displays directional peaks. Standard diagnostics contains Feeds, Signals, Session, Health and Tyres. Extended also contains Manual and Travel.
 
 ### Brake travel test

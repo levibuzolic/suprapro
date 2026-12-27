@@ -71,6 +71,18 @@ def parse(raw):
     return metrics, sensors
 
 
+def availability(name, row, metrics):
+    if row["valid"]:
+        return "observed"
+    if not row["attempts"]:
+        return "untested"
+    # Legacy reports only retain the last rejection. One attempt is unambiguous.
+    refused = metrics.get("unsupported_service." + name, int(row["attempts"] == 1))
+    if (row["attempts"] == row["rejected"] == refused and row["last_nrc"] == 0x11):
+        return "unsupported"
+    return "temporarily_unavailable"
+
+
 def outcome(row):
     if not row["attempts"]:
         return "Not tested"
@@ -78,7 +90,7 @@ def outcome(row):
         return "Observed" if row["valid"] == row["attempts"] else "Intermittent"
     if row["rejected"]:
         code = row["last_nrc"]
-        if code == 0x11:
+        if row["availability"] == "unsupported":
             return "Service unsupported in this session"
         if code == 0x31:
             return "Request out of range in this session"
@@ -124,9 +136,11 @@ def hints(m, sensors):
             yield "At least one engine reading recovered after each outage. Check individual gaps."
     for page, names in PAGES.items():
         duration = m.get("page." + page + "_ms")
+        if all(sensors.get(name, {}).get("attempts") for name in names):
+            continue
         if not duration:
             yield f"Open {page.title()} for a parked check. No page time was recorded."
-        elif any(not sensors.get(name, {}).get("attempts") for name in names):
+        else:
             yield f"Coverage incomplete on {page.title()}. Wait there with engine signals fresh."
     if m.get("diag.manager_only") or m.get("diag.fallback_enabled"):
         if m.get("diag.available") == 0:
@@ -194,6 +208,14 @@ def hints(m, sensors):
         yield "Wheel reports received without Units or Status. Gateway Gets cannot request this metadata."
     elif m.get("tyres.wheels_seen", 8) < 8:
         yield "Wheel data incomplete. Compare Units, Status, Pressure and Temperature on Tyres."
+    if m.get("pump.current_unavailable"):
+        yield "Pump feedback contained 0xFF for current. Check speed separately and retry when the pump runs."
+    if m.get("pump.feedback_bad_length") or m.get("pump.target_bad_length"):
+        yield "Check pump reply lengths against the decoder before interpreting missing values."
+    if m.get("afr.bad_length"):
+        yield "AFR reply length mismatch. Verify the signal format."
+    if m.get("afr.zero") or m.get("afr.all_ones"):
+        yield "AFR returned zero or all ones. Compare with a warm idle session before interpreting these codes."
     if m.get("afr.out_of_range"):
         yield "AFR replies outside the accepted range arrived. Check Signals to distinguish them from timeouts."
     elif sensors.get("afr", {}).get("invalid"):
@@ -206,14 +228,15 @@ def rate(count, ms):
 
 def analyse(raw):
     metrics, sensors = parse(raw)
-    for row in sensors.values():
+    for name, row in sensors.items():
+        row["availability"] = availability(name, row, metrics)
         row["outcome"] = outcome(row)
         row["valid_pct"] = round(100 * row["valid"] / row["attempts"], 1) if row["attempts"] else None
         row["hz"] = rate(row["valid"] - 1, row["last_valid_ms"] - row["first_valid_ms"])
     valid = sum(row["valid"] for row in sensors.values())
     summary = {
-        "observed": sum(bool(row["valid"]) for row in sensors.values()),
-        "untested": sum(not row["attempts"] for row in sensors.values()),
+        **{key: sum(row["availability"] == key for row in sensors.values())
+           for key in ("observed", "untested", "temporarily_unavailable", "unsupported")},
         "sensor_count": len(sensors),
         "valid_samples": valid,
         "samples_per_second": rate(valid, metrics["elapsed_ms"]),
@@ -231,6 +254,8 @@ def render(report):
     yield f"SupraPro    {m['elapsed_ms']/1000:.1f} s    {'Final' if m['ended'] else 'Snapshot'}"
     yield (f"{total['observed']}/{len(sensors)} sensors observed    {total['untested']} not tested"
            f"    {show(total['samples_per_second'])} valid sensor samples/s")
+    yield (f"{total['temporarily_unavailable']} temporarily unavailable    "
+           f"{total['unsupported']} service unsupported this session")
     yield "Sensor counts include shared replies. Calibration and current freshness remain unverified."
     yield "Hz uses first to last valid sample. Gaps include time away from a page."
     yield ""
@@ -240,6 +265,8 @@ def render(report):
         latency = f"{row['mean_ms']}/{row['max_ms']}" if row["attempts"] else "–"
         gap = row["max_gap_ms"] if row["valid"] >= 2 else None
         detail = [f"{k} {row[k]}" for k in MISSES if row[k]]
+        if row["availability"] == "temporarily_unavailable":
+            detail.insert(0, "Temporarily unavailable")
         changes = m.get("changes." + name)
         if changes is not None and row["valid"] >= 2:
             detail.append(f"{changes} changes" if changes else "unchanged")
@@ -250,9 +277,10 @@ def render(report):
     yield ""
     ranked = sorted(total["misses"].items(), key=lambda p: -p[1])
     yield "Misses    " + (", ".join(f"{key} {n}" for key, n in ranked if n) or "none recorded")
-    for prefix in ("signals", "page", "group", "lease", "most", "diag", "tyres", "feed", "clutch", "gear", "afr"):
+    for prefix in ("signals", "page", "group", "lease", "most", "diag", "tyres", "feed", "clutch", "gear",
+                   "afr", "pump", "background", "unsupported_service"):
         fields = [f"{k.split('.',1)[1]} {v}" for k, v in m.items()
-                  if k.startswith(prefix + ".") and (prefix != "most" or v)]
+                  if k.startswith(prefix + ".") and (prefix not in ("most", "unsupported_service") or v)]
         for i in range(0, len(fields), 4):
             yield f"{prefix.upper():<6}   " + "    ".join(fields[i:i + 4])
     for hint in report["hints"]:

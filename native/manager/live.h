@@ -246,7 +246,8 @@ class Live {
         if(!ended && nbt::app::monotonic_ms()<report.due) return;
         pthread_mutex_lock(&mutex);
         const uint64_t now=nbt::app::monotonic_ms();
-        const Health copy=audit;
+        Health copy=audit;
+        copy.background=aux.stats;
         pthread_mutex_unlock(&mutex);
         bool ok=report.save(copy,diag.tyres,diag,now,ended);
         pthread_mutex_lock(&mutex);
@@ -287,6 +288,23 @@ class Live {
 #endif
             const scalar *r=testing?nullptr:extra?extra:schedule.next(sent,fast);
             if(fast && !r) pause=schedule.idlePause(sent);
+#ifdef SUPRAPRO_MOST
+            const uint64_t deadline=sent+pause;
+            bool probe=false;
+            if(fast && !r) {
+                pthread_mutex_lock(&mutex);
+                sent=nbt::app::monotonic_ms();
+                // Recheck page and remaining time after CDS processing.
+                // The original wake-up remains the target even on a quick reply.
+                if(!stop && sent<deadline) {
+                    extra=aux.background(sent,schedule,nav.page==CoolingPage,nav.page==FuelPage);
+                    r=extra;
+                    probe=extra!=nullptr;
+                }
+                pause=sent<deadline?unsigned(deadline-sent):0;
+                pthread_mutex_unlock(&mutex);
+            }
+#endif
             if(testing || r) {
 #ifdef SUPRAPRO_MOST
                 Reading reading;
@@ -295,9 +313,9 @@ class Live {
                 if(managed) {
                     // Manager reserves the shared loopback lease. Wrapping the
                     // SDK request in reserve_gateway() would block our own host.
-                    diag.serviceTyres();
+                    if(!probe) diag.serviceTyres();
                     managerStart=nbt::app::monotonic_ms();
-                    reading=readInstrument(manager,*r);
+                    reading=probe?readInstrument(manager,*r,BackgroundTimeout):readInstrument(manager,*r);
                     route=manager.last_via();
                 } else {
                     int lease=reserve_gateway();
@@ -320,6 +338,7 @@ class Live {
 #ifdef SUPRAPRO_MOST
                 wheels=diag.tyres;
                 if(managed) pause=audit.manager.record(reading,route,r->channel,managerStart,received);
+                if(probe) pause=backgroundPause(pause,received,deadline);
                 if(!managed && route==Diag::kViaNone) {
                     if(reading.status==Diag::kBusy) ++audit.busy;
                     else ++audit.leaseErrors;
@@ -340,9 +359,9 @@ class Live {
                         }
                     } else audit.sample(r->channel,sent,received,reading);
                 }
-                allowDetail=!testing && !extra && reading.valid;
+                if(!probe) allowDetail=!testing && !extra && reading.valid;
                 if(extra) {
-                    aux.complete(r->channel,sent,received,reading);
+                    aux.complete(r->channel,sent,received,reading,probe);
                 } else if(batch.grouped) {
                     session.fallback=batch.fallback;
                     if(reading.valid) {

@@ -1,4 +1,4 @@
-# Build 21 parked checks
+# Build 22 parked checks
 
 Keep the parking brake applied, close other diagnostic dashboards and leave the engine off. No driving or gear changes are required. Stop on any battery warning. If iDrive is already awake with ignition off, optionally note the initial Signals count. Do the main checks with ignition on.
 
@@ -7,9 +7,9 @@ Use **Overview** as the opening page, **Auto** for Engine requests and **Standar
 ## First launch
 
 1. Keep **Engine connection → Manager**. Check this last setting after upgrading. Existing choices persist. Engine requests Auto or Single uses individual reads in Manager mode.
-2. Leave **Overview** open for 30 seconds after the readings appear. Press for Feeds, turn right twice to **Session** and compare boost and RPM gaps with the previous build.
+2. Leave **Overview** open for 60 seconds after readings appear. Press for Feeds, turn right twice to **Session** and compare boost and RPM gaps with the previous build. Turn right once more to **Health**. Check **Cooling & fuel** and the untested count before visiting those dashboards. A slow connection can defer some or all background checks.
 3. Return to Feeds and turn left once to **Tyres**. Watch for 60 seconds. Check for **CDS · iDrive units · Configured** or a valid C1F row. If an update pauses, check that **Held** keeps the readings visible, then returns to **Fresh** when reports resume. Each report expires independently after 30 seconds. Compare all four wheels with the factory display in equivalent units. Missing or invalid status still suppresses readings.
-4. Exit with Back to finalise the report. Check gateway counts, minimum start gap, sample rates and tyre metadata. No need to switch routes unless investigating a failure.
+4. Exit with Back to finalise the report. Check background attempts, AFR and pump counters, gateway counts, per-signal rates, maximum gaps and tyre metadata. Use a separate launch for the main dashboards so the first report isolates background coverage. No need to switch routes unless investigating a failure.
 
 ## Tyre discovery
 

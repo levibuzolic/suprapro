@@ -96,6 +96,26 @@ class HealthTest(unittest.TestCase):
                        "Timeout, support unknown", "Not tested", "Unverified", "Check AFR"):
             self.assertIn(marker, text)
 
+    def test_session_availability(self):
+        data = fixture(BASE, sensor("afr", attempts=2, invalid=2),
+                       sensor("turbo_pump_target"), sensor("turbo_pump_current", attempts=1, invalid=1),
+                       sensor("manifold", attempts=2, rejected=2, last_nrc=17),
+                       sensor("rail_target", attempts=2, rejected=2, last_nrc=17),
+                       sensor("rail_actual", attempts=1, rejected=1, last_nrc=49),
+                       sensor("pre_throttle", attempts=1, valid=1),
+                       sensor("fuel_temp", attempts=2, rejected=2, last_nrc=17),
+                       "metric\tunsupported_service.manifold\t2", "metric\tunsupported_service.rail_target\t1",
+                       "metric\tafr.zero\t2", "metric\tpump.current_unavailable\t1",
+                       "metric\tbackground.valid\t4")
+        report = health.analyse(data)
+        for key, n in (("observed", 2), ("untested", 1), ("temporarily_unavailable", 5), ("unsupported", 1)):
+            self.assertEqual(report["summary"][key], n)
+        self.assertEqual(report["sensors"]["manifold"]["availability"], "unsupported")
+        text = "\n".join(health.render(report))
+        self.assertNotIn("Open Fuel", text)
+        for marker in ("Temporarily unavailable", "0xFF", "zero or all ones", "BACKGROUND", "PUMP"):
+            self.assertIn(marker, text)
+
     def test_advice_and_incomplete_session(self):
         data = fixture(BASE, "metric\tpage.cooling_ms\t1200", "metric\tlease.busy\t1",
                        "metric\tmost.engine_ack_timeout\t2", "metric\tgroup.fallback\t1",

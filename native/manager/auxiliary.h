@@ -37,7 +37,64 @@ inline Reading decodeAuxiliary(const scalar &r,const uint8_t *payload,size_t siz
     return reading;
 }
 
+// Leave the same minimum post-reply gap as ManagerPath. This is a
+// gateway response budget, not a hard deadline on the host SDK call.
+enum { BackgroundTimeout=30, BackgroundWindow=BackgroundTimeout+8 };
+
+inline unsigned backgroundPause(unsigned pause,uint64_t received,uint64_t deadline) {
+    if(received<deadline && deadline-received>pause) return unsigned(deadline-received);
+    return pause;
+}
+
+struct BackgroundStats {
+    unsigned attempts=0,valid=0,tight=0,cooldown=0;
+
+    template<class Metric>
+    void write(Metric metric) const {
+        metric("background.attempts",attempts);
+        metric("background.valid",valid);
+        metric("background.tight",tight);
+        metric("background.cooldown",cooldown);
+    }
+};
+
 struct Auxiliary {
+    BackgroundStats stats;
+
+    // Called only in an idle turn on a fast Manager gateway. Leave both
+    // foreground cursors and their shared pacing alone. Prefer never-tried
+    // inputs, then the oldest, counting normal page visits as samples too.
+    const scalar *background(uint64_t now,const Schedule &schedule,bool cooling,bool fuel) {
+        if(now<holdUntil) { ++stats.cooldown; return nullptr; }
+        if(now<nextProbe) return nullptr;
+        const uint64_t end=now+BackgroundWindow;
+        for(unsigned ch:instruments) {
+            if(schedule.due[ch]<end) { ++stats.tight; return nullptr; }
+        }
+        const scalar *best=nullptr;
+        struct Page { const unsigned *list; unsigned count; bool visible; };
+        const Page pages[]={
+            {coolingInputs,sizeof coolingInputs/sizeof *coolingInputs,cooling},
+            {fuelInputs,sizeof fuelInputs/sizeof *fuelInputs,fuel}
+        };
+        for(const auto &page:pages) {
+            for(unsigned i=0;i<page.count;++i) {
+                const unsigned ch=page.list[i];
+                if(page.visible) {
+                    if(resume<end && due[ch]<end) { ++stats.tight; return nullptr; }
+                    continue;
+                }
+                if(now<due[ch] || now<probeDue[ch]) continue;
+                if(!best || probeDue[ch]<probeDue[best->channel]) best=auxiliaryInstrument(ch);
+            }
+        }
+        if(best) {
+            ++stats.attempts;
+            nextProbe=now+1000;
+        }
+        return best;
+    }
+
     // Called with the main dashboard mutex held. Do not catch up after a pause.
     // Allow at most five detail requests per second and yield to regular reads
     // for at least 100 ms after every response, including slow ones.
@@ -61,19 +118,32 @@ struct Auxiliary {
         return nullptr;
     }
 
-    void complete(unsigned ch,uint64_t sent,uint64_t now,const Reading &reading) {
-        if(!auxiliaryInstrument(ch)) return;
-        if(resume<now+100) resume=now+100;
+    void complete(unsigned ch,uint64_t sent,uint64_t now,const Reading &reading,bool probe=false) {
+        const scalar *r=auxiliaryInstrument(ch);
+        if(!r) return;
+        probeDue[ch]=now+45000;
+        const bool valid=reading.status==Diag::kOk && reading.valid && sent<=now;
+        if(!valid || now-sent>BackgroundTimeout) holdUntil=now+15000;
+        if(probe) {
+            if(valid) {
+                ++stats.valid;
+                due[ch]=sent+r->interval;
+            } else if(reading.status!=Diag::kOk) {
+                // A short speculative timeout must not delay a page visit
+                // or invalidate an otherwise usable foreground value.
+                return;
+            }
+        } else if(resume<now+100) resume=now+100;
         if(reading.status==Diag::kBusy) {
             resume=now+300;
             return;
         }
-        if(reading.status!=Diag::kOk || !reading.valid || sent>now) {
-            // Disable permanently unsupported service / identifier replies for this
-            // launch. A temporary rejection (e.g. conditions not met) can recover.
-            const bool unsupported=reading.issue==Issue::Rejected &&
+        if(!valid) {
+            // Suppress these rejections only for this launch. A temporary
+            // rejection (e.g. conditions not met) can recover sooner.
+            const bool suppress=reading.issue==Issue::Rejected &&
                 (reading.negativeCode==0x31 || reading.negativeCode==0x11);
-            due[ch]=unsupported?UINT64_MAX:now+15000;
+            due[ch]=suppress?UINT64_MAX:now+15000;
             Issue issue=reading.issue;
             if(issue==Issue::None) issue=reading.status==Diag::kTimeout?Issue::Timeout:Issue::Invalid;
             const uint8_t code=issue==Issue::Rejected && reading.negativeCode>0 &&
@@ -102,6 +172,7 @@ struct Auxiliary {
 private:
     unsigned coolCursor=0,fuelCursor=0;
     uint64_t resume=0,due[CHANNELS]={},at[CHANNELS]={};
+    uint64_t nextProbe=0,holdUntil=0,probeDue[CHANNELS]={};
     snapshot values={};
 
     Issue issue[CHANNELS]={};

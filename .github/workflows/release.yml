@@ -135,7 +135,7 @@ jobs:
           For NBT Evo iDrive 6 at 1280 × 480. Parked testing only.
 
           - **SupraPro-demo-$SEQUENCE.nbt** plays a simulated drive.
-          - **SupraPro-$SEQUENCE.nbt** requests MOST access for eleven core engine readings, nine on-demand engine identifiers for Cooling and Fuel, four tyre functions with app-enforced read-only requests, optional parked DSC identity and brake travel reads, and read-only accelerator, RPM, speed, acceleration, brake contact, clutch, gear and vehicle unit events. The engine dashboard also requests Manager engine read access (12:read) by default. Health reports save aggregate counts and timing locally by default. Close other diagnostic dashboards first.
+          - **SupraPro-$SEQUENCE.nbt** requests MOST access for eleven core engine readings, nine Cooling and Fuel identifiers including idle-time checks, four tyre functions with app-enforced read-only requests, optional parked DSC identity and brake travel reads, and read-only accelerator, RPM, speed, acceleration, brake contact, clutch, gear and vehicle unit events. The engine dashboard also requests Manager engine read access (12:read) by default. Health reports save aggregate counts and timing locally by default. Close other diagnostic dashboards first.
 
           [Installation and permissions](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/INSTALL.md)
           · [Source](https://github.com/$GITHUB_REPOSITORY/commit/$GITHUB_SHA)

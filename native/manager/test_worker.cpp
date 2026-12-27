@@ -9,6 +9,7 @@
 #include <poll.h>
 #include <sys/socket.h>
 #include <unistd.h>
+#include <vector>
 
 using namespace suprapro;
 
@@ -207,6 +208,86 @@ static void cadence(unsigned delay,bool adaptive,unsigned *counts) {
            counts[PEDAL]/120.,counts[PRESSURE]/120.,worst[BOOST]);
 }
 
+// Replay the same synthetic gateway with and without idle reads. Compare
+// every foreground start, not just the average frequency or the worst gap.
+struct Timeline {
+    std::vector<std::pair<unsigned,unsigned>> foreground;
+    unsigned firstMinute=0,repeated=0,background=0,boosts=0,maxGap=0;
+};
+
+static Timeline replay(unsigned page,unsigned delay,bool enabled,Diag::Status fault=Diag::kOk) {
+    const bool cooling=page==CoolingPage,fuel=page==FuelPage;
+    const unsigned visible=cooling?0x00f:fuel?0x1f0:0;
+    Schedule schedule;
+    ManagerPath path;
+    Auxiliary aux;
+    Timeline trace;
+    bool allowDetail=false;
+    unsigned lastBoost=0,lastBackground=0,last[CHANNELS]={};
+    for(unsigned now=0;now<120000;) {
+        const scalar *extra=allowDetail?aux.next(now,cooling,fuel):nullptr;
+        const scalar *r=extra?extra:schedule.next(now,path.fast());
+        const bool background=!r && path.fast() && enabled;
+        const unsigned idle=path.fast()?schedule.idlePause(now):RequestGap;
+        if(background) r=aux.background(now,schedule,cooling,fuel);
+        if(!r) { now+=idle; continue; }
+
+        const unsigned ch=r->channel;
+        const unsigned bit=detail(r->id);
+        if(background) {
+            assert(bit && !(visible&bit) && idle>=BackgroundWindow);
+            assert(!trace.background || now-lastBackground>=(fault==Diag::kOk?1000u:15000u));
+            if(last[ch]) {
+                assert(now-last[ch]>=45000);
+                trace.repeated|=bit;
+            }
+            if(now<60000) trace.firstMinute|=bit;
+            lastBackground=last[ch]=now;
+            ++trace.background;
+        } else {
+            assert(!bit || (visible&bit));
+            trace.foreground.emplace_back(now,ch);
+            if(ch==BOOST) {
+                if(now-lastBoost>trace.maxGap) trace.maxGap=now-lastBoost;
+                lastBoost=now;
+                ++trace.boosts;
+            }
+        }
+        const bool failed=background && fault!=Diag::kOk;
+        Reading v={Diag::kOk,0,ch!=AFR,ch==AFR?Issue::OutOfRange:Issue::None};
+        if(failed) v={fault};
+        const unsigned done=now+(failed?BackgroundTimeout:delay);
+        if(!background) allowDetail=!extra && v.valid;
+        if(extra || background) aux.complete(ch,now,done,v,background);
+        else schedule.complete(ch,now,done,v);
+        unsigned pause=path.record(v,Diag::kViaGateway,ch,now,done);
+        if(background) pause=backgroundPause(pause,done,now+idle);
+        assert(pause>=8 && done+pause>=now+25);
+        now=done+pause;
+    }
+    return trace;
+}
+
+static void idlePacing() {
+    for(unsigned page:{OverviewPage,CoolingPage,FuelPage}) {
+        const unsigned offscreen=page==OverviewPage?0x1ff:page==CoolingPage?0x1f0:0x00f;
+        for(unsigned delay:{17,19,20,21,30,50}) {
+            const auto before=replay(page,delay,false);
+            const auto after=replay(page,delay,true);
+            printf("Page %u, %u ms: %u background, first 0x%x repeated 0x%x, %.2f Hz boost, max gap %u ms\n",
+                   page,delay,after.background,after.firstMinute,after.repeated,after.boosts/120.,after.maxGap);
+            assert(before.foreground==after.foreground);
+            if(delay<=21) assert(after.firstMinute==offscreen);
+            if(delay==17) assert(after.repeated==offscreen);
+            if(delay>=30) assert(!after.background);
+        }
+    }
+    for(auto fault:{Diag::kBusy,Diag::kTimeout}) {
+        const auto trace=replay(OverviewPage,17,true,fault);
+        assert(trace.background && trace.background<=8);
+    }
+}
+
 static void gatewayPacing() {
     for(unsigned delay:{17,30,50}) {
         unsigned before[CHANNELS]={},after[CHANNELS]={};
@@ -262,10 +343,11 @@ static void routing() {
     assert(LiveOptions::load().transport==EngineConnection::Manager);
 }
 
-enum class Scenario { ManagerOnly, Unroutable, NoChannel, Disconnected };
+enum class Scenario { Idle, ManagerOnly, Unroutable, NoChannel, Disconnected };
 
 static void managed(Scenario scenario) {
-    bool fallback=scenario!=Scenario::ManagerOnly;
+    const bool idle=scenario==Scenario::Idle;
+    bool fallback=!idle && scenario!=Scenario::ManagerOnly;
     assert(!setenv("NBT_SETTING_TRANSPORT",fallback?"fallback":"manager",1));
     assert(!setenv("NBT_DIAG_FD","10",1));
     Manager host;
@@ -336,19 +418,20 @@ static void managed(Scenario scenario) {
             if(scenario==Scenario::NoChannel || scenario==Scenario::Disconnected) break;
             unsigned id=unsigned(req.uds[1])<<8|req.uds[2];
             const unsigned extra=detail(id);
-            assert(req.timeout_ms==(extra?500:2000));
-            assert(!extra || (count>3 && (extra&0xf)));
+            assert(req.timeout_ms==(extra?(idle?BackgroundTimeout:500):2000));
+            assert(!extra || (idle?count>InstrumentCount:count>3 && (extra&0xf)));
             seen|=extra;
-            if(count==3) app.turn(CoolingPage-OverviewPage);
+            if(!idle && count==3) app.turn(CoolingPage-OverviewPage);
             const scalar *s=nullptr;
             for(const auto &r:channels) if(r.target==0x12 && r.id==id) { s=&r; break; }
             assert(s && s->bytes<=13);
             uint8_t reply[16]={0x62,req.uds[1],req.uds[2],0x0f,0xa0};
             if(s->bytes==1) reply[3]=100;
+            if(idle && s->channel==AFR) reply[3]=reply[4]=0;
             int n=nbt_diag_reply_encode(0x12,req.id,NBT_DIAG_OK,
-                count%2?NBT_DIAG_VIA_HSFZ:NBT_DIAG_VIA_MOST,reply,3+s->bytes,wire,sizeof wire);
+                (idle || count%2)?NBT_DIAG_VIA_HSFZ:NBT_DIAG_VIA_MOST,reply,3+s->bytes,wire,sizeof wire);
             assert(n>0 && send(peer,wire,n,0)==n);
-        } while(seen!=0x0f);
+        } while(idle?!seen:seen!=0x0f);
         if(seen) next(); // destructor cancels this request without waiting for a reply
         close(lock);
     }
@@ -382,7 +465,12 @@ int main(int argc,char **argv) {
     unsetenv("NBT_SETTING_REQUESTS");
     unsetenv("NBT_SETTING_REPORTS");
     gatewayPacing();
+    idlePacing();
     routing();
+    managed(Scenario::Idle);
+    char idlePath[1024];
+    snprintf(idlePath,sizeof idlePath,"%s/suprapro-idle.tsv",argv[1]);
+    assert(!rename(path,idlePath)); // preserve an Overview report for the offline analyser
     managed(Scenario::ManagerOnly);
     managed(Scenario::NoChannel);
     managed(Scenario::Disconnected);

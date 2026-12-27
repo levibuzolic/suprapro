@@ -38,11 +38,16 @@ inline unsigned lifetime(unsigned ch) {
 
 enum class Issue { None, Invalid, OutOfRange, BadLength, Rejected, Timeout, NoMatch };
 
+// Record only the shape of rejected lambda readings. The two endpoint
+// patterns are possible sentinels, not evidence of a particular engine state.
+enum class AfrDetail { None, Zero, AllOnes, BelowRange, AboveRange };
+
 struct Reading {
     Diag::Status status;
     double value;
     bool valid;
     Issue issue;
+    AfrDetail afrDetail=AfrDetail::None;
     int negativeCode=-1, payloadBytes=-1;
     double secondary=0;
     bool secondaryValid=false;
@@ -54,7 +59,17 @@ struct Reading {
 inline Reading decodeScalar(const scalar &r,const uint8_t *payload,size_t size) {
     if(size!=r.bytes) return {Diag::kOk,0,false,Issue::BadLength};
     double value=0;
-    if(!scalar_value(&r,payload,size,&value)) return {Diag::kOk,0,false,Issue::OutOfRange};
+    if(!scalar_value(&r,payload,size,&value)) {
+        Reading bad={Diag::kOk,0,false,Issue::OutOfRange};
+        if(r.channel==AFR && size==2) {
+            // scalar_value already rejected the sample. Lambda 1 separates
+            // low and high failures without duplicating its validation limits.
+            unsigned raw=256u*payload[0]+payload[1];
+            bad.afrDetail=raw==0?AfrDetail::Zero:raw==0xffff?AfrDetail::AllOnes:
+                          value<14.7?AfrDetail::BelowRange:AfrDetail::AboveRange;
+        }
+        return bad;
+    }
     return {Diag::kOk,value,true};
 }
 

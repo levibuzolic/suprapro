@@ -6,7 +6,7 @@ namespace suprapro {
 
 // Manager owns the diagnostic lease and transport selection for the entire
 // SDK call. No tester, discovery or raw network socket in the app.
-inline Reading readInstrument(Diag &diag,const scalar &r) {
+inline Reading readInstrument(Diag &diag,const scalar &r,unsigned extraTimeout=500) {
     const bool extra=auxiliaryInstrument(r.channel)==&r;
     if(!extra && instrument(r.channel)!=&r) return {Diag::kMalformed};
     const uint8_t uds[]={0x22,uint8_t(r.id>>8),uint8_t(r.id)};
@@ -14,7 +14,7 @@ inline Reading readInstrument(Diag &diag,const scalar &r) {
     // valid positive reply (three-byte header and 13 bytes of pump feedback).
     uint8_t reply[17];
     size_t n=0;
-    auto status=diag.request(r.target,uds,sizeof uds,reply,sizeof reply,&n,extra?500:2000);
+    auto status=diag.request(r.target,uds,sizeof uds,reply,sizeof reply,&n,extra?extraTimeout:2000);
     if(status!=Diag::kOk) return {status};
     if(n==3 && reply[0]==0x7f && reply[1]==0x22) {
         Reading rejected={status,0,false,Issue::Rejected};

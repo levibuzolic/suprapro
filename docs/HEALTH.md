@@ -7,7 +7,7 @@ SupraPro build 17 adds **Health** to the data pages. Press the dial on any dashb
 ## Capture one test
 
 1. Leave **Health reports** set to **Local** in Manager. Launch SupraPro normally. Manager’s installation check and the separate demo never start recording.
-2. Use the [parked checklist](parked-test.md). Leave Cooling and Fuel visible for about 15 seconds each after engine data arrives. Their extra identifiers are requested only on those pages. Other dashboards do not need to remain open for core monitoring.
+2. Use the [parked checklist](parked-test.md). In build 22, leave Overview open for a minute with Manager selected. A responsive gateway may have time to sample Cooling and Fuel automatically. For any untested readings, visit the corresponding page for 15 seconds.
 3. Check Health for **Saved locally**. A snapshot is due five seconds after launch, then every 30 seconds between reads. Back closes the dashboard and attempts a final save. A forced stop or power loss can leave only an earlier snapshot. Wait for the app to stop before collecting. Do not start more than one further recorded session before collecting.
 4. Collect the two files from Manager's private app data directory, supplied as `NBT_DATA_DIR`. Use an authorised local connection. No connection details, credentials or vehicle files belong in this repository.
 
@@ -25,6 +25,16 @@ python3 tools/health.py /path/to/suprapro-previous.tsv --json
 ```
 
 The [analyser](../tools/health.py) validates the version, record structure, timing, totals and 64 KiB size bound. It reports availability, successful sample rate, change counts, response latency, longest gaps, rejections, timeouts and next checks. Compare the Auto and Single sessions under similar conditions. A missing response alone does not establish that a sensor is unsupported.
+
+## Build 22 engine coverage
+
+The Health header covers the 21 engine measurements since launch. A measurement with at least one valid sample counts as observed, even if later samples fail. The three remaining counts also appear in the local analysis and JSON.
+
+- **Untested** means no individual attempt was recorded.
+- **Unavailable** means the attempts produced no usable reading. This can be temporary. Check the reason before drawing conclusions. Rejection 0x31 alone leaves support uncertain.
+- **Unsupported** means every attempt returned service rejection 0x11 in this session. Older reports with multiple rejections only recorded the last code, so they cannot establish this.
+
+The four background counters track requests, valid responses and idle opportunities deferred for timing or cooldown. One pump feedback response supplies two measurements. A missing current byte value (0xFF) counts separately from an invalid feedback length. AFR range failures distinguish zero, all ones and other values below or above range. They do not establish the meaning of those codes. Length errors have separate counters.
 
 ## Interpreting the results
 

@@ -7,6 +7,7 @@ namespace suprapro {
 struct HealthView {
     const char *state="Waiting";
     unsigned core=0,detail=0,feeds=0,wheels=0,attempts=0,valid=0,meanMs=0,maxMs=0,
+             untested=0,unavailable=0,unsupported=0,
              timeouts=0,rejected=0,busy=0,groups=0,misses=0,seconds=0;
 };
 
@@ -15,6 +16,9 @@ inline void drawHealth(Canvas &out,const HealthView &h) {
     out.text("Telemetry health",24,33,26,ink);
     snprintf(buf,sizeof buf,"%02u:%02u:%02u",h.seconds/3600,h.seconds/60%60,h.seconds%60);
     out.text(buf,254,34,22,muted,Left,true);
+    snprintf(buf,sizeof buf,"%u untested    %u unavailable    %u unsupported",
+             h.untested,h.unavailable,h.unsupported);
+    out.text(buf,671,34,18,muted,Centre,true);
     out.text("Session report",1104,34,19,muted,Right);
     const bool failed=!strcmp(h.state,"Not saved") || !strcmp(h.state,"Write failed") ||
                       !strcmp(h.state,"No data folder");

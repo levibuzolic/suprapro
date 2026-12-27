@@ -527,8 +527,14 @@ static void afrRecovery(MostReader &reader) {
     assert(good.valid && good.issue==Issue::None);
     // Raw lambda is scaled by 16/65535. Only 0.5 through 2.0 are usable.
     assert(lambda(2048).valid && lambda(8191).valid);
-    for(unsigned raw:{0u,2047u,8192u,65535u})
-        checkAfrIssue(lambda(raw),Issue::OutOfRange,good);
+    const AfrDetail expected[]={AfrDetail::Zero,AfrDetail::BelowRange,
+                                AfrDetail::AboveRange,AfrDetail::AllOnes};
+    unsigned i=0;
+    for(unsigned raw:{0u,2047u,8192u,65535u}) {
+        auto bad=lambda(raw);
+        assert(bad.afrDetail==expected[i++]);
+        checkAfrIssue(bad,Issue::OutOfRange,good);
+    }
     checkAfrIssue(exchange(reader,AFR,[](uint32_t id) {
         result(id,NBT_MOST_SENT);
         report({0xf0,0x63,0x71,1,15,11,0x12,0,3,0x7f,0x22,0x31});

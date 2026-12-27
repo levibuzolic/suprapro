@@ -9,7 +9,7 @@ A single GitHub prerelease contains two independent NBT Manager packages for ARM
 | File | Purpose |
 | --- | --- |
 | `SupraPro-demo-N.nbt` | SupraPro Demo, simulated drive |
-| `SupraPro-N.nbt` | SupraPro, eleven core readings, nine additional engine identifiers on demand, eight read-only iDrive properties, four explicit tyre reads and optional parked DSC brake travel checks |
+| `SupraPro-N.nbt` | SupraPro, eleven core readings, nine extra engine identifiers on the detail pages and during idle time, eight read-only iDrive properties, four explicit tyre reads and optional parked DSC brake travel checks |
 | `SupraPro.pem` | Public developer key for first-time setup |
 | `SHA256SUMS` | SHA-256 of those three files |
 

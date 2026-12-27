@@ -40,7 +40,7 @@ Build 17 has eleven dashboards and a separate diagnostics group. Signals and Ses
 ### Diagnostics and display states
 
 - [Feeds](live-feeds.png) compares iDrive events, ages and raw brake contact. The simulation label replaces the dial hint in these captures.
-- [Health](live-health.png) summarises sample coverage, timing, misses and [report status](../../HEALTH.md) since launch. Session reset leaves these counts intact.
+- [Health](live-health.png) separates untested, unavailable and unsupported engine readings and shows timing, misses and [report status](../../HEALTH.md) since launch. Session reset leaves these counts intact.
 - [Session](live-session.png) shows a 30-second synthetic run. The out-of-range counter remains visible after AFR recovers and clears on Session reset.
 - [Mixed units](live-units.png) shows °F, mph, boost in bar on a 25 PSI scale and oil pressure in kPa.
 - [Partial readings](live-partial.png) shows expired or rejected signals as dashes while fresh temperatures and oil pressure remain visible.

@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <sys/socket.h>
+#include <string>
 using namespace suprapro;
 
 static uint32_t pixels[Width*Height];
@@ -133,6 +134,54 @@ static void recovery() {
     }
 }
 
+static void healthDetails(Diag &diag) {
+    Health h;
+    for(unsigned raw:{0u,1u,2047u,2048u,8191u,8192u,65534u,65535u})
+        h.sample(AFR,100,110,exchange(diag,AFR,raw));
+    h.sample(AFR,120,130,exchange(diag,AFR,4096,4));
+    assert(h.row[AFR].valid==2 && h.row[AFR].invalid==7);
+
+    const scalar &pump=*auxiliaryInstrument(TURBO_PUMP_ACTUAL);
+    const scalar &target=*auxiliaryInstrument(TURBO_PUMP_TARGET);
+    uint8_t data[13]={};
+    data[2]=0xff;
+    h.sample(pump.channel,140,150,decodeAuxiliary(pump,data,sizeof data));
+    h.sample(pump.channel,160,170,decodeAuxiliary(pump,data,12));
+    h.sample(target.channel,180,190,decodeAuxiliary(target,data,2));
+    assert(h.row[TURBO_PUMP_ACTUAL].valid==1 && h.row[TURBO_PUMP_CURRENT].invalid==2);
+    auto view=h.summary(200,"");
+    assert(view.core==1 && view.detail==1 && view.untested==17 &&
+           view.unavailable==2 && !view.unsupported);
+    data[2]=0;
+    h.sample(pump.channel,200,210,decodeAuxiliary(pump,data,sizeof data));
+    assert(h.row[TURBO_PUMP_CURRENT].valid==1);
+
+    Reading rejection={Diag::kOk,0,false,Issue::Rejected};
+    rejection.negativeCode=0x11;
+    h.sample(BOOST,220,230,rejection);
+    h.sample(RPM,240,250,exchange(diag,RPM,0,0,0,false,true));
+    view=h.summary(260,"");
+    assert(view.detail==2 && view.untested==15 && view.unsupported==1 && view.unavailable==2);
+    h.sample(RPM,260,270,rejection); // A mixed history is inconclusive even if 0x11 was last.
+    view=h.summary(280,"");
+    assert(view.unsupported==1 && view.unavailable==2 && view.rejected==3);
+
+    FILE *f=tmpfile();
+    assert(f);
+    h.write(f,280,true,Tyres());
+    rewind(f);
+    std::string report;
+    char line[256];
+    while(fgets(line,sizeof line,f)) report+=line;
+    fclose(f);
+    for(const char *key:{"afr.out_of_range\t6","afr.zero\t1","afr.all_ones\t1",
+                         "afr.below_range\t2","afr.above_range\t2","afr.bad_length\t1",
+                         "pump.current_unavailable\t1","pump.feedback_bad_length\t1",
+                         "pump.target_bad_length\t1","unsupported_service.boost\t1",
+                         "unsupported_service.rpm\t1","unsupported_service.afr\t0"})
+        assert(report.find(std::string("metric\t")+key+"\n")!=std::string::npos);
+}
+
 int main() {
     assert(replyPause(10,10)==50 && replyPause(10,35)==25 && replyPause(10,100)==20);
     for(unsigned ms:{0u,25u,50u,75u,100u,150u,300u}) replay(ms);
@@ -209,6 +258,7 @@ int main() {
     assert(setenv("NBT_DIAG_FD","10",1)==0);
     Diag diag;
     assert(diag.init());
+    healthDetails(diag);
     const scalar copy=*instrument(RPM);
     assert(readInstrument(diag,copy).status==Diag::kMalformed);
     // A truncated overlong response must never look like a 13-byte pump report.
@@ -419,6 +469,7 @@ int main() {
     HealthView h;
     h.state="Saved locally";
     h.core=10; h.detail=8; h.feeds=6; h.wheels=0;
+    h.untested=1; h.unavailable=1; h.unsupported=1;
     h.attempts=594; h.valid=558; h.meanMs=42; h.maxMs=501;
     h.timeouts=3; h.rejected=2; h.busy=0; h.groups=54; h.misses=1; h.seconds=45;
     capture("live-health.bgra",timed,HealthPage,Settings(),stats,feeds,trace,TravelTest(),tyres,false,drive,h);

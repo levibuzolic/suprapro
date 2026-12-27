@@ -28,7 +28,7 @@ static const HealthSensor healthSensors[]={
 
 struct HealthRow {
     double previous=0; // memory only, never serialized
-    unsigned changes=0;
+    unsigned changes=0,unsupportedService=0;
     unsigned attempts=0,valid=0,timeouts=0,noMatch=0,rejected=0,nrc=0,invalid=0,late=0,other=0;
     uint64_t total=0,slowest=0,first=0,last=0,gap=0;
     void sample(uint64_t sent,uint64_t received,const Reading &r,unsigned limit) {
@@ -43,6 +43,9 @@ struct HealthRow {
         } else if(r.status!=Diag::kOk) ++other;
         else if(r.issue==Issue::Rejected) {
             ++rejected;
+            // 0x11 explicitly rejects the service. 0x31 can also be
+            // conditional, so keep it in the ordinary rejection count.
+            if(r.negativeCode==0x11) ++unsupportedService;
             nrc=r.negativeCode>0?unsigned(r.negativeCode):0;
         } else if(!r.valid) ++invalid;
         else if(ms>limit) ++late;
@@ -66,11 +69,14 @@ struct HealthRow {
 
 struct Health {
     ManagerPath manager;
+    BackgroundStats background;
     uint64_t start=0,pageSince=0,pageMs[LivePages]={},wheelMask=0;
     LivePage page=OverviewPage;
     HealthRow row[CHANNELS]={};
     unsigned events[7]={},levels=0,gearChanges=0;
     unsigned groups=0,misses=0,busy=0,leaseErrors=0,afrRange=0;
+    unsigned afrZero=0,afrAllOnes=0,afrBelow=0,afrAbove=0,afrBadLength=0;
+    unsigned pumpCurrentUnavailable=0,pumpFeedbackBadLength=0,pumpTargetBadLength=0;
     unsigned trips=0,recovered=0;
     bool hadSignal=false,lost=false,single=false,fallback=false;
     bool cds=false,worker=false;
@@ -100,7 +106,26 @@ struct Health {
     }
     void sample(unsigned ch,uint64_t sent,uint64_t now,const Reading &r) {
         if(sent<start || now<sent) return;
-        if(ch==AFR && r.issue==Issue::OutOfRange) ++afrRange;
+        if(r.status==Diag::kOk) {
+            if(ch==AFR && r.issue==Issue::OutOfRange) {
+                ++afrRange;
+                switch(r.afrDetail) {
+                case AfrDetail::Zero: ++afrZero; break;
+                case AfrDetail::AllOnes: ++afrAllOnes; break;
+                case AfrDetail::BelowRange: ++afrBelow; break;
+                case AfrDetail::AboveRange: ++afrAbove; break;
+                case AfrDetail::None: break;
+                }
+            }
+            if(r.issue==Issue::BadLength) {
+                if(ch==AFR) ++afrBadLength;
+                if(ch==TURBO_PUMP_ACTUAL) ++pumpFeedbackBadLength;
+                if(ch==TURBO_PUMP_TARGET) ++pumpTargetBadLength;
+            }
+            // Only the FF current sentinel invalidates the secondary
+            // measurement in a successfully decoded pump feedback reply.
+            if(ch==TURBO_PUMP_ACTUAL && r.valid && !r.secondaryValid) ++pumpCurrentUnavailable;
+        }
         const unsigned limit=instrument(ch)?lifetime(ch):
             (ch==MANIFOLD || ch==RAIL_TARGET || ch==RAIL_ACTUAL)?2000:5000;
         row[ch].sample(sent-start,now-start,r,limit);
@@ -120,6 +145,9 @@ struct Health {
         for(auto &s:healthSensors) {
             auto &r=row[s.ch];
             if(r.valid) { if(instrument(s.ch)) ++h.core; else ++h.detail; }
+            else if(!r.attempts) ++h.untested;
+            else if(r.unsupportedService==r.attempts) ++h.unsupported;
+            else ++h.unavailable;
             h.attempts+=r.attempts;
             h.valid+=r.valid;
             h.timeouts+=r.timeouts;
@@ -138,6 +166,7 @@ struct Health {
             fprintf(f,"metric\t%s\t%llu\n",key,(unsigned long long)count);
         };
         manager.write(metric);
+        background.write(metric);
         metric("elapsed_ms",now-start); metric("ended",ended);
         metric("worker_started",worker); metric("car_data_open",cds);
         metric("signals.lost",trips); metric("signals.recovered",recovered);
@@ -145,6 +174,12 @@ struct Health {
         metric("group.success",groups); metric("group.failed",misses);
         metric("group.fallback",fallback); metric("group.single",single);
         metric("afr.out_of_range",afrRange);
+        metric("afr.zero",afrZero); metric("afr.all_ones",afrAllOnes);
+        metric("afr.below_range",afrBelow); metric("afr.above_range",afrAbove);
+        metric("afr.bad_length",afrBadLength);
+        metric("pump.current_unavailable",pumpCurrentUnavailable);
+        metric("pump.feedback_bad_length",pumpFeedbackBadLength);
+        metric("pump.target_bad_length",pumpTargetBadLength);
         metric("tyres.units",t.count(Tyres::Units)); metric("tyres.status",t.count(Tyres::Status));
         metric("tyres.pressure",t.count(Tyres::Pressure)); metric("tyres.temperature",t.count(Tyres::Temperature));
         metric("tyres.cds_units",t.cdsUnitReports());
@@ -172,6 +207,8 @@ struct Health {
             char key[64];
             snprintf(key,sizeof key,"changes.%s",s.name);
             metric(key,row[s.ch].changes);
+            snprintf(key,sizeof key,"unsupported_service.%s",s.name);
+            metric(key,row[s.ch].unsupportedService);
             row[s.ch].write(f,s.name);
         }
     }
