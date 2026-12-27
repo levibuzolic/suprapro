@@ -34,8 +34,9 @@ static Reading exchange(Diag &diag,unsigned ch,unsigned raw,int length=0,unsigne
 
 static void capture(const char *path,const View &v,LivePage page=OverviewPage,
                     const Settings &opts=Settings(),const Session &stats=Session(),
-                    const Feeds &feeds=Feeds(),const LiveTrace &trace=LiveTrace()) {
-    assert(drawLive(pixels,v,page,opts,stats,feeds,trace));
+                    const Feeds &feeds=Feeds(),const LiveTrace &trace=LiveTrace(),
+                    const TravelTest &test=TravelTest()) {
+    assert(drawLive(pixels,v,page,opts,stats,feeds,trace,test));
     Canvas canvas(pixels);
     canvas.box(1040,427,240,53,surface);
     canvas.text("SIMULATED",1256,453,18,amber,Right);
@@ -145,8 +146,8 @@ int main() {
     }
     missing.turn(-1);
     missing.press();
-    for(int i=0;i<3;i++) {
-        assert(missing.draw(pixels) && pixels[427*Width+415+150*i]==red);
+    for(int i=0;i<4;i++) {
+        assert(missing.draw(pixels) && pixels[427*Width+340+150*i]==red);
         missing.turn(1);
     }
     missing.press();
@@ -193,6 +194,44 @@ int main() {
     assert(full.s.value[RPM]==3085 && full.s.value[OIL]==96);
     assert(full.peak.valid && full.peak.psi>14.31 && full.peak.psi<14.32);
     assert(full.s.value[PEDAL]==55 && full.s.value[OUTSIDE]==24);
+    {
+        Telemetry parked;
+        TravelTest t;
+        t.press(parked,100);
+        assert(!t.active && !t.used);
+        t.press(data,1600);
+        assert(!t.active && !t.used);
+        parked.update(SPEED,100,110,{Diag::kOk,0,true});
+        t.press(parked,120);
+        assert(t.ready(parked,120));
+        TravelTest rejected=t;
+        rejected.accept(parked,120,130,{Diag::kOk,0,false,Issue::Rejected});
+        assert(!rejected.active && !rejected.verified);
+        t.accept(parked,120,130,{Diag::kOk,0,false});
+        assert(t.verified && !t.ready(parked,1119) && t.ready(parked,1120));
+        t.accept(parked,1120,1150,{Diag::kOk,0.04,true});
+        assert(t.samples==1 && t.low==0.04 && !t.ready(parked,2000));
+        TravelTest expired=t;
+        assert(!expired.ready(parked,2120) && !expired.active);
+        parked.update(SPEED,2050,2070,{Diag::kOk,0,true});
+        t.accept(parked,2120,2150,{Diag::kOk,12.25,true});
+        assert(t.high==12.25 && t.samples==2);
+        Feeds contact;
+        contact.observe(2150,1,feedNames[4],R"({"brakeContact":19})");
+        capture("live-travel.bgra",parked.view(2150),TravelPage,Settings(),Session(),contact,LiveTrace(),t);
+        TravelTest cancelled=t;
+        cancelled.press(parked,2200);
+        cancelled.accept(parked,3120,3160,{Diag::kOk,16,true});
+        cancelled.press(parked,3200);
+        assert(!cancelled.active && cancelled.samples==2);
+        TravelTest timeout=t;
+        parked.update(SPEED,30100,30110,{Diag::kOk,0,true});
+        assert(!timeout.ready(parked,30120) && !timeout.active);
+        parked.update(SPEED,30200,30210,{Diag::kOk,1,true});
+        TravelTest moving;
+        moving.press(parked,30210);
+        assert(!moving.active);
+    }
     capture("live.bgra",full);
     Feeds feeds;
     LiveTrace trace;

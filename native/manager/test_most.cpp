@@ -39,24 +39,126 @@ static void noRequest() {
     assert(poll(&fd,1,0)==0);
 }
 
-template<typename Respond>
-static Reading exchange(MostReader &reader,unsigned ch,Respond respond) {
-    const scalar &r=*instrument(ch);
+template<typename Read,typename Respond>
+static Reading exchangeRequest(uint8_t ecu,unsigned did,Read read,Respond respond) {
     Reading reading={};
-    std::thread worker([&] { reading=reader.read(r); });
+    std::thread worker([&] { reading=read(); });
     uint8_t wire[NBT_MOST_WIRE_RECORD_MAX];
     const auto n=recv(peer,wire,sizeof wire,0);
     nbt_most_wire_message m={};
     assert(n>0 && nbt_most_wire_type(wire,n)==NBT_MOST_WIRE_SEND);
     assert(!nbt_most_wire_decode_message(wire,n,&m));
     assert(m.fblock==6 && m.inst==0xf0 && m.fkt==0x50 && m.op==0);
-    const uint8_t expected[]={0x63,0xf0,0x31,1,0x0f,0x0b,0x12,0,3,
-                              0x22,uint8_t(r.id>>8),uint8_t(r.id)};
+    const uint8_t expected[]={0x63,0xf0,0x31,1,0x0f,0x0b,ecu,0,3,
+                              0x22,uint8_t(did>>8),uint8_t(did)};
     assert(m.length==sizeof expected && !memcmp(m.data,expected,sizeof expected));
     respond(m.request);
     worker.join();
     noRequest();
     return reading;
+}
+
+template<typename Respond>
+static Reading exchange(MostReader &reader,unsigned ch,Respond respond) {
+    const scalar &r=*instrument(ch);
+    return exchangeRequest(0x12,r.id,[&] { return reader.read(r); },respond);
+}
+
+template<typename Respond>
+static Reading chassis(MostReader &reader,unsigned did,Respond respond) {
+    return exchangeRequest(0x29,did,[&] { return reader.readBrake(); },respond);
+}
+
+static void blocked(MostReader &reader) {
+    assert(reader.readBrake().status==Diag::kRefused);
+    noRequest();
+}
+
+static void identify(MostReader &reader) {
+    assert(reader.init());
+    auto checked=chassis(reader,0xf150,[](uint32_t id) {
+        // Ignore a different ECU, an unrelated DID and a response pending.
+        report({0xf0,0x63,0x71,1,15,11,0x12,0,6,0x62,0xf1,0x50,0,0,0});
+        report({0xf0,0x63,0x71,1,15,11,0x29,0,6,0x62,0xdb,0xf5,0,0,0});
+        report({0xf0,0x63,0x71,1,15,11,0x29,0,3,0x7f,0x22,0x78});
+        report({0xf0,0x63,0x71,1,15,11,0x29,0,6,0x62,0xf1,0x50,15,37,16});
+        result(id,NBT_MOST_SENT);
+    });
+    assert(checked.status==Diag::kOk && !checked.valid && checked.issue==Issue::None);
+}
+
+static Reading travel(MostReader &reader,unsigned raw) {
+    return chassis(reader,0xdbf5,[&](uint32_t id) {
+        result(id,NBT_MOST_SENT);
+        report({0xf0,0x63,0x71,1,15,11,0x29,0,11,0x62,0xdb,0xf5,
+                uint8_t(raw>>8),uint8_t(raw),1,2,3,4,5,6});
+    });
+}
+
+static void brakeChecks() {
+    MostReader unsupported;
+    assert(unsupported.init());
+    assert(!instrument(BRAKE));
+    const scalar direct={BRAKE,0x29,0x22,0xdbf5,8,1000};
+    assert(unsupported.read(direct).status==Diag::kMalformed);
+    noRequest();
+    // A stale positive identity must not unlock another controller.
+    report({0xf0,0x63,0x71,1,15,11,0x29,0,6,0x62,0xf1,0x50,15,37,16});
+    auto wrong=chassis(unsupported,0xf150,[](uint32_t id) {
+        result(id,NBT_MOST_SENT);
+        report({0xf0,0x63,0x71,1,15,11,0x29,0,6,0x62,0xf1,0x50,15,37,17});
+    });
+    assert(!wrong.valid && wrong.issue==Issue::Rejected);
+    blocked(unsupported);
+    // A DSC failure leaves the independent engine allowlist available.
+    assert(exchange(unsupported,RPM,[](uint32_t id) {
+        result(id,NBT_MOST_SENT);
+        report({0xf0,0x63,0x71,1,15,11,0x12,0,5,0x62,0x48,7,0,2});
+    }).valid);
+    blocked(unsupported);
+
+    MostReader extra;
+    assert(extra.init());
+    auto malformed=chassis(extra,0xf150,[](uint32_t id) {
+        result(id,NBT_MOST_SENT);
+        report({0xf0,0x63,0x71,1,15,11,0x29,0,7,0x62,0xf1,0x50,15,37,16,0});
+    });
+    assert(malformed.issue==Issue::BadLength && !malformed.valid);
+    blocked(extra);
+    MostReader denied;
+    assert(denied.init());
+    assert(chassis(denied,0xf150,[](uint32_t id) {
+        result(id,NBT_MOST_NOT_ALLOWED);
+    }).status==Diag::kRefused);
+    blocked(denied);
+
+    MostReader silent;
+    assert(silent.init());
+    auto timeout=chassis(silent,0xf150,[](uint32_t id) {
+        result(id,NBT_MOST_SENT);
+        report({0xf0,0x63,0x71,1,15,11,0x12,0,6,0x62,0xf1,0x50,15,37,16});
+    });
+    assert(timeout.status==Diag::kTimeout && timeout.issue==Issue::NoMatch);
+    blocked(silent);
+
+    for(unsigned sentinel:{0x7fffu,0x8000u}) {
+        MostReader reader;
+        identify(reader);
+        auto rest=travel(reader,0),pressed=travel(reader,4000),offset=travel(reader,0xff9c);
+        assert(rest.valid && rest.value==0 && pressed.valid && pressed.value==40);
+        assert(offset.valid && offset.value==-1);
+        auto unavailable=travel(reader,sentinel);
+        assert(!unavailable.valid && unavailable.issue==Issue::OutOfRange);
+        blocked(reader);
+    }
+    MostReader shortTravel;
+    identify(shortTravel);
+    auto invalid=chassis(shortTravel,0xdbf5,[](uint32_t id) {
+        result(id,NBT_MOST_SENT);
+        report({0xf0,0x63,0x71,1,15,11,0x29,0,5,0x62,0xdb,0xf5,0,0});
+    });
+    assert(!invalid.valid && invalid.issue==Issue::BadLength);
+    blocked(shortTravel);
 }
 
 // Isolate the AFR eligibility boundary without relying on other channels' order.
@@ -190,6 +292,7 @@ int main() {
     assert(!busy.valid && busy.status==Diag::kBusy);
     auto refused=exchange(reader,BOOST,[](uint32_t id) { result(id,NBT_MOST_NOT_ALLOWED); });
     assert(!refused.valid && refused.status==Diag::kRefused);
+    brakeChecks();
     afrRecovery(reader);
     auto start=std::chrono::steady_clock::now();
     auto stopped=exchange(reader,RPM,[&](uint32_t id) {

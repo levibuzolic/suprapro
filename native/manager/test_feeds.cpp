@@ -96,16 +96,22 @@ static void contact() {
     f.observe(2,2,b,R"({"brakeContact":1})");
     assert(f.brake(2)==1 && f.samples(b)==2);
     f.observe(3,3,b,R"({"brakeContact":47})");
-    assert(f.brake(1003)==1 && f.latest(b)==47 && f.brake(1004)==-1);
+    assert(f.brake(1003)==-1 && f.latest(b)==47 && f.brake(1004)==-1);
     snapshot s={};
     s.time=3;
     f.apply(s);
     assert(!(s.valid&BIT(BRAKE)));
-    unsigned seq=4;
+    f.observe(4,4,b,R"({"brakeContact":16})");
+    assert(f.brake(4)==0);
+    f.observe(5,5,b,R"({"brakeContact":19})");
+    assert(f.brake(5)==1 && f.latest(b)==19);
+    f.observe(6,6,b,R"({"brakeContact":23})");
+    assert(f.brake(1006)==1 && f.brake(1007)==-1 && f.latest(b)==23);
+    unsigned seq=7;
     for(const char *bad:{R"({"brakeContact":255})",R"({"brakeContact":0.3})",
                           R"({"brakeContact":"1"})",R"({"brakeContact":1,"error":1})"}) {
         f.observe(1005,seq++,b,bad);
-        assert(f.brake(1005)==-1 && f.samples(b)==3 && f.latest(b)==47);
+        assert(f.brake(1005)==-1 && f.samples(b)==6 && f.latest(b)==23);
     }
 }
 

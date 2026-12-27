@@ -10,10 +10,10 @@ A native 1280 × 480 dashboard for the Toyota GR Supra. SupraPro runs inside **N
 
 | App | What you can try |
 | --- | --- |
-| **SupraPro** | Turn through eight dashboards. Press for Feeds, Signals and Session to check event timing and engine readings. Choose units, boost range and opening page in Manager. |
+| **SupraPro** | Turn through eight dashboards. Press for Feeds, Signals, Session and the optional parked brake travel test. Choose units, boost range and opening page in Manager. |
 | **SupraPro Demo** | Eight animated layouts with simulated data. Pause the drive to compare screens. No diagnostic access. |
 
-**Development status.** Check [GitHub Releases](https://github.com/levibuzolic/suprapro/releases) for signed downloads. Until the first package is published, use the Mac preview or a self-built package. Build 10 adds [five iDrive feeds](docs/telemetry-sources.md) alongside the engine readings. Per-wheel values remain unavailable. [Parked checks](docs/SUPRAPRO.md#build-10-parked-checks) cover pedal response and intermittent air–fuel ratio readings. All gallery images use synthetic data.
+**Development status.** Check [GitHub Releases](https://github.com/levibuzolic/suprapro/releases) for signed downloads. Until the first package is published, use the Mac preview or a self-built package. Build 10 adds [five iDrive feeds](docs/telemetry-sources.md) alongside the engine readings. Per-wheel values remain unavailable. [Parked checks](docs/SUPRAPRO.md#build-11-parked-checks) cover pedal response and intermittent air–fuel ratio readings. All gallery images use synthetic data.
 
 [![Sprint with simulated tachometer, boost peak, speed and G trail](docs/gallery/manager/live-sprint.png)](docs/gallery/manager/live-sprint.png)
 

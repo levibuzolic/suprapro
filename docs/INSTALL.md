@@ -15,7 +15,7 @@ SupraPro runs inside NBT Manager on NBT Evo iDrive 6 at 1280 × 480. The develop
 ## Install your package
 
 1. Visit [SupraPro Releases](https://github.com/levibuzolic/suprapro/releases). Read the release notes and expand **Assets**. If there are no published packages, use the Mac preview or [build and sign locally](SUPRAPRO.md#local-signing-and-updates).
-2. Save **SupraPro-N.nbt** for engine data or **SupraPro-demo-N.nbt** for the optional simulation. For example, **SupraPro-10.nbt** appears as **SupraPro** version **build-10**. For a first install also save **SupraPro.pem**. Ignore GitHub’s source archives. There is no need to compile a published package or enable SSH.
+2. Save **SupraPro-N.nbt** for engine data or **SupraPro-demo-N.nbt** for the optional simulation. For example, **SupraPro-11.nbt** appears as **SupraPro** version **build-11**. For a first install also save **SupraPro.pem**. Ignore GitHub’s source archives. There is no need to compile a published package or enable SSH.
 3. Check the signer before adding trust. The release notes give the SHA-256 fingerprint of the public key in DER format. Manager shows its first 16 hex digits. The checksum of the PEM file in **SHA256SUMS** is different. If checking all three downloaded files on a Mac, run `shasum -a 256 -c SHA256SUMS` in their folder.
 
 **SupraPro release signer** · Compare **`aff6 58b9 6119 bed8`** against both screens. Stop on any difference. The [public key](../release/SupraPro.pem) has DER SHA-256 `aff658b96119bed8250e907e66f3bfb73bd4a6daa01876f4997f5d8775be4c36`. Self-built packages have their own signer.
@@ -33,7 +33,7 @@ SupraPro runs inside NBT Manager on NBT Evo iDrive 6 at 1280 × 480. The develop
 | Application | Expected access |
 | --- | --- |
 | SupraPro Demo | Display, runner and controller. All readings simulated. |
-| SupraPro | Display, controller, read-only car data for `driving.acceleratorPedal`, `engine.RPMSpeed`, `driving.speedActual`, `driving.acceleration` and `driving.brakeContact` in build 10, and MOST receive/transmit on `06.F0.050` with control registration `06.F0`. Manager permits transmission on this function. SupraPro restricts itself to eleven read-only engine queries. |
+| SupraPro | Display, controller, read-only car data for `driving.acceleratorPedal`, `engine.RPMSpeed`, `driving.speedActual`, `driving.acceleration` and `driving.brakeContact` in build 11, and MOST receive/transmit on `06.F0.050` with control registration `06.F0`. Manager permits transmission on this function. SupraPro uses eleven engine queries and, only during the optional parked test, two read-only DSC queries for identity and pedal travel. |
 
 ## Open and use
 
@@ -41,9 +41,9 @@ Open **Media/Radio → NBT App Manager**, highlight the app and briefly press th
 
 **For a direct launch** on Manager 0.43, highlight SupraPro, press **OPTION** and assign an unused **App shortcut**. The shortcut appears in Media/Radio and can be saved to a favourite button. Choose **Later** to keep testing without restarting iDrive. The assignment works immediately, but the displayed name changes only after applying it with a restart. See [Manager’s shortcut documentation](https://github.com/NBTFoundry/manager/blob/v0.43.0/plugin/README.md).
 
-- Turn to change pages. Press **Back** to exit. If an app stays running, hold the dial on its Manager icon to stop it.
+- Turn or tilt left or right to change pages. A tilt can also initialise the dial position on startup. Press **Back** to exit. If an app stays running, hold the dial on its Manager icon to stop it.
 - **SupraPro Demo** shows a simulation label. Press to pause or resume.
-- **SupraPro** needs other diagnostic dashboards closed. Turn through Overview, Sprint, Grip, Apex, Orbit, Shift, Trace and Vector. Press the dial to enter **Feeds**. Turn between Feeds, Signals and Session. Press on Feeds or Signals to return to your dashboard. **Signals** and **Session** report only the eleven MOST queries, so their accelerator timing can differ from the bar. Press on Session to reset its counters. With SupraPro stopped, press **OPTION** on its Manager entry to edit units and opening page. Relaunch to apply.
+- **SupraPro** needs other diagnostic dashboards closed. Turn through Overview, Sprint, Grip, Apex, Orbit, Shift, Trace and Vector. Press the dial to enter **Feeds**. Turn between Feeds, Signals, Session and Travel. On Travel, press only while parked to start the [optional brake test](SUPRAPRO.md#brake-travel-test). Press on Feeds or Signals to return to your dashboard. **Signals** and **Session** report only the eleven MOST queries, so their accelerator timing can differ from the bar. Press on Session to reset its counters. With SupraPro stopped, press **OPTION** on its Manager entry to edit units and opening page. Relaunch to apply.
 - **If the app is missing**, check the installed app list and the result of the health check. If the display stays blank or input stops working, stop testing. Use Manager’s recovery controls.
 
 ## Update or remove

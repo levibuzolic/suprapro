@@ -30,7 +30,7 @@ if (out / icon).stat().st_size > 128 * 1024:
     sys.exit("Launcher artwork exceeds Manager's 128 KiB limit")
 if live:
     pages = ["live", "live-partial", "live-signals", "live-busy", "live-afr", "live-sprint", "live-session", "live-units"]
-    pages += ["live-" + n for n in ("grip", "apex", "orbit", "shift", "trace", "vector", "feeds")]
+    pages += ["live-" + n for n in ("grip", "apex", "orbit", "shift", "trace", "vector", "feeds", "travel")]
 else:
     pages = ["overview", "sprint", "grip", "apex", "orbit", "shift", "trace", "vector"]
 for i, name in enumerate(pages, start=1):

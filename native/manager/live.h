@@ -3,6 +3,7 @@
 #include "live_sprint.h"
 #include "session.h"
 #include "live_feeds.h"
+#include "travel.h"
 #include "live_lab.h"
 #include "telemetry.h"
 #include "nbt/app/clock.hpp"
@@ -15,7 +16,7 @@
 #endif
 
 namespace suprapro {
-inline void liveFooter(Canvas &out,const View &v,LivePage page) {
+inline void liveFooter(Canvas &out,const View &v,LivePage page,const TravelTest &test) {
     out.box(0,426,Width,54,surface);
     out.box(0,426,Width,1,divider);
     const bool diagnostic=page>=FeedsPage;
@@ -27,7 +28,8 @@ inline void liveFooter(Canvas &out,const View &v,LivePage page) {
     for(int i=0;i<count;i++)
         out.text(liveNames[i+first],left+w*i+w/2,453,18,i+first==page?ink:muted,Centre);
     out.text(v.status,24,453,18,v.fresh?muted:amber);
-    out.text(page==SessionPage?"PRESS TO RESET":diagnostic?"PRESS FOR DASH":"PRESS FOR DATA",1256,453,16,muted,Right);
+    out.text(page==TravelPage?(test.active?"PRESS TO STOP":test.used?"TURN FOR DATA":"PRESS TO TEST"):
+             page==SessionPage?"PRESS TO RESET":diagnostic?"PRESS FOR DASH":"PRESS FOR DATA",1256,453,16,muted,Right);
 }
 
 inline const char *issueName(Issue issue) {
@@ -127,13 +129,14 @@ inline void drawSignals(Canvas &out,const View &v) {
 
 inline bool drawLive(uint32_t *pixels,const View &view,LivePage page=OverviewPage,
                      const Settings &opts=Settings(),const Session &stats=Session(),
-                     const Feeds &feeds=Feeds(),const LiveTrace &trace=LiveTrace()) {
+                     const Feeds &feeds=Feeds(),const LiveTrace &trace=LiveTrace(),
+                     const TravelTest &test=TravelTest()) {
     Canvas out(pixels);
     const snapshot &s=view.s;
     const Trail &trail=feeds.trail;
     Frame<Canvas> frame={out,s,opts,trail,false,false,view.peak,{}};
     out.box(0,0,Width,Height,bg);
-    liveFooter(out,view,page);
+    liveFooter(out,view,page,test);
     if(page!=OverviewPage) {
         if(page==SprintPage) drawSprint(out,view,opts,trail);
         if(page==GripPage) {
@@ -150,6 +153,7 @@ inline bool drawLive(uint32_t *pixels,const View &view,LivePage page=OverviewPag
         if(page>=ApexPage && page<=VectorPage) {
             drawLab(out,view,opts,trail,trace,LabPage(page-ApexPage),feeds.brake(s.time));
         }
+        if(page==TravelPage) drawTravel(out,test,feeds,s.time);
         if(page==FeedsPage) drawFeeds(out,feeds,s.time);
         if(page==SignalsPage) drawSignals(out,view);
         if(page==SessionPage) drawSession(out,view,stats);
@@ -192,6 +196,7 @@ class Live {
     pthread_mutex_t mutex;
     bool running=false,stop=false;
     Session session;
+    TravelTest travel;
     const LiveOptions options=LiveOptions::load();
     Navigation nav{options.first};
     Feeds feeds;
@@ -206,15 +211,21 @@ class Live {
         for(;;) {
             uint64_t sent=nbt::app::monotonic_ms();
             unsigned pause=RequestGap;
-            const scalar *r=schedule.next(sent);
-            if(r) {
+            bool testing=false;
+#ifdef SUPRAPRO_MOST
+            pthread_mutex_lock(&mutex);
+            testing=!stop && travel.ready(data,sent);
+            pthread_mutex_unlock(&mutex);
+#endif
+            const scalar *r=testing?nullptr:schedule.next(sent);
+            if(testing || r) {
 #ifdef SUPRAPRO_MOST
                 // Same cooperative loopback lock as stock. Never read while another
                 // diagnostic client holds it. Release between individual samples.
                 int lease=reserve_gateway();
                 Reading reading={errno==EADDRINUSE?Diag::kBusy:Diag::kNoChannel,0,false};
                 if(lease>=0) {
-                    reading=diag.read(*r);
+                    reading=testing?diag.readBrake():diag.read(*r);
                     close(lease);
                 }
                 auto route=lease>=0?Diag::kViaMost:Diag::kViaNone;
@@ -224,13 +235,16 @@ class Live {
 #endif
                 uint64_t received=nbt::app::monotonic_ms();
                 if(reading.status==Diag::kOk) pause=replyPause(sent,received);
-                schedule.complete(r->channel,sent,received,reading);
                 pthread_mutex_lock(&mutex);
-                session.update(r->channel,sent,received,reading);
-                data.update(r->channel,sent,received,reading,route);
+                if(testing) travel.accept(data,sent,received,reading);
+                else {
+                    schedule.complete(r->channel,sent,received,reading);
+                    session.update(r->channel,sent,received,reading);
+                    data.update(r->channel,sent,received,reading,route);
+                }
                 pthread_mutex_unlock(&mutex);
-                if(reading.status==Diag::kCancelled || reading.status==Diag::kNoChannel ||
-                   reading.status==Diag::kRefused) break;
+                if(reading.status==Diag::kCancelled || (!testing &&
+                   (reading.status==Diag::kNoChannel || reading.status==Diag::kRefused))) break;
             }
             usleep(pause*1000);
             pthread_mutex_lock(&mutex);
@@ -259,8 +273,21 @@ public:
         else if(pthread_create(&thread,nullptr,worker,this)) data.problem="Worker unavailable";
         else running=true;
     }
-    void turn(int steps) { nav.turn(steps); }
+    void turn(int steps) {
+        nav.turn(steps);
+        if(nav.page!=TravelPage) {
+            pthread_mutex_lock(&mutex);
+            travel.stop();
+            pthread_mutex_unlock(&mutex);
+        }
+    }
     void press() {
+        if(nav.page==TravelPage) {
+            pthread_mutex_lock(&mutex);
+            travel.press(data,nbt::app::monotonic_ms());
+            pthread_mutex_unlock(&mutex);
+            return;
+        }
         if(!nav.press()) return;
         pthread_mutex_lock(&mutex);
         session=Session{};
@@ -269,6 +296,7 @@ public:
     bool draw(uint32_t *pixels) {
         pthread_mutex_lock(&mutex);
         Session stats=session;
+        TravelTest test=travel;
         View view=data.view(nbt::app::monotonic_ms());
         pthread_mutex_unlock(&mutex);
 #ifdef SUPRAPRO_MOST
@@ -285,7 +313,7 @@ public:
         View dashboard=view;
         feeds.apply(dashboard.s);
         trace.observe(dashboard.s,feeds.brake(view.s.time));
-        return drawLive(pixels,nav.page<FeedsPage?dashboard:view,nav.page,options.units,stats,feeds,trace);
+        return drawLive(pixels,nav.page<FeedsPage?dashboard:view,nav.page,options.units,stats,feeds,trace,test);
     }
 };
 }

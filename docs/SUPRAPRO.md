@@ -45,8 +45,8 @@ Keep the RSA-3072 private key outside the checkout at `~/.local/share/SupraPro/s
 
 # For an existing key, skip generation and run only the desired package command.
 # Examples for a new installation. Increase the sequence for each update.
-./tools/package-manager.sh 10
-./tools/package-manager.sh --live 10
+./tools/package-manager.sh 11
+./tools/package-manager.sh --live 11
 ```
 
 The command rebuilds, checks the gallery, runs the [0.43.0 packager](https://github.com/NBTFoundry/manager/blob/v0.43.0/tools/package.py), and verifies the signature, manifest, digests, exact executable and presentation assets. It prints the package SHA-256 and the first 16 hex digits of the public key fingerprint. Only `SupraPro.pem` (public) and `SupraPro-demo-<sequence>.nbt` belong in `build/manager/transfer-<sequence>/`. A rebuild can produce a new digest because each package has a fresh package ID.
@@ -54,13 +54,13 @@ The command rebuilds, checks the gallery, runs the [0.43.0 packager](https://git
 ### Check a package without signing
 
 ```sh
-./tools/package-manager.sh --check 10
-./tools/package-manager.sh --check --live 10
+./tools/package-manager.sh --check 11
+./tools/package-manager.sh --check --live 11
 ```
 
 Both checks run the host tests, compare the gallery and build the ARM payload. The pinned packager assembles the assets and manifest in a temporary directory. The check examines the signature request and stops before signing. No developer key is needed and no transfer folder is created. Use `python3 -B native/manager/test_package.py` for just the identity, permission and inventory tests.
 
-Both apps use one SupraPro icon. `./tools/package-manager.sh --live 10` signs SupraPro version `build-10` with the local developer key and verifies the signed package. It writes `build/manager/transfer-live-10/SupraPro-10.nbt` and the public PEM. Check the exact app name, signer and permissions before any transfer. Packaging has no vehicle access.
+Both apps use one SupraPro icon. `./tools/package-manager.sh --live 11` signs SupraPro version `build-11` with the local developer key and verifies the signed package. It writes `build/manager/transfer-live-11/SupraPro-11.nbt` and the public PEM. Check the exact app name, signer and permissions before any transfer. Packaging has no vehicle access.
 
 ## Parked tests
 
@@ -72,21 +72,21 @@ Follow the [installation guide](INSTALL.md) to pair, install and launch. If test
 ./tools/build-manager.sh --live --check-gallery
 ```
 
-This builds **SupraPro** at `build/manager/suprapro-live`, an unsigned ARM QNX executable with eight dashboards and three diagnostics pages. Turn the dial to switch pages and press Back to exit. It runs the host tests with the real SDK diagnostics client and synthetic replies over a local Unix socket pair. [All fifteen fixture frames](gallery/manager/README.md#live-overview-fixtures) carry a host-only simulation label. The build does no signing, installation or vehicle I/O. The default packaging command still targets only the demo.
+This builds **SupraPro** at `build/manager/suprapro-live`, an unsigned ARM QNX executable with eight dashboards and four diagnostics pages. Turn the dial to switch pages and press Back to exit. It runs the host tests with the real SDK diagnostics client and synthetic replies over a local Unix socket pair. [All sixteen fixture frames](gallery/manager/README.md#live-overview-fixtures) carry a host-only simulation label. The build does no signing, installation or vehicle I/O. The default packaging command still targets only the demo.
 
-The [descriptor](../native/manager/live.args) retains the app ID `suprapro-live`. The first build used Manager’s diagnostics bridge with `12:read`. Since build 2, the [Manager MOST bridge](https://github.com/NBTFoundry/manager/blob/v0.43.0/docs/most-bridge.md) permits `rx:06.F0.050,tx:06.F0.050,ctl:06.F0`. Manager enforces the function boundary and its review includes command transmission. SupraPro limits the requests to engine reads.
+The [descriptor](../native/manager/live.args) retains the app ID `suprapro-live`. The first build used Manager’s diagnostics bridge with `12:read`. Since build 2, the [Manager MOST bridge](https://github.com/NBTFoundry/manager/blob/v0.43.0/docs/most-bridge.md) permits `rx:06.F0.050,tx:06.F0.050,ctl:06.F0`. Manager enforces the function boundary and its review includes command transmission. SupraPro limits requests to read-only engine data and the opt-in parked DSC test.
 
 Build 10 expands the read-only [car-data bridge](https://github.com/NBTFoundry/manager/blob/v0.43.0/docs/app-bridge.md#6-car-data-capability-car-data-bridge-16) from the accelerator in build 9 to [five iDrive feeds](telemetry-sources.md). Dashboards prefer accelerator and RPM events for 250 ms and road speed for 1,250 ms, then use fresh engine samples if available. Brake contact expires after one second and only indicates on or off. Per-wheel readings are unavailable. No additional engine requests are made.
 
 Feeds counts valid events seen by the display, so events between frames can be missed. Age starts when the app observes a new sequence. Held values remain visible for comparison on Feeds only. The first acceleration event may be cached and is ignored. The five-second G trail requires two valid axes and clears on gaps over 250 ms. Trace retains eight seconds of observations, including gaps. Changing pages keeps both histories running. **Signals and Session describe MOST only.**
 
-The [reader](../native/manager/most_reader.h) reuses SupraLink’s [tunnel framing](../native/telemetry/most_proto.c) and [scalar decoders](../native/telemetry/dashboard.h). It only accepts the eleven fixed single-identifier DME reads, service `0x22` and ECU `0x12`. It acquires the same cooperative diagnostic lease as stock around each request. Use Back to exit fully before opening another dashboard. Health checks never start the reader. The live app never substitutes simulated data for missing signals.
+The [reader](../native/manager/most_reader.h) reuses SupraLink’s [tunnel framing](../native/telemetry/most_proto.c) and [scalar decoders](../native/telemetry/dashboard.h). Normal polling uses eleven fixed single-identifier DME reads, service `0x22` and ECU `0x12`. It acquires the same cooperative diagnostic lease as stock around each request. Use Back to exit fully before opening another dashboard. Health checks never start the reader. The live app never substitutes simulated data for missing signals.
 
 Since build 3, the reader accepts outer routing and padding variations while checking the inner routine, ECU, identifier, payload width and decoded value. The first sixteen request summaries log transport status and match counts without sensor values. A synthetic reply can reproduce a build 2 timeout. That alone cannot identify why a particular vehicle request timed out.
 
 <a id="live-5-parked-checks"></a>
 
-### Build 10 parked checks
+### Build 11 parked checks
 
 1. Close other diagnostic dashboards. Turn through all eight screens and confirm that the dial wraps from Vector to Overview. Check Grip and Sprint for the G trail. Stationary inputs may produce few events. Check Trace for separate boost, accelerator and brake histories. Missing inputs should leave gaps.
 2. Press the dial to open **Feeds**. Check the five sample counts and ages. Compare the raw brake value when released and applied. Check both G axes at the top. Record any **One axis** or **Waiting** states. Fresh RPM and accelerator events should appear on dashboards when available. Keep the car stationary. Do not expect to validate speed or cornering accuracy here.
@@ -96,6 +96,16 @@ Since build 3, the reader accepts outer routing and padding variations while che
 6. Exit with Back. With SupraPro stopped, use OPTION on its entry in Manager. Change the opening page and one unit, then relaunch twice to check persistence. Restore the preferred choices afterwards.
 
 Manager stores choices for temperature (°C or °F), speed (km/h or mph), boost and oil pressure (independently PSI, bar or kPa), scale maximum (20, 25, 30 or 40 PSI) and opening page. Defaults are °C, km/h, PSI for both pressures, −15 to 30 PSI and Overview. Scale limits are display settings only. Session counters run on all pages in memory and reset on exit. Pressing on Session only resets counters and elapsed time. These features add no requests or permissions.
+
+### Brake travel test
+
+With the vehicle parked, open Feeds and turn left to **Travel**. Press to start only with a fresh zero speed from the engine diagnostics. The test adds one request per second at most on the same worker. It checks the DSC identity once, then reads pedal travel in millimetres only on the exact known match. See [sources and limitations](telemetry-sources.md). Compare the minimum and maximum against the raw brake switch reading. No pedal calibration is stored.
+
+Press again or leave Travel to stop. Expired speed, nonzero speed, an unsuccessful check, a failed read or 30 seconds also end the test. Relaunch to repeat. No response can mean the MOST route cannot reach DSC. Engine telemetry continues independently of that result.
+
+### First dial turn
+
+Manager 0.43 can start without an absolute dial position. Its [decoder](https://github.com/NBTFoundry/manager/blob/v0.43.0/src/most/controller_feed.cpp#L95-L110) consumes the first position as a baseline. SupraPro cannot infer the missing direction. A horizontal tilt changes the page immediately and supplies the position on the E5 knob. Run `./tools/test-controller.sh` after packaging to reproduce both launch paths with the pinned Manager and SDK sources.
 
 ### Reading the diagnostics
 

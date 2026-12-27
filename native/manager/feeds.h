@@ -96,7 +96,14 @@ public:
     }
     // Preserve the raw level for parked checks. It is not brake pressure.
     int brake(uint64_t now) const {
-        return fresh(now,Contact) ? int(slots[Contact].value>0) : -1;
+        if(!fresh(now,Contact)) return -1;
+        // Observed on NBTevo_T23235J. Preserve the raw codes in Feeds.
+        // These are not percentages. Unknown encodings are unavailable.
+        switch(int(slots[Contact].value)) {
+        case 0: case 16: return 0;
+        case 1: case 19: case 23: return 1;
+        default: return -1;
+        }
     }
     bool lateral(uint64_t now,double &g) const {
         if(!haveX || now<motionTime || now-motionTime>gm::GapMs) return false;

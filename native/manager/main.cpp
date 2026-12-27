@@ -3,7 +3,7 @@
 #include "nbt/app/clock.hpp"
 #include "nbt/app/lifecycle.hpp"
 #include "nbt/app/video.hpp"
-#include "nbt/controller/input.hpp"
+#include "dial.h"
 #include "nbt/ui/gl_presenter.hpp"
 #ifdef SUPRAPRO_LIVE
 #include "live.h"
@@ -23,7 +23,7 @@ struct Controls {
     void start() { screen.start(); }
     void advance(uint64_t) {}
     void input(const controller::Event &event) {
-        if(event.rotation) screen.turn(event.rotation);
+        if(int steps=dialSteps(event)) screen.turn(steps);
         else if(event.pressed&NBT_CONTROLLER_PUSH) screen.press();
     }
     bool redraw() const { return true; }
@@ -39,7 +39,7 @@ struct Controls {
     }
     void input(const controller::Event &event) {
         if(event.pressed&NBT_CONTROLLER_PUSH) screen.paused=!screen.paused;
-        screen.turn(event.rotation);
+        screen.turn(dialSteps(event));
         dirty=true;
     }
     bool redraw() {

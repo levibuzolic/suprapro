@@ -1,0 +1,85 @@
+#pragma once
+#include "telemetry.h"
+#include "canvas.h"
+#include "feeds.h"
+
+namespace suprapro {
+// One explicit, short test per launch. The same lock guards Telemetry and
+// this state. An in-flight reply after the driver leaves is discarded.
+struct TravelTest {
+    enum { Duration=30000, Interval=1000 };
+    bool used=false,active=false,verified=false;
+    uint64_t started=0,due=0,last=0;
+    unsigned samples=0;
+    double mm=0,low=0,high=0;
+    const char *status="Park first, then press to test";
+
+    static bool stationary(const Telemetry &d,uint64_t now) {
+        return (d.current.valid&BIT(SPEED)) && d.current.value[SPEED]==0 &&
+               now>=d.info.at[SPEED] && now-d.info.at[SPEED]<=lifetime(SPEED);
+    }
+    void stop(const char *why="Stopped") {
+        if(active) { active=false; status=why; }
+    }
+    void press(const Telemetry &d,uint64_t now) {
+        if(active) { stop(); return; }
+        if(used) return;
+        if(!stationary(d,now)) { status="Need a fresh zero speed reading"; return; }
+        used=active=true;
+        started=due=now;
+        status="Checking DSC identity";
+    }
+    bool ready(const Telemetry &d,uint64_t now) {
+        if(!active) return false;
+        if(now<started || now-started>=Duration) stop("Test finished");
+        else if(!stationary(d,now)) stop("Speed changed or expired");
+        return active && now>=due;
+    }
+    void accept(const Telemetry &d,uint64_t sent,uint64_t now,const Reading &r) {
+        if(!ready(d,now)) return;
+        if(r.status!=Diag::kOk || r.issue!=Issue::None || r.valid!=verified) {
+            stop(r.status==Diag::kTimeout?"No response from DSC":
+                 verified?"Travel unavailable":"DSC identity not verified");
+            return;
+        }
+        due=sent+Interval;
+        if(!verified) { verified=true; status="DSC verified"; return; }
+        last=sent;
+        mm=r.value;
+        if(!samples || mm<low) low=mm;
+        if(!samples || mm>high) high=mm;
+        ++samples;
+        status="Reading pedal travel";
+    }
+};
+
+inline void drawTravel(Canvas &out,const TravelTest &t,const Feeds &feeds,uint64_t now) {
+    char buf[64];
+    out.text("Brake pedal travel",24,34,26,ink);
+    out.text("Parked test   /   30 seconds",1256,34,19,muted,Right);
+    out.box(22,65,606,344,surface,PanelRadius);
+    out.box(644,65,614,344,surface,PanelRadius);
+    out.text("TRAVEL",325,113,17,muted,Centre);
+    const bool fresh=t.active && t.samples && now>=t.last && now-t.last<=1000;
+    snprintf(buf,sizeof buf,"%.2f",t.mm);
+    out.text(fresh?buf:"–",325,210,106,ink,Centre,true);
+    out.text("mm",325,285,23,muted,Centre);
+    out.text(t.status,325,359,23,t.verified?green:amber,Centre);
+    const char *titles[]={"Raw brake contact","Minimum (mm)","Maximum (mm)","Samples"};
+    for(int i=0;i<4;++i) {
+        int y=113+62*i;
+        out.text(titles[i],676,y,22,muted);
+        bool available=t.samples>0;
+        if(!i) {
+            available=feeds.active(now,feedNames[4]);
+            snprintf(buf,sizeof buf,"%.0f",feeds.latest(feedNames[4]));
+        } else if(i==3) {
+            snprintf(buf,sizeof buf,"%u",t.samples);
+            available=true;
+        } else snprintf(buf,sizeof buf,"%.2f",i==1?t.low:t.high);
+        out.text(available?buf:"–",1224,y,28,ink,Right,true);
+    }
+    out.box(676,336,548,1,divider);
+    out.text(t.active?"Press or leave this page to stop.":t.used?"Relaunch to repeat the test.":"Stay parked. No calibration is saved.",676,371,18,muted);
+}
+}

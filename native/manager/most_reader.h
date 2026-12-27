@@ -29,6 +29,10 @@ class MostReader {
     std::atomic<bool> stopped{false};
     enum { Block=0x06, Instance=0xf0, Function=0x050, Source=0x63, Routine=0x0f0b };
 
+    enum { Dsc=0x29, Identity=0xf150, Travel=0xdbf5 };
+    enum class Gate { Unchecked, Verified, Disabled };
+    Gate brake=Gate::Unchecked;
+
     static Reading error(Diag::Status status) { return {status,0,false}; }
 
     // Only complete a request on a matching reply. Pending responses and
@@ -55,7 +59,13 @@ class MostReader {
             return true;
         }
         if(reply[0]!=0x62 || reply[1]!=uint8_t(r.id>>8) || reply[2]!=uint8_t(r.id)) return false;
-        value=decodeScalar(r,reply+3,size-3);
+        if(r.target==Dsc && r.id==Identity) {
+            // SupraLink's DSC variant check. Never interpret an identity as travel.
+            static const uint8_t expected[]={0x62,0xf1,0x50,0x0f,0x25,0x10};
+            if(size!=sizeof expected) value={Diag::kOk,0,false,Issue::BadLength};
+            else if(memcmp(reply,expected,sizeof expected)) value={Diag::kOk,0,false,Issue::Rejected};
+            else value={Diag::kOk,0,false,Issue::None};
+        } else value=decodeScalar(r,reply+3,size-3);
         return true;
     }
 
@@ -68,9 +78,28 @@ public:
     void cancel() { stopped.store(true); }
 
     Reading read(const scalar &r) {
+        if(instrument(r.channel)!=&r) return error(Diag::kMalformed);
+        return request(r);
+    }
+
+    // Explicit opt-in only, on the same worker and lease as engine requests.
+    // One request per call. Any failure closes this gate for the entire launch.
+    Reading readBrake() {
+        if(brake==Gate::Disabled) return error(Diag::kRefused);
+        const scalar identity={BRAKE,Dsc,0x22,Identity,3,0};
+        const scalar travel={BRAKE,Dsc,0x22,Travel,8,1000};
+        const bool checking=brake==Gate::Unchecked;
+        brake=Gate::Disabled;
+        Reading reply=request(checking?identity:travel);
+        if(reply.status==Diag::kOk && reply.issue==Issue::None && reply.valid!=checking)
+            brake=Gate::Verified;
+        return reply;
+    }
+
+private:
+    Reading request(const scalar &r) {
         if(stopped.load()) return error(Diag::kCancelled);
         if(fd<0) return error(Diag::kNoChannel);
-        if(instrument(r.channel)!=&r) return error(Diag::kMalformed);
         uint8_t wire[NBT_MOST_WIRE_RECORD_MAX+1];
         // Reports have no request number. Never consume one queued before
         // this request as its response. Bound the drain under sustained load.
@@ -96,7 +125,8 @@ public:
         if(length<0) return error(Diag::kMalformed);
         if(send(fd,wire,length,MSG_DONTWAIT)!=length) return error(Diag::kNoChannel);
 
-        const uint64_t deadline=nbt::app::monotonic_ms()+2000;
+        // Bound the impact of an unsupported optional route on engine telemetry.
+        const uint64_t deadline=nbt::app::monotonic_ms()+(r.target==Dsc?500:2000);
         Reading value=error(Diag::kTimeout);
         bool sent=false,received=false;
         unsigned reports=0,code=255;

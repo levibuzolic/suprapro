@@ -17,9 +17,9 @@ Data|Engine and motion
 --property
 Display|1280 x 480
 --text
-Parked test. Read-only engine, speed, pedal and motion data. Close other diagnostic dashboards before starting.
+Read-only engine and motion data. Optional parked DSC brake travel test. Close other dashboards first.
 --text
-Turn for pages. Press for data or return. Press on Session resets counts. Back exits.
+Turn or tilt for pages. Press for data. On Travel, press to test while parked. Back exits.
 --setting
 temperature|Temperature|celsius|celsius,fahrenheit
 --setting
