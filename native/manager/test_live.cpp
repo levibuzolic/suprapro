@@ -343,6 +343,11 @@ int main() {
     configured.apply(driving.s);
     assert((driving.s.valid&WHEEL_BITS)==WHEEL_BITS);
     capture("live-tyres-cds.bgra",driving,TyresPage,Settings(),Session(),feeds,trace,TravelTest(),configured);
+    View held=driving;
+    held.s.time+=12000;
+    configured.apply(held.s);
+    assert((held.s.valid&WHEEL_BITS)==WHEEL_BITS);
+    capture("live-tyres-held.bgra",held,TyresPage,Settings(),Session(),feeds,trace,TravelTest(),configured);
     tyres.route="Sent";
     tyres.requested=tyres.handedOff=32;
     tyres.observe(7300,Tyres::Units,units,sizeof units);

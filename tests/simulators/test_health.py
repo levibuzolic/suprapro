@@ -53,6 +53,9 @@ class HealthTest(unittest.TestCase):
         m["tyres.cds_active"] = 1
         self.assertIn("Using iDrive", hints())
         self.assertIn("status unavailable", hints())
+        m["tyres.status_available"] = 1
+        self.assertIn("Wheel status held", hints())
+        self.assertNotIn("status unavailable", hints())
         m["tyres.status_fresh"] = 1
         self.assertNotIn("without Units", hints())
         self.assertNotIn("status unavailable", hints())

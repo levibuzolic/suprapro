@@ -183,7 +183,9 @@ def hints(m, sensors):
                 yield "iDrive units arrived but were unusable. Wheel values need verified units."
             else:
                 yield "No unit reports from iDrive or MOST. Check vehicle.units access."
-        if not m.get("tyres.status_fresh"):
+        if m.get("tyres.status_available") and not m.get("tyres.status_fresh"):
+            yield "Wheel status held within the 30-second window. Check the longest report gaps."
+        elif not m.get("tyres.status_fresh"):
             yield "Wheel status unavailable at capture. New pressure or temperature alone cannot refresh it."
         elif m.get("tyres.wheels_seen", 8) < 8:
             yield "Wheel data incomplete. Check Units, Pressure and Temperature on Tyres."

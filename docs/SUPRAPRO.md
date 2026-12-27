@@ -46,7 +46,7 @@ Keep the RSA-3072 private key outside the checkout at `~/.local/share/SupraPro/s
 # For an existing key, skip generation and run only the desired package command.
 # Examples for a new installation. Increase the sequence for each update.
 ./tools/package-manager.sh 17
-./tools/package-manager.sh --live 20
+./tools/package-manager.sh --live 21
 ```
 
 The command rebuilds, checks the gallery, runs the [0.43.0 packager](https://github.com/NBTFoundry/manager/blob/v0.43.0/tools/package.py), and verifies the signature, manifest, digests, exact executable and presentation assets. It prints the package SHA-256 and the first 16 hex digits of the public key fingerprint. Only `SupraPro.pem` (public) and `SupraPro-demo-<sequence>.nbt` belong in `build/manager/transfer-<sequence>/`. A rebuild can produce a new digest because each package has a fresh package ID.
@@ -55,12 +55,12 @@ The command rebuilds, checks the gallery, runs the [0.43.0 packager](https://git
 
 ```sh
 ./tools/package-manager.sh --check 17
-./tools/package-manager.sh --check --live 20
+./tools/package-manager.sh --check --live 21
 ```
 
 Both checks run the host tests, compare the gallery and build the ARM payload. The pinned packager assembles the assets and manifest in a temporary directory. The check examines the signature request and stops before signing. No developer key is needed and no transfer folder is created. Use `python3 -B native/manager/test_package.py` for just the identity, permission and inventory tests.
 
-Both apps use one SupraPro icon. `./tools/package-manager.sh --live 20` signs SupraPro version `build-20` with the local developer key and verifies the signed package. It writes `build/manager/transfer-live-20/SupraPro-20.nbt` and the public PEM. Check the exact app name, signer and permissions before any transfer. Packaging has no vehicle access.
+Both apps use one SupraPro icon. `./tools/package-manager.sh --live 21` signs SupraPro version `build-21` with the local developer key and verifies the signed package. It writes `build/manager/transfer-live-21/SupraPro-21.nbt` and the public PEM. Check the exact app name, signer and permissions before any transfer. Packaging has no vehicle access.
 
 ## Parked tests
 
@@ -92,13 +92,17 @@ Run the [parked checklist](parked-test.md) with ignition on. A temporary MOST co
 
 A busy gateway yields for 300 ms and preserves samples only until their normal expiry. Timeouts back off the affected identifier for five seconds without an extra two-second global pause. Channel errors allow two retries at least two seconds apart. Access refusal or cancellation still stops the engine worker immediately. If the Manager descriptor remains closed, exit and relaunch the app.
 
+### Build 21 tyre display
+
+The [parked check](parked-test.md) compares the Tyres page with the factory display. No grants or request rates changed. Valid pressure, temperature, direct units and status reports can support display for 30 seconds each. The Tyres page distinguishes **Fresh** (up to 3.5 seconds) from **Held**. A new pressure report cannot refresh the age of a temperature or status report. Matching iDrive and direct unit sources can hand over without clearing valid samples. Explicit errors, invalid corners, incompatible units, source changes and link loss still withdraw affected readings immediately.
+
 ### Build 20 Manager polling and tyres
 
 Manager is the default for new installs. Check **Engine connection** after updating because Manager retains saved settings. The host chooses Ethernet or MOST. With four valid gateway readings taking 30 ms or less, the worker can start a request every 25 ms, leaving at least 8 ms after each reply. Only one request is outstanding. Slower replies, transport errors and MOST restore standard pacing. An out-of-range AFR response alone cannot activate fast polling. Fast mode prioritises overdue channels while preserving individual intervals and expiry checks.
 
 With fixed 17 ms simulated replies the worker test measured 34.03 requests/s and 9.16 Hz boost versus 20 requests/s and 3.44 Hz previously. At 50 ms the schedules matched. In the car use [local reports](HEALTH.md) to compare actual sample gaps and timeouts.
 
-The additional read-only `vehicle.units` permission supplies iDrive configuration. Manager lists the same NewCurrentUnitsStatusExt service for [CDS](https://github.com/NBTFoundry/manager/blob/v0.57.1/docs/car-data-properties.tsv#L258) and [C1F](https://github.com/NBTFoundry/manager/blob/v0.57.1/docs/most-functions.tsv#L86). We infer the shared pressure and temperature codes from [SupraLink's decoding](https://github.com/kchan438/supralink/blob/v0.1.0-beta.9/native/supralink/factory_tires.h#L65-L79). Verify these against iDrive during the [parked test](parked-test.md). Fresh factory unit reports take priority. CDS settings persist between change events within a launch. Status and measurement reports still expire after 3.5 seconds. Display preferences only affect output conversion.
+The additional read-only `vehicle.units` permission supplies iDrive configuration. Manager lists the same NewCurrentUnitsStatusExt service for [CDS](https://github.com/NBTFoundry/manager/blob/v0.57.1/docs/car-data-properties.tsv#L258) and [C1F](https://github.com/NBTFoundry/manager/blob/v0.57.1/docs/most-functions.tsv#L86). We infer the shared pressure and temperature codes from [SupraLink's decoding](https://github.com/kchan438/supralink/blob/v0.1.0-beta.9/native/supralink/factory_tires.h#L65-L79). Verify these against iDrive during the [parked test](parked-test.md). Fresh factory unit reports take priority. CDS settings persist between change events within a launch. Build 20 used a 3.5-second expiry. Build 21 extends the display window as described above. Display preferences only affect output conversion.
 
 ### Build 19 engine connection
 

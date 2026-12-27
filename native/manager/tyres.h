@@ -11,7 +11,7 @@ namespace suprapro {
 // measurement is current from a newer status, units or other measurement.
 class Tyres {
 public:
-    enum { Units=0xc1f, Status=0xc01, Pressure=0xc02, Temperature=0xc09, MaxAgeMs=3500 };
+    enum { Units=0xc1f, Status=0xc01, Pressure=0xc02, Temperature=0xc09, FreshMs=3500, MaxAgeMs=30000 };
 
     // Transport counters describe requests, independent of valid sensor data.
     unsigned requested=0,handedOff=0,failed=0,otherSource=0;
@@ -24,8 +24,12 @@ public:
         if(cds.reports && now<cds.at) return;
         if(!airPressure || airPressure>3 || !temperature || temperature>2)
             airPressure=temperature=0;
-        if(slots[P].viaCds && airPressure!=cdsPressure) slots[P].mask=0;
-        if(slots[T].viaCds && temperature!=cdsTemperature) slots[T].mask=0;
+        // A late configuration cannot revive a measurement that already
+        // lost its prerequisites. Keep only a continuous matching handoff.
+        if(!available(now,Pressure) || (slots[P].viaCds && airPressure!=cdsPressure))
+            slots[P].mask=0;
+        if(!available(now,Temperature) || (slots[T].viaCds && temperature!=cdsTemperature))
+            slots[T].mask=0;
         cdsPressure=airPressure;
         cdsTemperature=temperature;
         cds.at=now;
@@ -53,11 +57,25 @@ public:
         const Slot *s=slot(fkt);
         return s && s->reports && now>=s->at ? now-s->at : UINT64_MAX;
     }
-    bool fresh(uint64_t now,unsigned fkt) const {
+    uint64_t maxGap(unsigned fkt) const {
+        const Slot *s=slot(fkt);
+        return s?s->gap:0;
+    }
+    // A slow status update may hold the last good values on screen. No
+    // report extends a measurement's own lifetime, even if its units agree.
+    bool available(uint64_t now,unsigned fkt) const {
         const Slot *s=slot(fkt);
         if(!s || !s->mask || age(now,fkt)>MaxAgeMs) return false;
         if(fkt==Units || fkt==Status) return true;
-        return fresh(now,Status) && (s->viaCds ? usingCdsUnits(now) : fresh(now,Units));
+        if(!available(now,Status)) return false;
+        if(available(now,Units)) return true;
+        if(!usingCdsUnits(now)) return false;
+        return s->viaCds || (fkt==Pressure ? pressureUnit==cdsPressure : temperatureUnit==cdsTemperature);
+    }
+    bool fresh(uint64_t now,unsigned fkt) const {
+        if(!available(now,fkt) || age(now,fkt)>FreshMs) return false;
+        if(fkt==Units || fkt==Status) return true;
+        return age(now,Status)<=FreshMs && (usingCdsUnits(now) || age(now,Units)<=FreshMs);
     }
 
     void clear() {
@@ -70,18 +88,24 @@ public:
         if(i==Count) return;
         Slot &s=slots[i];
         if(s.reports && now<s.at) return;
+        if(s.reports && now-s.at>s.gap) s.gap=now-s.at;
         if(!data) length=0;
         if(fkt==Status || fkt==Units) {
-            // Do not revive old readings when a prerequisite recovers.
-            if(!fresh(now,fkt)) slots[P].mask=slots[T].mask=0;
             if(fkt==Status) {
+                // Recovery after a long outage requires new measurements.
+                if(!available(now,Status)) slots[P].mask=slots[T].mask=0;
                 s.mask=length==5 && usable(data);
                 if(!s.mask) slots[P].mask=slots[T].mask=0;
             } else {
                 unsigned pressure=length==12 ? data[7] : 0;
                 unsigned temperature=length==12 ? data[3] : 0;
-                if(pressure!=pressureUnit) slots[P].mask=0;
-                if(temperature!=temperatureUnit) slots[T].mask=0;
+                // Matching C1F and CDS configurations can hand over without
+                // blanking the dashboard or resetting either sample age.
+                if(!available(now,Pressure) || pressure!=(slots[P].viaCds?cdsPressure:pressureUnit))
+                    slots[P].mask=0;
+                if(!available(now,Temperature) || temperature!=(slots[T].viaCds?cdsTemperature:temperatureUnit))
+                    slots[T].mask=0;
+                slots[P].viaCds=slots[T].viaCds=false;
                 pressureUnit=pressure<=3 ? pressure : 0;
                 temperatureUnit=temperature<=2 ? temperature : 0;
                 s.mask=pressureUnit || temperatureUnit;
@@ -89,7 +113,7 @@ public:
         } else {
             s.mask=0;
             s.viaCds=usingCdsUnits(now);
-            if(length==8 && fresh(now,Status) && (s.viaCds || fresh(now,Units))) {
+            if(length==8 && available(now,Status) && (s.viaCds || available(now,Units))) {
                 for(unsigned wheel=0;wheel<4;++wheel) {
                     unsigned raw=(unsigned(data[2*wheel])<<8)|data[2*wheel+1];
                     if(decode(i,raw,values[i][wheel])) s.mask|=1u<<wheel;
@@ -105,7 +129,7 @@ public:
     void apply(snapshot &out) const {
         out.valid&=~WHEEL_BITS;
         for(unsigned i=P;i<=T;++i) {
-            if(!fresh(out.time,i==P?Pressure:Temperature)) continue;
+            if(!available(out.time,i==P?Pressure:Temperature)) continue;
             for(unsigned wheel=0;wheel<4;++wheel)
                 if(slots[i].mask&(1u<<wheel)) put(&out,FL_P+2*wheel+i,values[i][wheel]);
         }
@@ -114,7 +138,7 @@ public:
 private:
     enum { P,T,U,S,Count };
     struct Slot {
-        uint64_t at=0;
+        uint64_t at=0,gap=0;
         unsigned reports=0,mask=0;
         bool viaCds=false;
     };

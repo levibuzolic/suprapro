@@ -56,3 +56,7 @@ Compare `requests`, `gateway`, `most`, `no_route` and `busy` with `valid_gateway
 `diag.gaps_under_50ms` counts Manager request starts less than 50 ms apart. `diag.min_gap_ms` is the shortest observed interval between starts. Compare actual boost, RPM, pedal and pressure rates and gaps across similar sessions. A short minimum gap alone cannot establish a sustained sample rate.
 
 `tyres.units` still counts C1F reports. `tyres.cds_units` counts iDrive configuration events including invalid ones. `tyres.cds_active` and `tyres.status_fresh` reflect conditions at capture. `tyres.wheels_seen` counts distinct usable fields across the session. Confirm each corner against iDrive even if all eight appear.
+
+## Build 21 tyre report gaps
+
+`tyres.status_fresh` retains the 3.5-second threshold. `tyres.status_available` includes usable status through 30 seconds. The `tyres.status_gap_ms`, `tyres.units_gap_ms`, `tyres.pressure_gap_ms` and `tyres.temperature_gap_ms` metrics measure the longest interval between successive reports of each kind, including unusable reports. A zero can mean fewer than two reports. Gaps exclude the time before the first and after the last report. Wheel sensors can update less frequently than the messages carrying their values.

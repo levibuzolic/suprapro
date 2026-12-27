@@ -38,6 +38,7 @@ inline void drawTyres(Canvas &out,const snapshot &s,const Settings &opts,const T
         const bool config=row.id==Tyres::Units && tyres.usingCdsUnits(s.time);
         const unsigned count=config?tyres.cdsUnitReports():tyres.count(row.id);
         const uint64_t age=config?tyres.cdsUnitsAge(s.time):tyres.age(s.time,row.id);
+        const bool usable=config || tyres.available(s.time,row.id);
         const bool fresh=config || tyres.fresh(s.time,row.id);
         if(config) snprintf(buf,sizeof buf,"CDS");
         else snprintf(buf,sizeof buf,"%03X",row.id);
@@ -53,11 +54,14 @@ inline void drawTyres(Canvas &out,const snapshot &s,const Settings &opts,const T
             for(int wheel=0;wheel<4;wheel++) if(!(s.valid&BIT(first+wheel*2))) partial=true;
         }
         const char *state=config?"Configured":!count?"Waiting":age>Tyres::MaxAgeMs?"Expired":
-                          !fresh?"Unavailable":partial?"Partial":"Fresh";
+                          !usable?"Unavailable":partial?"Partial":fresh?"Fresh":"Held";
         out.text(state,1234,y,20,!count?muted:fresh && !partial?green:amber,Right);
         y+=54;
     }
     out.box(570,351,664,1,divider);
-    out.text("Age tracks incoming reports. Wheel readings may be older.",570,380,18,muted);
+    const bool held=(!tyres.fresh(s.time,Tyres::Pressure) && tyres.available(s.time,Tyres::Pressure)) ||
+                    (!tyres.fresh(s.time,Tyres::Temperature) && tyres.available(s.time,Tyres::Temperature));
+    out.text(held?"Held readings expire after 30 s. Wheel readings may be older.":
+                  "Age tracks incoming reports. Wheel readings may be older.",570,380,18,muted);
 }
 }

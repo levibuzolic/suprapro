@@ -85,7 +85,7 @@ static void run(const char *rules,bool direct) {
     tyres.apply(s);
     if(direct) {
         assert((s.valid&WHEEL_BITS)==WHEEL_BITS && s.value[FL_P]==34.2 && s.value[RR_T]==44);
-        s.time=4501;
+        s.time=1000+Tyres::MaxAgeMs+1;
         tyres.apply(s);
         assert(!(s.valid&WHEEL_BITS));
     } else assert(!(s.valid&WHEEL_BITS));

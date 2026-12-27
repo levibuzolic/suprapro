@@ -150,6 +150,11 @@ struct Health {
         metric("tyres.cds_units",t.cdsUnitReports());
         metric("tyres.cds_active",t.usingCdsUnits(now));
         metric("tyres.status_fresh",t.fresh(now,Tyres::Status));
+        metric("tyres.status_available",t.available(now,Tyres::Status));
+        metric("tyres.status_gap_ms",t.maxGap(Tyres::Status));
+        metric("tyres.pressure_gap_ms",t.maxGap(Tyres::Pressure));
+        metric("tyres.temperature_gap_ms",t.maxGap(Tyres::Temperature));
+        metric("tyres.units_gap_ms",t.maxGap(Tyres::Units));
         metric("tyres.requested",t.requested); metric("tyres.sent",t.handedOff);
         metric("tyres.failed",t.failed); metric("tyres.other_source",t.otherSource);
         metric("tyres.wheels_seen",summary(now,"").wheels);
