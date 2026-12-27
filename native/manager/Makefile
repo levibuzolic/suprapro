@@ -9,7 +9,7 @@ flags := -std=c++11 -Wall -Wextra -Werror -O2 $(inc)
 obj := $(out)/demo-main.o
 -include $(out)/demo-main.d
 $(obj): native/manager/main.cpp $(out)/glyphs.inc | nbt-sdk-mod
-	$(NBT_MOD_CXX) $(NBT_MOD_CXXFLAGS) $(flags) -MMD -c $< -o $@
+	$(NBT_MOD_CXX) $(NBT_MOD_CXXFLAGS) $(flags) -MMD -MP -c $< -o $@
 $(out)/suprapro.so: $(obj) $(NBT_SDK_MOD_DEPS)
 	$(call nbt_module_link,$@,$(obj),MIT)
 
@@ -20,6 +20,6 @@ live: $(out)/suprapro-live
 $(out)/most_proto.o: native/telemetry/most_proto.c native/telemetry/most_proto.h | nbt-sdk-qnx
 	$(NBT_QNX_CC) $(NBT_QNX_CFLAGS) -O2 -c $< -o $@
 $(out)/live-main.o: native/manager/main.cpp native/manager/Makefile $(out)/glyphs.inc | nbt-sdk-qnx
-	$(NBT_QNX_CXX) $(NBT_QNX_CXXFLAGS) $(NBT_QNX_SDK_INC) $(flags) -DSUPRAPRO_LIVE -DSUPRAPRO_MOST -MMD -c $< -o $@
+	$(NBT_QNX_CXX) $(NBT_QNX_CXXFLAGS) $(NBT_QNX_SDK_INC) $(flags) -DSUPRAPRO_LIVE -DSUPRAPRO_MOST -MMD -MP -c $< -o $@
 $(out)/suprapro-live: $(out)/live-main.o $(out)/most_proto.o $(NBT_SDK_UI_QNX_LIBS)
 	$(call nbt_qnx_link,$@,$^,$(NBT_SDK_QNX_LDLIBS))

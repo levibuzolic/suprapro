@@ -86,7 +86,7 @@ inline void drawSession(Canvas &out,const View &v,const Session &stats) {
         metric(r.slowestMs,590,r.attempts);
     }
     out.box(668,356,568,1,divider);
-    snprintf(buf,sizeof buf,"%u of %u requests returned usable readings",valid,total);
+    snprintf(buf,sizeof buf,"%u / %u usable    /    AFR out of range   %u",valid,total,stats.afrOutOfRange);
     out.text(buf,668,382,17,muted);
 }
 

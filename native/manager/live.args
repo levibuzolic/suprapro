@@ -19,7 +19,7 @@ Display|1280 x 480
 --text
 Engine, motion, clutch, gear and tyre data. Optional parked DSC brake test. Close other dashboards first.
 --text
-Turn or tilt for pages. Press for data. On Travel, press to test while parked. Back exits.
+Turn for pages. Press for data. On Travel, press to test while parked. Back exits.
 --setting
 temperature|Temperature|celsius|celsius,fahrenheit
 --setting

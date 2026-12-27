@@ -114,7 +114,7 @@ Press again or leave Travel to stop. Expired speed, nonzero speed, an unsuccessf
 
 ### First dial turn
 
-Manager 0.43 can start without an absolute dial position. Its [decoder](https://github.com/NBTFoundry/manager/blob/v0.43.0/src/most/controller_feed.cpp#L95-L110) consumes the first position as a baseline. SupraPro cannot infer the missing direction. A horizontal tilt changes the page immediately and supplies the position on the E5 knob. Run `./tools/test-controller.sh` after packaging to reproduce both launch paths with the pinned Manager and SDK sources.
+Manager 0.43 can start without an absolute dial position. Its [decoder](https://github.com/NBTFoundry/manager/blob/v0.43.0/src/most/controller_feed.cpp#L95-L110) consumes the first position as a baseline. SupraPro cannot infer the missing direction. The tilt shortcut was removed because it did not fix the first rotary step. A reliable fix needs Manager to obtain the previous physical position before the first turn. Run `./tools/test-controller.sh` after packaging to reproduce both launch paths with the pinned Manager and SDK sources.
 
 ### Reading the diagnostics
 

@@ -11,6 +11,7 @@ struct Session {
         uint64_t lastValidSent=0;
     };
     Row row[CHANNELS]={};
+    unsigned afrOutOfRange=0;
     uint64_t start=0;
     bool started=false;
 
@@ -25,6 +26,8 @@ struct Session {
         const uint64_t elapsed=now>=sent?now-sent:0;
         if(elapsed>r.slowestMs) r.slowestMs=bounded(elapsed);
         if(result.status!=Diag::kOk || !result.valid || now<sent || elapsed>lifetime(ch)) {
+            if(ch==AFR && result.status==Diag::kOk && result.issue==Issue::OutOfRange)
+                ++afrOutOfRange;
             ++r.errors;
             return;
         }

@@ -1,6 +1,6 @@
 // Synthetic E5 controller reports through Manager's decoder, the SDK reader
 // and our page navigation. Only a local datagram socket pair is involved.
-#include "dial.h"
+#include "nbt/controller/input.hpp"
 #include "live_options.h"
 #include "nbt/most/controller_feed.hpp"
 #include <cassert>
@@ -24,7 +24,7 @@ struct Dashboard {
     static void dispatch(void *context,const nbt_controller_wire_state &,const nbt::controller::Event &e) {
         auto &dashboard=*static_cast<Dashboard *>(context);
         ++dashboard.events;
-        dashboard.nav.turn(dialSteps(e));
+        dashboard.nav.turn(e.rotation);
     }
 
     void poll() { input.poll(sockets[1],dispatch,this); }
@@ -76,12 +76,12 @@ void launch(int direction) {
     Dashboard fallback;
     unsigned tilt=direction>0?right:left;
     fallback.knob(centre,tilt);
-    assert(fallback.events==1 && fallback.nav.page==adjacent);
+    assert(fallback.events==1 && fallback.nav.page==OverviewPage);
     fallback.knob(centre,tilt);
     fallback.knob(centre);
-    assert(fallback.events==2 && fallback.nav.page==adjacent); // release only
+    assert(fallback.events==2 && fallback.nav.page==OverviewPage); // release only
     fallback.knob(centre-direction);
-    assert(fallback.events==3 && fallback.nav.page==OverviewPage);
+    assert(fallback.events==3 && fallback.nav.page==(direction>0?VectorPage:SprintPage));
 }
 }
 
@@ -94,5 +94,5 @@ int main() {
     mixed.knob(centre+2);
     mixed.knob(centre+2,right,true);
     assert(mixed.nav.page==GripPage); // pressing the knob does not also turn the page
-    puts("Manager 0.43: first turn needs a baseline. First left/right tilt changes page once.");
+    puts("Manager 0.43: first turn needs a baseline. Tilt alone leaves pages unchanged.");
 }

@@ -272,7 +272,13 @@ int main() {
     feeds.observe(6000,2,feedNames[6],R"({"gear":4})");
     feeds.observe(7000,3,feedNames[6],R"({"gear":1})");
     feeds.observe(7900,4,feedNames[6],R"({"gear":5})");
-    capture("live-manual.bgra",driving,ManualPage,Settings(),Session(),feeds);
+    Feeds switches;
+    switches.observe(7000,1,feedNames[5],R"({"clutchPedal":{"position":0}})");
+    switches.observe(7950,2,feedNames[5],R"({"clutchPedal":{"position":1}})");
+    for(unsigned n=1;n<=12;n++) switches.observe(6800+100*n,n,feedNames[6],R"({"gear":0})");
+    assert(switches.levels==2 && !switches.gearChanges && !switches.gearLabel());
+    capture("live-manual.bgra",driving,ManualPage,Settings(),Session(),switches);
+    assert(drawLive(pixels,driving,ManualPage,Settings(),Session(),feeds));
     Tyres tyres;
     const uint8_t units[]={0,0,0,1,0,0,0,3,0,0,0,0};
     const uint8_t status[]={0,0,0x20,0,0};
