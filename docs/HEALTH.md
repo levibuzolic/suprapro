@@ -26,6 +26,12 @@ python3 tools/health.py /path/to/suprapro-previous.tsv --json
 
 The [analyser](../tools/health.py) validates the version, record structure, timing, totals and 64 KiB size bound. It reports availability, successful sample rate, change counts, response latency, longest gaps, rejections, timeouts and next checks. Compare the Auto and Single sessions under similar conditions. A missing response alone does not establish that a sensor is unsupported.
 
+## Build 23 per-screen rates
+
+The Health strip names the last dashboard viewed. It shows valid engine samples per second for boost, RPM, accelerator and oil pressure. Pedal here measures the diagnostic request, even when the visible bar uses the faster iDrive feed. None of these rates measures display frames per second.
+
+For each visited screen the analyser includes time on screen, sample rates and longest gaps. JSON stores the results under `pages`. Intervals run between valid request starts in the same visit. Leaving and returning never joins two visits into one interval. A request spanning a page change counts in the overall report only. Time before the first sample or after the last is excluded from Hz. A pause between two valid readings on the same screen does count. Use the time on screen and sample totals alongside the rate. A dash means no measurable interval. Session reset leaves this launch history intact.
+
 ## Build 22 engine coverage
 
 The Health header covers the 21 engine measurements since launch. A measurement with at least one valid sample counts as observed, even if later samples fail. The three remaining counts also appear in the local analysis and JSON.

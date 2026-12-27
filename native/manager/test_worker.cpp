@@ -359,11 +359,8 @@ static void managed(Scenario scenario) {
     uint8_t wire[128];
     {
         if(scenario==Scenario::NoChannel) unsetenv("NBT_MOST_FD");
-        if(scenario==Scenario::ManagerOnly) {
-            const nbt_most_wire_entry gateway={0x5000,0x0500};
-            long n=nbt_most_wire_encode_registry(&gateway,1,wire,sizeof wire);
-            assert(n>0 && send(host.peer,wire,n,0)==n);
-        }
+        if(scenario==Scenario::ManagerOnly)
+            assert(!setenv("NBT_CDS_DIR",getenv("NBT_DATA_DIR"),1));
         Live app;
         app.start();
         if(scenario==Scenario::Disconnected) {
@@ -391,6 +388,21 @@ static void managed(Scenario scenario) {
             assert(poll(&pending,1,3500)==1);
             if(lock<0) { lock=reserve_gateway(); assert(lock>=0); }
             if(!count && scenario==Scenario::ManagerOnly) {
+                // All notifications arrive after the first SDK engine request
+                // began. Leave that request blocked across both frame draws.
+                const nbt_most_wire_entry gateway={0x5000,0x0500};
+                long len=nbt_most_wire_encode_registry(&gateway,1,wire,sizeof wire);
+                assert(len>0 && send(host.peer,wire,len,0)==len);
+                auto publish=[](const char *name,const char *event) {
+                    char path[1024];
+                    snprintf(path,sizeof path,"%s/nbt-bridge1-cds-%s",getenv("NBT_CDS_DIR"),name);
+                    if(!event) { assert(!unlink(path)); return; }
+                    FILE *f=fopen(path,"w");
+                    assert(f && fprintf(f,"%s\n",event)>0 && !fclose(f));
+                };
+                publish("vehicle.units",R"(1 {"units":{"airPressure":3,"temperature":1}})");
+                publish(feedNames[0],R"(1 {"acceleratorPedal":{"position":55}})");
+                assert(app.draw(pixels));
                 // A separate Vehicle service remains available. Reject both
                 // gateway Gets as an older Manager would, without touching DME.
                 for(auto f:{Tyres::Pressure,Tyres::Temperature}) {
@@ -403,6 +415,22 @@ static void managed(Scenario scenario) {
                     n=nbt_most_wire_encode_result(&denied,wire,sizeof wire);
                     assert(n>0 && send(host.peer,wire,n,0)==n);
                 }
+                auto notify=[&](uint16_t id,const uint8_t *bytes,size_t size) {
+                    nbt_most_wire_message msg={};
+                    msg.src=0x5000; msg.fblock=5; msg.fkt=id; msg.op=0xc;
+                    msg.data=bytes; msg.length=size;
+                    long n=nbt_most_wire_encode_message(NBT_MOST_WIRE_MESSAGE,&msg,wire,sizeof wire);
+                    assert(n>0 && send(host.peer,wire,n,0)==n);
+                };
+                const uint8_t status[]={0,0,0x20,0,0},pressure[]={1,86,1,84,1,94,1,92},temp[]={0,72,0,74,0,81,0,84};
+                notify(Tyres::Status,status,sizeof status);
+                notify(Tyres::Pressure,pressure,sizeof pressure);
+                notify(Tyres::Temperature,temp,sizeof temp);
+                publish(feedNames[0],R"(2 {"acceleratorPedal":{"position":75}})");
+                assert(app.draw(pixels));
+                publish(feedNames[0],nullptr);
+                publish("vehicle.units",nullptr);
+                unsetenv("NBT_CDS_DIR");
             }
             pollfd direct={host.peer,POLLIN,0};
             assert(!poll(&direct,1,0));
@@ -472,6 +500,8 @@ int main(int argc,char **argv) {
     snprintf(idlePath,sizeof idlePath,"%s/suprapro-idle.tsv",argv[1]);
     assert(!rename(path,idlePath)); // preserve an Overview report for the offline analyser
     managed(Scenario::ManagerOnly);
+    snprintf(idlePath,sizeof idlePath,"%s/suprapro-independent.tsv",argv[1]);
+    assert(!rename(path,idlePath));
     managed(Scenario::NoChannel);
     managed(Scenario::Disconnected);
     alarm(20);

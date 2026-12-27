@@ -96,6 +96,18 @@ static void replay(unsigned latency) {
 }
 
 static void recovery() {
+    // The left edge of the first dashboard tab is the tightest footer.
+    Telemetry engine;
+    for(const char *status:{"Waiting for engine","DME connected","Reconnecting"}) {
+        View v=engine.view(0);
+        v.status=status;
+        Canvas canvas(pixels);
+        liveFooter(canvas,v,OverviewPage,TravelTest{},false);
+        assert(!canvas.missingGlyph);
+        for(int y=428;y<Height;++y)
+            for(int x=LiveTabLeft-8;x<LiveTabLeft;++x)
+                assert(pixels[y*Width+x]==surface);
+    }
     Schedule worker;
     assert(worker.retry(Diag::kNoChannel) && worker.retry(Diag::kNoChannel));
     assert(worker.retry(Diag::kOk));
@@ -182,7 +194,29 @@ static void healthDetails(Diag &diag) {
         assert(report.find(std::string("metric\t")+key+"\n")!=std::string::npos);
 }
 
+static void pageTiming() {
+    Health h;
+    h.begin(100,OverviewPage,true);
+    const Reading ok{Diag::kOk,27,true};
+    h.sample(BOOST,100,120,ok);
+    h.sample(BOOST,225,245,ok);
+    h.switchTo(300,CoolingPage);
+    h.sample(BOOST,290,310,ok); // spans the page change
+    h.sample(BOOST,320,340,ok);
+    h.sample(BOOST,550,570,{Diag::kTimeout});
+    h.sample(BOOST,820,840,ok);
+    h.switchTo(900,OverviewPage);
+    h.sample(BOOST,920,940,ok);
+    h.sample(BOOST,1045,1065,ok);
+    const auto &overview=h.refresh[OverviewPage][0],&cooling=h.refresh[CoolingPage][0];
+    assert(overview.valid==4 && overview.intervals==2 && overview.hz()==8. && overview.maxGapMs==125);
+    assert(cooling.valid==2 && cooling.hz()==2. && cooling.maxGapMs==500);
+    assert(h.durationMs(OverviewPage,1100)==400 && h.durationMs(CoolingPage,1100)==600);
+    assert(h.row[BOOST].valid==7 && !h.refresh[CoolingPage][1].hz());
+}
+
 int main() {
+    pageTiming();
     assert(replyPause(10,10)==50 && replyPause(10,35)==25 && replyPause(10,100)==20);
     for(unsigned ms:{0u,25u,50u,75u,100u,150u,300u}) replay(ms);
     recovery();
@@ -468,6 +502,7 @@ int main() {
     View timed=sessionData.view(30050);
     HealthView h;
     h.state="Saved locally";
+    h.hz[0]=8.18; h.hz[1]=8.12; h.hz[2]=4.25; h.hz[3]=1.83;
     h.core=10; h.detail=8; h.feeds=6; h.wheels=0;
     h.untested=1; h.unavailable=1; h.unsupported=1;
     h.attempts=594; h.valid=558; h.meanMs=42; h.maxMs=501;
@@ -513,6 +548,8 @@ int main() {
     capture("live-partial.bgra",partial);
     capture("live-signals.bgra",partial,SignalsPage);
     assert(!data.view(7000).s.valid);
+    capture("live-waiting.bgra",Telemetry().view(1000));
+    capture("live-reconnecting.bgra",data.view(7000),SignalsPage);
     data.update(BOOST,7000,9000,exchange(diag,BOOST,30000));
     assert(!data.view(9000).peak.valid);
     data.update(BOOST,30500,30501,exchange(diag,BOOST,12800));

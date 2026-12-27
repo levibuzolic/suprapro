@@ -92,6 +92,14 @@ Run the [parked checklist](parked-test.md) with ignition on. A temporary MOST co
 
 A busy gateway yields for 300 ms and preserves samples only until their normal expiry. Timeouts back off the affected identifier for five seconds without an extra two-second global pause. Channel errors allow two retries at least two seconds apart. Access refusal or cancellation still stops the engine worker immediately. If the Manager descriptor remains closed, exit and relaunch the app.
 
+### Build 23 connection and refresh rates
+
+The footer shows **Waiting for engine** before the first usable engine reading, **DME connected** while any engine reading is fresh and **Reconnecting** once they all expire. These are data states. They cannot tell whether the engine is running or why the ECU stopped responding. Explicit access, gateway and channel errors remain visible. Signals shows individual failures.
+
+Manager keeps the normal two-second core request budget. Two consecutive core timeouts add one second of rest, then further timeouts add two seconds each. A valid reply after repeated timeouts releases the affected channels for normal scheduling. There is no special wake or keep-alive command. Manager mode services tyre messages and iDrive events in the display loop even while a diagnostic request is pending. Direct MOST keeps one worker for its shared socket.
+
+Health shows four diagnostic sample rates for the last dashboard. The [local report](HEALTH.md) includes each visited page. No changes to grants, installation identity or settings. The next [parked check](parked-test.md) covers recovery, independent tyre reports, sustained rates, AFR and pump readings.
+
 ### Build 22 background readings
 
 With Manager on a responsive gateway, SupraPro aims to check all nine extra identifiers within a minute and revisit each after at least 45 seconds. The ten readings include separate pump speed and current from a shared reply. A visible Cooling or Fuel page keeps its normal schedule. Core and visible requests take priority. If no suitable gap opens, the background check waits. Direct MOST and the opt-in Travel test never perform background reads.

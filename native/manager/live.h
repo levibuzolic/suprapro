@@ -211,7 +211,9 @@ class Live {
     Diag manager;
     nbt::app::CarData cds;
 
-    bool haveCds=false;
+    bool haveCds=false,haveVehicle=false;
+    VehicleUnits vehicleUnits;
+    MostReader::Snapshot network{};
 #else
     Diag diag;
 #endif
@@ -221,7 +223,6 @@ class Live {
     bool running=false,stop=false;
     Session session;
     TravelTest travel;
-    Tyres wheels;
     const LiveOptions options=LiveOptions::load();
     Navigation nav{options.first,options.advanced};
     Drive drive;
@@ -248,8 +249,9 @@ class Live {
         const uint64_t now=nbt::app::monotonic_ms();
         Health copy=audit;
         copy.background=aux.stats;
+        const auto transport=network;
         pthread_mutex_unlock(&mutex);
-        bool ok=report.save(copy,diag.tyres,diag,now,ended);
+        bool ok=report.save(copy,transport.tyres,transport,now,ended);
         pthread_mutex_lock(&mutex);
         fileState=ok?"Saved locally":"Write failed";
         pthread_mutex_unlock(&mutex);
@@ -263,7 +265,6 @@ class Live {
     void poll() {
         Schedule schedule;
 #ifdef SUPRAPRO_MOST
-        VehicleUnits vehicleUnits;
         bool allowDetail=false;
         pthread_mutex_lock(&mutex);
         audit.worker=true;
@@ -272,21 +273,22 @@ class Live {
         for(;;) {
             uint64_t sent=nbt::app::monotonic_ms();
             unsigned pause=RequestGap;
-            bool testing=false,fast=false;
+            bool testing=false,fast=false,waiting=false;
             const scalar *extra=nullptr;
 #ifdef SUPRAPRO_MOST
             pthread_mutex_lock(&mutex);
             const bool managed=audit.manager.active();
-            fast=managed && audit.manager.fast();
+            waiting=managed && schedule.waiting(sent);
+            fast=managed && !waiting && audit.manager.fast();
             testing=!stop && !managed && travel.ready(data,sent);
-            if(!stop && !testing && allowDetail && (nav.page==CoolingPage || nav.page==FuelPage)
+            if(!stop && !waiting && !testing && allowDetail && (nav.page==CoolingPage || nav.page==FuelPage)
                && data.view(sent).fresh)
                 extra=aux.next(sent,nav.page==CoolingPage,nav.page==FuelPage);
             MostReader::Batch batch;
             pthread_mutex_unlock(&mutex);
-            if(haveCds) vehicleUnits.poll(cds,diag.tyres,sent);
+            if(!managed && haveCds) vehicleUnits.poll(cds,diag.tyres,sent);
 #endif
-            const scalar *r=testing?nullptr:extra?extra:schedule.next(sent,fast);
+            const scalar *r=(testing || waiting)?nullptr:extra?extra:schedule.next(sent,fast);
             if(fast && !r) pause=schedule.idlePause(sent);
 #ifdef SUPRAPRO_MOST
             const uint64_t deadline=sent+pause;
@@ -313,7 +315,6 @@ class Live {
                 if(managed) {
                     // Manager reserves the shared loopback lease. Wrapping the
                     // SDK request in reserve_gateway() would block our own host.
-                    if(!probe) diag.serviceTyres();
                     managerStart=nbt::app::monotonic_ms();
                     reading=probe?readInstrument(manager,*r,BackgroundTimeout):readInstrument(manager,*r);
                     route=manager.last_via();
@@ -336,7 +337,7 @@ class Live {
                 if(reading.status==Diag::kOk) pause=replyPause(sent,received);
                 pthread_mutex_lock(&mutex);
 #ifdef SUPRAPRO_MOST
-                wheels=diag.tyres;
+                if(!managed) network=diag.snapshot();
                 if(managed) pause=audit.manager.record(reading,route,r->channel,managerStart,received);
                 if(probe) pause=backgroundPause(pause,received,deadline);
                 if(!managed && route==Diag::kViaNone) {
@@ -385,6 +386,9 @@ class Live {
                 if(testing) travel.accept(data,sent,received,reading);
                 else {
                     schedule.complete(r->channel,sent,received,reading);
+#ifdef SUPRAPRO_MOST
+                    if(managed) schedule.managerResult(r->channel,received,reading);
+#endif
                     session.update(r->channel,sent,received,reading);
                     data.update(r->channel,sent,received,reading,route);
                 }
@@ -437,6 +441,7 @@ public:
 #endif
         bool ready=diag.init();
 #ifdef SUPRAPRO_MOST
+        haveVehicle=ready;
         if(!ready) audit.manager.coreResult(Diag::kNoChannel);
         if(audit.manager.active()) {
             useManager();
@@ -475,7 +480,20 @@ public:
         pthread_mutex_lock(&mutex);
         Session stats=session;
         TravelTest test=travel;
-        Tyres tyres=wheels;
+        Tyres tyres;
+#ifdef SUPRAPRO_MOST
+        // Manager owns the separate engine descriptor. After handoff the
+        // worker never touches the MOST socket again. Service Vehicle on
+        // each frame even during a diagnostic timeout or recovery pause.
+        if(haveVehicle && audit.manager.active()) {
+            pthread_mutex_unlock(&mutex);
+            if(haveCds) vehicleUnits.poll(cds,diag.tyres,nbt::app::monotonic_ms());
+            diag.serviceTyres(); // bounded MSG_DONTWAIT drain and rate-limited empty Gets
+            pthread_mutex_lock(&mutex);
+            network=diag.snapshot();
+        }
+        tyres=network.tyres;
+#endif
         View view=data.view(nbt::app::monotonic_ms());
         aux.apply(view.s,&view.info);
         pthread_mutex_unlock(&mutex);
@@ -498,7 +516,12 @@ public:
         HealthView healthView;
         pthread_mutex_lock(&mutex);
         audit.observe(feeds,dashboard.s,view.fresh);
-        if(nav.page==HealthPage) healthView=audit.summary(view.s.time,fileState);
+        if(nav.page==HealthPage) {
+            healthView=audit.summary(view.s.time,fileState);
+            healthView.dashboard=liveNames[nav.dashboard];
+            static_assert(RefreshCount==sizeof healthView.hz/sizeof *healthView.hz,"Check Health rate labels");
+            for(unsigned i=0;i<RefreshCount;++i) healthView.hz[i]=audit.refresh[nav.dashboard][i].hz();
+        }
         pthread_mutex_unlock(&mutex);
         return drawLive(pixels,(nav.page<FeedsPage || nav.page==TyresPage)?dashboard:view,
                         nav.page,options.units,stats,feeds,trace,test,tyres,options.overviewTyres,drive,options.advanced,healthView);

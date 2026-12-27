@@ -280,10 +280,20 @@ private:
     }
 
 public:
-    Tyres tyres; // Updated on the request worker only.
+    // The direct diagnostic worker owns this socket until the one-way
+    // switch to Manager, then the display loop handles Vehicle reports.
+    Tyres tyres;
 
-    // Worker-only snapshot. Repeated writes do not reset the counters.
-    void writeHealth(FILE *f) const {
+    struct Snapshot {
+        Health health;
+        Tyres tyres;
+        void writeHealth(FILE *f) const { writeCounters(f,health,tyres); }
+    };
+    Snapshot snapshot() const { return {health,tyres}; }
+    void writeHealth(FILE *f) const { writeCounters(f,health,tyres); }
+
+private:
+    static void writeCounters(FILE *f,const Health &health,const Tyres &tyres) {
         if(!f) return;
         auto metric=[&](const char *name,unsigned n) {
             fprintf(f,"metric\tmost.%s\t%u\n",name,n);
@@ -315,6 +325,7 @@ public:
         health.tyre.write(f,"tyre");
     }
 
+public:
     bool init() {
         const char *s=getenv("NBT_MOST_FD");
         fd=s && !strcmp(s,"6")?6:-1;

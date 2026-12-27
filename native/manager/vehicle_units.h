@@ -5,7 +5,7 @@
 
 namespace suprapro {
 
-// Read on the same worker as MOST. Units are configuration events, not
+// Read by the owner of the MOST socket. Units are configuration events, not
 // sensor heartbeats. Re-reading the same SDK file must not refresh them.
 class VehicleUnits {
     uint64_t next=0,last=0;

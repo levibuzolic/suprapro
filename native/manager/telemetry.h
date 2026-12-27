@@ -90,6 +90,31 @@ struct Schedule {
     uint64_t due[CHANNELS]={},last[CHANNELS]={},seen=0;
     unsigned cost[InstrumentCount]={},roundTrip=0;
 
+    // Manager already gives each normal core read two seconds. After two
+    // consecutive timeouts, leave the engine alone between attempts without
+    // blocking the worker or sending special probes. Never gate other feeds.
+    unsigned timeouts=0;
+    uint64_t timedOut=0,resumeAt=0;
+    bool waiting(uint64_t now) const { return now<resumeAt; }
+    void managerResult(unsigned ch,uint64_t received,const Reading &r) {
+        if(r.status==Diag::kTimeout) {
+            timedOut|=BIT(ch);
+            if(timeouts<3) ++timeouts;
+            if(timeouts>=2) resumeAt=received+(timeouts==2?1000:2000);
+            return;
+        }
+        // Once back, release only this outage's timeout penalties. Preserve
+        // sensor minimums and leave single misses and rejected signals alone.
+        if(timeouts>=2 && r.status==Diag::kOk && r.valid) {
+            for(unsigned id:instruments) {
+                if(id==ch || !(timedOut&BIT(id))) continue;
+                due[id]=last[id]+instrument(id)->interval;
+            }
+        }
+        timeouts=0;
+        timedOut=resumeAt=0;
+    }
+
     // Fast gateways can service every due channel before another is due.
     // Sleep to the next deadline instead of adding an empty 50 ms turn.
     unsigned idlePause(uint64_t now) const {
@@ -160,7 +185,7 @@ struct View {
     snapshot s={};
     BoostHistory peak;
     const char *status;
-    explicit View(uint64_t now):peak(now),status("Waiting for DME") { s.time=now; }
+    explicit View(uint64_t now):peak(now),status("Waiting for engine") { s.time=now; }
 };
 
 struct Telemetry {
@@ -170,6 +195,7 @@ struct Telemetry {
     snapshot current={};
     Diagnostics info;
     const char *problem=nullptr;
+    bool connectedOnce=false;
 
     void update(unsigned ch,uint64_t sent,uint64_t now,Reading result,Diag::Via via=Diag::kViaNone) {
         info.route=via;
@@ -184,7 +210,7 @@ struct Telemetry {
             info.sampled&=~BIT(ch);
             info.invalid|=BIT(ch);
             info.issue[ch]=result.issue==Issue::NoMatch?Issue::NoMatch:Issue::Timeout;
-            problem="No response";
+            problem=nullptr;
             return;
         case Diag::kNoRoute: problem="No gateway"; break;
         case Diag::kNoChannel: problem="No diagnostics channel"; break;
@@ -201,6 +227,7 @@ struct Telemetry {
             info.sampled|=BIT(ch);
             info.at[ch]=sent;
             if(now-sent<=lifetime(ch)) {
+                connectedOnce=true;
                 put(&current,ch,result.value);
                 if(ch==BOOST) {
                     history[cursor]={sent,result.value};
@@ -229,9 +256,10 @@ struct Telemetry {
         if(v.s.valid&BIT(BOOST))
             for(unsigned i=0;i<count;i++) v.peak.sample(history[i].at,history[i].psi);
         if(problem) v.status=problem;
-        else if(v.fresh) v.status=v.fresh==InstrumentCount?"DME connected":"Partial data";
-        else if(info.sampled) v.status="Stale data";
-        else if(info.invalid) v.status="No valid readings";
+        // One usable engine sample is enough. A missing AFR, a delayed
+        // temperature, or a fresh iDrive event cannot change this state.
+        else if(v.fresh) v.status="DME connected";
+        else if(connectedOnce) v.status="Reconnecting";
         return v;
     }
 };

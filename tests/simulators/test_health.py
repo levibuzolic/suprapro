@@ -85,6 +85,50 @@ class HealthTest(unittest.TestCase):
         self.assertIsNone(report["sensors"]["oil"]["hz"])
         self.assertIsNone(report["sensors"]["coolant"]["valid_pct"])
 
+    def test_refresh_combines_only_intervals_from_same_visit(self):
+        durations = ("metric\tpage.overview_ms\t1400", "metric\tpage.fuel_ms\t600")
+        self.assertFalse(health.analyse(fixture(BASE, *durations))["pages"])
+        def row(page, valid, intervals, span, gap):
+            return (f"metric\trefresh.{page}.rpm.valid\t{valid}",
+                    f"metric\trefresh.{page}.rpm.intervals\t{intervals}",
+                    f"metric\trefresh.{page}.rpm.span_ms\t{span}",
+                    f"metric\trefresh.{page}.rpm.max_gap_ms\t{gap}")
+        def report(*metrics):
+            return health.analyse(fixture(BASE, *durations, "metric\trefresh.version\t1", *metrics))
+        # Three samples across two visits, only one same-visit interval.
+        result = report(*row("overview", 3, 1, 400, 400))
+        overview = result["pages"]["overview"]
+        self.assertEqual(overview["duration_ms"], 1400)
+        self.assertEqual(overview["sensors"]["rpm"]["hz"], 2.5)
+        self.assertEqual(result["sensors"]["rpm"]["hz"], 2)
+        self.assertIsNone(result["pages"]["fuel"]["sensors"]["rpm"]["hz"])
+        text = "\n".join(health.render(result))
+        self.assertIn("Engine refresh by screen", text)
+        self.assertIn("2.50 / 400", text)
+        self.assertIn("Fuel", text)
+        for bad in (row("fuel", 3, 2, 700, 450), row("fuel", 2, 2, 350, 250),
+                    row("fuel", 2, 1, 200, 190), row("fuel", 1, 0, 10, 10),
+                    row("fuel", 3, 2, 0, 0), row("fuel", 1, 0, 0, 0)[:-1],
+                    row("other", 1, 0, 0, 0), ("metric\trefresh.overview.rpm.foo\t1",),
+                    (*row("overview", 2, 1, 150, 150), *row("fuel", 2, 1, 180, 180))):
+            with self.subTest(metrics=bad), self.assertRaises(health.InvalidReport):
+                report(*bad)
+
+    def test_full_refresh_report_fits_reader(self):
+        lines = ["metric\trefresh.version\t1"]
+        for i in range(150):
+            lines.append(f"metric\textra.{i}\t0")
+        for name in health.REFRESH:
+            lines.append(sensor(name, attempts=36, valid=36, last_valid_ms=1800, max_gap_ms=70))
+        for i in range(18):
+            lines.append(f"metric\tpage.p{i}_ms\t100")
+            for name in health.REFRESH:
+                for key, value in zip(health.COUNTERS, (2, 1, 30, 30)):
+                    lines.append(f"metric\trefresh.p{i}.{name}.{key}\t{value}")
+        raw = fixture(*lines)
+        self.assertLess(len(raw), health.MAX_BYTES)
+        self.assertEqual(len(health.analyse(raw)["pages"]), 18)
+
     def test_rejection_is_distinct_from_timeout(self):
         data = fixture(sensor("radiator", attempts=1, rejected=1, last_nrc=49),
                        sensor("afr", attempts=1, invalid=1),

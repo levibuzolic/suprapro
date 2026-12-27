@@ -67,12 +67,35 @@ struct HealthRow {
     }
 };
 
+// Engine sample timing on each page. Retain only aggregate intervals and
+// forget the previous sample when leaving a page, even on a return visit.
+static const HealthSensor refreshSensors[]={
+    {BOOST,"boost"},{RPM,"rpm"},{PEDAL,"accelerator"},{PRESSURE,"oil_pressure"}
+};
+constexpr unsigned RefreshCount=sizeof refreshSensors/sizeof *refreshSensors;
+struct PageRefresh {
+    unsigned valid=0,intervals=0;
+    uint64_t spanMs=0,maxGapMs=0;
+    double hz() const { return spanMs?1000.*intervals/spanMs:0.; }
+    void add(uint64_t sent,uint64_t &last) {
+        if(valid && last!=UINT64_MAX && sent>last) {
+            ++intervals;
+            spanMs+=sent-last;
+            if(sent-last>maxGapMs) maxGapMs=sent-last;
+        }
+        ++valid;
+        last=sent;
+    }
+};
+
 struct Health {
     ManagerPath manager;
     BackgroundStats background;
     uint64_t start=0,pageSince=0,pageMs[LivePages]={},wheelMask=0;
     LivePage page=OverviewPage;
     HealthRow row[CHANNELS]={};
+    PageRefresh refresh[LivePages][RefreshCount]={};
+    uint64_t lastOnPage[RefreshCount]={};
     unsigned events[7]={},levels=0,gearChanges=0;
     unsigned groups=0,misses=0,busy=0,leaseErrors=0,afrRange=0;
     unsigned afrZero=0,afrAllOnes=0,afrBelow=0,afrAbove=0,afrBadLength=0;
@@ -83,12 +106,18 @@ struct Health {
     void begin(uint64_t now,LivePage first,bool singles) {
         start=pageSince=now;
         page=first;
+        for(auto &last:lastOnPage) last=UINT64_MAX;
         single=singles;
     }
     void switchTo(uint64_t now,LivePage next) {
+        if(page==next) return;
+        for(auto &last:lastOnPage) last=UINT64_MAX;
         if(now>=pageSince) pageMs[page]+=now-pageSince;
         pageSince=now;
         page=next;
+    }
+    uint64_t durationMs(LivePage which,uint64_t now) const {
+        return pageMs[which]+(which==page && now>=pageSince?now-pageSince:0);
     }
     void observe(const Feeds &f,const snapshot &s,unsigned fresh) {
         wheelMask|=s.valid&WHEEL_BITS;
@@ -128,7 +157,13 @@ struct Health {
         }
         const unsigned limit=instrument(ch)?lifetime(ch):
             (ch==MANIFOLD || ch==RAIL_TARGET || ch==RAIL_ACTUAL)?2000:5000;
+        const unsigned before=row[ch].valid;
         row[ch].sample(sent-start,now-start,r,limit);
+        // An exchange that crossed a turn still belongs to the session.
+        if(row[ch].valid!=before && sent>=pageSince) {
+            for(unsigned i=0;i<RefreshCount;++i)
+                if(refreshSensors[i].ch==ch) refresh[page][i].add(sent,lastOnPage[i]);
+        }
         if(ch==TURBO_PUMP_ACTUAL) {
             Reading amps=r;
             amps.valid=r.valid && r.secondaryValid;
@@ -197,11 +232,23 @@ struct Health {
                              "feed.brake","feed.clutch","feed.gear"};
         for(unsigned i=0;i<7;++i) metric(names[i],events[i]);
         metric("clutch.distinct",levels); metric("gear.changes",gearChanges);
+        metric("refresh.version",1);
         for(int i=0;i<LivePages;++i) {
-            char key[48];
-            snprintf(key,sizeof key,"page.%s_ms",liveNames[i]);
-            for(char *p=key;*p;++p) if(*p>='A' && *p<='Z') *p+=32;
-            metric(key,pageMs[i]+(i==page && now>=pageSince?now-pageSince:0));
+            char name[24],key[64];
+            snprintf(name,sizeof name,"%s",liveNames[i]);
+            for(char *p=name;*p;++p) if(*p>='A' && *p<='Z') *p+=32;
+            snprintf(key,sizeof key,"page.%s_ms",name);
+            metric(key,durationMs(LivePage(i),now));
+            for(unsigned j=0;j<RefreshCount;++j) {
+                const auto &r=refresh[i][j];
+                if(!r.valid) continue;
+                auto field=[&](const char *suffix,uint64_t count) {
+                    snprintf(key,sizeof key,"refresh.%s.%s.%s",name,refreshSensors[j].name,suffix);
+                    metric(key,count);
+                };
+                field("valid",r.valid); field("intervals",r.intervals);
+                field("span_ms",r.spanMs); field("max_gap_ms",r.maxGapMs);
+            }
         }
         for(auto &s:healthSensors) {
             char key[64];

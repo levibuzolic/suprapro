@@ -4,16 +4,21 @@ import stat
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
-from health import availability, parse
+from health import availability, analyse
 
 
 def load(name):
     path = Path(sys.argv[1]) / f"suprapro-{name}.tsv"
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
-    m, sensors = parse(path.read_bytes())
+    report = analyse(path.read_bytes())
+    m, sensors = report["metrics"], report["sensors"]
+    if name == "idle":
+        boost = report["pages"]["overview"]["sensors"]["boost"]
+        assert boost["valid"] == sensors["boost"]["valid"]
+        assert boost["hz"] and boost["max_gap_ms"]
     assert m["ended"] and m["worker_started"]
     assert len(sensors) == 21
-    if name != "idle":
+    if name not in ("idle", "independent"):
         assert m["most.engine_requests"] and not m["background.attempts"]
     assert all(m["changes." + key] <= max(0, row["valid"] - 1)
                for key, row in sensors.items())
@@ -29,6 +34,13 @@ assert availability("afr", overview["afr"], idle) == "temporarily_unavailable"
 assert availability("radiator", overview["radiator"], idle) == "observed"
 assert availability("manifold", overview["manifold"], idle) == "untested"
 (Path(sys.argv[1]) / "suprapro-idle.tsv").unlink()
+
+blocked, _ = load("independent")
+assert blocked["diag.manager_only"] and not blocked["most.engine_requests"]
+assert blocked["tyres.requested"] == blocked["tyres.failed"] == 2
+assert blocked["tyres.cds_units"] == 1 and blocked["tyres.wheels_seen"] == 8
+assert blocked["feed.accelerator"] == 2
+(Path(sys.argv[1]) / "suprapro-independent.tsv").unlink()
 
 latest, singles = load("health")
 older, grouped = load("previous")

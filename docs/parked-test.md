@@ -1,10 +1,17 @@
-# Build 22 parked checks
+# Build 23 parked checks
 
-Keep the parking brake applied, close other diagnostic dashboards and leave the engine off. No driving or gear changes are required. Stop on any battery warning. If iDrive is already awake with ignition off, optionally note the initial Signals count. Do the main checks with ignition on.
+Keep the parking brake applied, close other diagnostic dashboards and start with the engine off. No driving or gear changes are required. Stop on any battery warning. If iDrive is already awake with ignition off, optionally note the initial Signals count. Do the main checks with ignition on.
 
 Use **Overview** as the opening page, **Auto** for Engine requests and **Standard** for Diagnostics. If Manager consumes the first turn, follow the highlighted name. With **Health reports → Local**, no photos are needed for telemetry. Note any visual or controller problems separately. Keep any vehicle identifiers out of shared images.
 
-## First launch
+## Connection and dashboard rates
+
+1. With the head unit already awake and Manager selected, launch SupraPro. Check the status at bottom left. **Waiting for engine** means there has been no fresh engine sample. Tyres and iDrive events can still arrive. Check Feeds and Tyres independently. No need to force a sleep cycle.
+2. During a later parked session outdoors with the engine running, keep Overview visible for at least 60 seconds after **DME connected** appears. Press the dial and turn right three times to Health. The bottom strip should say **Overview** and show four engine sample rates. If a signal has fewer than two usable readings on the same visit, expect a dash.
+3. Press to return. Turn left twice from Overview to Fuel, stay for 30 seconds, then turn left to Cooling for another 30 seconds. Reopen Health. The strip should now say **Cooling**. The file keeps both dashboards separately. Check AFR on Signals and pump feedback on Cooling. Some readings may remain unavailable at idle.
+4. If engine data naturally stops while the display is still on, check for **Reconnecting** after expiry and look for continuing tyre reports. Recovery should be automatic when fresh engine samples resume. Exit with Back to save the report.
+
+## Separate background coverage check
 
 1. Keep **Engine connection → Manager**. Check this last setting after upgrading. Existing choices persist. Engine requests Auto or Single uses individual reads in Manager mode.
 2. Leave **Overview** open for 60 seconds after readings appear. Press for Feeds, turn right twice to **Session** and compare boost and RPM gaps with the previous build. Turn right once more to **Health**. Check **Cooling & fuel** and the untested count before visiting those dashboards. A slow connection can defer some or all background checks.

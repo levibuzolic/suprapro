@@ -39,7 +39,7 @@ if $live; then
     c++ -ffp-contract=off -Wall -Wextra -Werror -std=c++11 -O2 -Inative/sport -Inative/telemetry -Iassets/generated -I"$out" \
         -I"$sdk/include" native/manager/test_session.cpp -o "$out/test-session"
     "$out/test-session"
-    for suite in drive auxiliary; do
+    for suite in drive auxiliary recovery; do
         c++ -ffp-contract=off -Wall -Wextra -Werror -std=c++11 -O2 -Inative/sport -Inative/telemetry -Iassets/generated -I"$out" \
             -I"$sdk/include" "native/manager/test_$suite.cpp" -o "$out/test-$suite"
         "$out/test-$suite"

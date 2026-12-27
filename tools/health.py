@@ -8,6 +8,10 @@ import stat
 import sys
 
 MAX_BYTES = 65536
+# Build 23 adds up to 18 pages x 4 measurements x 4 counters.
+MAX_METRICS = 512
+REFRESH = ("boost", "rpm", "accelerator", "oil_pressure")
+COUNTERS = ("valid", "intervals", "span_ms", "max_gap_ms")
 MAX_UINT = (1 << 64) - 1
 FIELDS = ("attempts valid timeouts no_match rejected last_nrc invalid late other "
           "mean_ms max_ms first_valid_ms last_valid_ms max_gap_ms").split()
@@ -39,7 +43,7 @@ def parse(raw):
         parts = line.split("\t")
         if len(parts) == 3 and parts[0] == "metric":
             key = parts[1]
-            if (len(metrics) >= 384 or key in metrics or
+            if (len(metrics) >= MAX_METRICS or key in metrics or
                     not re.fullmatch(r"[a-z][a-z0-9_.]{0,62}", key)):
                 raise InvalidReport("bad metric key, duplicate or too many metrics")
             metrics[key] = number(parts[2])
@@ -226,6 +230,41 @@ def rate(count, ms):
     return round(1000 * count / ms, 3) if ms else None
 
 
+def page_refresh(metrics, sensors):
+    """Pool intervals within each visit. Older reports have only page durations."""
+    if "refresh.version" not in metrics:
+        return {}
+    if metrics["refresh.version"] != 1:
+        raise InvalidReport("unknown refresh version")
+    pages = {}
+    totals = dict.fromkeys(REFRESH, 0)
+    for key, ms in metrics.items():
+        if key.startswith("page.") and key.endswith("_ms"):
+            pages[key[5:-3]] = {"duration_ms": ms, "sensors": {}}
+    if sum(page["duration_ms"] for page in pages.values()) > metrics["elapsed_ms"]:
+        raise InvalidReport("inconsistent page duration")
+    for key, value in metrics.items():
+        if key.startswith("refresh.") and key != "refresh.version":
+            parts = key.split(".")
+            if (len(parts) != 4 or parts[1] not in pages or parts[2] not in REFRESH or
+                    parts[3] not in COUNTERS):
+                raise InvalidReport("invalid page refresh field")
+            pages[parts[1]]["sensors"].setdefault(parts[2], {})[parts[3]] = value
+    for page in pages.values():
+        for name in REFRESH:
+            row = page["sensors"].setdefault(name, dict.fromkeys(COUNTERS, 0))
+            if len(row) != len(COUNTERS):
+                raise InvalidReport("missing page refresh field")
+            n, intervals, span, gap = (row[k] for k in COUNTERS)
+            totals[name] += n
+            if (totals[name] > sensors.get(name, {}).get("valid", 0) or
+                    intervals > max(0, n - 1) or span > page["duration_ms"] or
+                    gap > span or span < intervals or span > gap * intervals):
+                raise InvalidReport("inconsistent page refresh counters")
+            row["hz"] = rate(intervals, span)
+    return {k: v for k, v in pages.items() if v["duration_ms"]}
+
+
 def analyse(raw):
     metrics, sensors = parse(raw)
     for name, row in sensors.items():
@@ -242,7 +281,8 @@ def analyse(raw):
         "samples_per_second": rate(valid, metrics["elapsed_ms"]),
         "misses": {k: sum(row[k] for row in sensors.values()) for k in MISSES},
     }
-    return {"metrics": metrics, "sensors": sensors, "summary": summary, "hints": list(hints(metrics, sensors))}
+    return {"metrics": metrics, "sensors": sensors, "summary": summary,
+            "pages": page_refresh(metrics, sensors), "hints": list(hints(metrics, sensors))}
 
 
 def show(value):
@@ -275,6 +315,17 @@ def render(report):
         yield (f"{name:23} {ratio:>11} {show(row['valid_pct']):>6} {show(row['hz']):>6} "
                f"{latency:>13} {show(gap):>8}   {row['outcome']}" + ("    " + ", ".join(detail) if detail else ""))
     yield ""
+    if report["pages"]:
+        yield "Engine refresh by screen    Hz / longest gap in ms    Separate visits exclude time away."
+        yield f"{'Screen':12} {'Seconds':>8}" + "".join(f"{k:>17}" for k in ("Boost", "RPM", "Accelerator", "Oil pressure"))
+        for page, stats in report["pages"].items():
+            line = f"{page.title():12} {stats['duration_ms']/1000:>8.2f}"
+            for name in REFRESH:
+                row = stats["sensors"][name]
+                pair = f"{row['hz']:.2f} / {row['max_gap_ms']}" if row["intervals"] else "–"
+                line += f"{pair:>17}"
+            yield line
+        yield ""
     ranked = sorted(total["misses"].items(), key=lambda p: -p[1])
     yield "Misses    " + (", ".join(f"{key} {n}" for key, n in ranked if n) or "none recorded")
     for prefix in ("signals", "page", "group", "lease", "most", "diag", "tyres", "feed", "clutch", "gear",
