@@ -20,7 +20,7 @@ Run `./tools/build-manager.sh --gallery` after a shared design change and review
 
 ## Live overview fixtures
 
-Build 16 has eleven dashboards and a separate diagnostics group. Signals and Session describe the eleven core engine measurements. These fixtures use the native telemetry renderer and **synthetic** DME replies from host tests. The host test adds the amber simulation label. The live executable contains no fixture data.
+Build 17 has eleven dashboards and a separate diagnostics group. Signals and Session describe the eleven core engine measurements. These fixtures use the native telemetry renderer and **synthetic** DME replies from host tests. The host test adds the amber simulation label. The live executable contains no fixture data.
 
 - [All eleven channels available](live.png) shows the sampled boost peak, RPM, engine data, speed and pedal.
 - [Sprint](live-sprint.png) uses the same readings with a tachometer, central speed and five-second G trail.
@@ -40,6 +40,7 @@ Build 16 has eleven dashboards and a separate diagnostics group. Signals and Ses
 ### Diagnostics and display states
 
 - [Feeds](live-feeds.png) compares iDrive events, ages and raw brake contact. The simulation label replaces the dial hint in these captures.
+- [Health](live-health.png) summarises sample coverage, timing, misses and [report status](../../HEALTH.md) since launch. Session reset leaves these counts intact.
 - [Session](live-session.png) shows a 30-second synthetic run. The out-of-range counter remains visible after AFR recovers and clears on Session reset.
 - [Mixed units](live-units.png) shows °F, mph, boost in bar on a 25 PSI scale and oil pressure in kPa.
 - [Partial readings](live-partial.png) shows expired or rejected signals as dashes while fresh temperatures and oil pressure remain visible.

@@ -56,7 +56,12 @@ if $live; then
     "$out/test-most"
     c++ -DSUPRAPRO_MOST -ffp-contract=off -Wall -Wextra -Werror -std=c++11 -O2 -pthread -Inative/sport -Inative/telemetry -Iassets/generated -I"$out" \
         -I"$sdk/include" native/manager/test_worker.cpp "$out/most-host.o" "$sdk/src/"{clock,car_data,readers/bridge_hold,readers/most_wire}.cpp -o "$out/test-worker"
-    "$out/test-worker"
+    reports=$(mktemp -d "$PWD/$out/health.XXXXXX")
+    "$out/test-worker" "$reports"
+    "$python" -B native/manager/test_reports.py "$reports"
+    unlink "$reports/suprapro-health.tsv"
+    unlink "$reports/suprapro-previous.tsv"
+    rmdir "$reports"
     "$python" native/manager/gallery.py "$out" "${1:-}" --live
     "$make_cmd" -s -j4 -f native/manager/Makefile live
     file "$out/suprapro-live"

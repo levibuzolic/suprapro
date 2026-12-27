@@ -1,6 +1,6 @@
 # Dashboard gallery
 
-These **1280 × 480** frames come from the [Mac preview](../../desktop/README.md) one second into the same simulated drive unless noted. Open an image at full size to inspect the type, tick marks and edges. Sport and Lab use simulated data. The separate [Manager gallery](manager/README.md) covers the demo and the live renderer, including Cooling, Fuel, Drive and Vector’s directional history. The upstream SupraLink release uses the original dashboard.
+These **1280 × 480** frames come from the [Mac preview](../../desktop/README.md) one second into the same simulated drive unless noted. Open an image at full size to inspect the type, tick marks and edges. Sport and Lab use simulated data. The separate [Manager gallery](manager/README.md) covers the demo and the live renderer, including Cooling, Fuel, Drive, Vector’s directional history and the [Health screen](manager/README.md#diagnostics-and-display-states). The upstream SupraLink release uses the original dashboard.
 
 [Sport](#sport) · [Lab](#lab) · [Original screens](#original-screens) · [Display modes](#display-modes) · [Settings and data states](#settings-and-data-states)
 

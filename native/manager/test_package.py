@@ -76,6 +76,10 @@ class PackageTest(unittest.TestCase):
         detail = detail.replace(b"signals,session", b"signals,session,cooling,fuel")
         detail += b"setting=requests|Engine requests|auto|auto,single\nsetting=diagnostics|Diagnostics|standard|standard,extended\n"
         manifest_fields(detail, "live", 16)
+        health = detail.replace(b"build-16", b"build-17").replace(b"sequence=16", b"sequence=17")
+        manifest_fields(health + b"setting=reports|Health reports|local|local,off\n", "live", 17)
+        with self.assertRaises(ValueError):
+            manifest_fields(health, "live", 17)
         for wrong in (b"standard|standard", b"extended|standard,extended"):
             with self.assertRaises(ValueError):
                 manifest_fields(detail.replace(b"standard|standard,extended", wrong), "live", 16)

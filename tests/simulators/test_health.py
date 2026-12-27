@@ -1,0 +1,129 @@
+"""Synthetic, local-only tests for the offline health reader."""
+import importlib.util
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+
+SCRIPT = Path(__file__).resolve().parents[2] / "tools/health.py"
+SPEC = importlib.util.spec_from_file_location("supra_health", SCRIPT)
+health = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(health)
+
+
+def sensor(name, **values):
+    # Independent version 1 field order so the tests detect schema drift.
+    fields = ("attempts valid timeouts no_match rejected last_nrc invalid late other "
+              "mean_ms max_ms first_valid_ms last_valid_ms max_gap_ms").split()
+    return "sensor\t" + name + "\t" + "\t".join(str(values.get(k, 0)) for k in fields)
+
+
+BASE = sensor("rpm", attempts=5, valid=3, timeouts=1, late=1, mean_ms=100,
+              max_ms=500, first_valid_ms=100, last_valid_ms=1100, max_gap_ms=600)
+
+
+def fixture(*rows):
+    return ("\n".join(("suprapro-health\t1", "metric\telapsed_ms\t2000",
+                       "metric\tended\t1", *rows, "end")) + "\n").encode()
+
+
+class HealthTest(unittest.TestCase):
+    def test_reliability_and_active_interval(self):
+        report = health.analyse(fixture(BASE, sensor("oil", attempts=1, valid=1),
+                                        sensor("coolant"), "metric\tfuture.field\t42"))
+        self.assertEqual(report["metrics"]["future.field"], 42)
+        self.assertEqual(report["summary"]["observed"], 2)
+        self.assertEqual(report["summary"]["untested"], 1)
+        self.assertEqual(report["summary"]["samples_per_second"], 2)
+        self.assertEqual(report["summary"]["misses"]["late"], 1)
+        rpm = report["sensors"]["rpm"]
+        self.assertEqual((rpm["valid_pct"], rpm["hz"], rpm["max_gap_ms"]), (60, 2, 600))
+        self.assertEqual(rpm["outcome"], "Intermittent")
+        self.assertIsNone(report["sensors"]["oil"]["hz"])
+        self.assertIsNone(report["sensors"]["coolant"]["valid_pct"])
+
+    def test_rejection_is_distinct_from_timeout(self):
+        data = fixture(sensor("radiator", attempts=1, rejected=1, last_nrc=49),
+                       sensor("afr", attempts=1, invalid=1),
+                       sensor("rail_target", attempts=1, rejected=1, last_nrc=17),
+                       sensor("turbo_pump_target", attempts=1, rejected=1, last_nrc=34),
+                       sensor("manifold", attempts=1, timeouts=1), sensor("fuel_temp"))
+        text = "\n".join(health.render(health.analyse(data)))
+        for marker in ("NRC 0x31", "Service unsupported in this session", "Conditions not met",
+                       "Timeout, support unknown", "Not tested", "Unverified", "Check AFR"):
+            self.assertIn(marker, text)
+
+    def test_advice_and_incomplete_session(self):
+        data = fixture(BASE, "metric\tpage.cooling_ms\t1200", "metric\tlease.busy\t1",
+                       "metric\tmost.engine_ack_timeout\t2", "metric\tgroup.fallback\t1",
+                       "metric\ttyres.sent\t8", "metric\tfeed.clutch\t11",
+                       *(f"metric\ttyres.{k}\t0" for k in health.WHEELS))
+        text = "\n".join(health.render(health.analyse(data.replace(b"ended\t1", b"ended\t0"))))
+        for marker in ("Coverage incomplete on Cooling", "Open Fuel", "contention", "acknowledgement",
+                       "fell back", "zero reports", "clutch 11", "before normal exit"):
+            self.assertIn(marker, text)
+
+    def test_worker_and_feed_availability(self):
+        data = fixture(sensor("rpm"), "metric\tworker_started\t0", "metric\tcar_data_open\t0",
+                       "metric\tpage.cooling_ms\t0", "metric\ttyres.requested\t0")
+        text = "\n".join(health.analyse(data)["hints"])
+        self.assertIn("worker did not start", text)
+        self.assertIn("car data did not open", text)
+        self.assertNotIn("Open Cooling", text)
+        self.assertNotIn("No tyre requests", text)
+
+    def test_outages_and_switch_levels(self):
+        data = fixture(BASE, "metric\tsignals.lost\t2", "metric\tsignals.recovered\t1",
+                       "metric\tfeed.clutch\t150", "metric\tclutch.distinct\t2",
+                       "metric\tfeed.gear\t200", "metric\tgear.changes\t0")
+        text = "\n".join(health.render(health.analyse(data)))
+        self.assertIn("No recovery recorded", text)
+        self.assertIn("Treat as a switch", text)
+        self.assertIn("without code changes", text)
+        changed = data.replace(b"recovered\t1", b"recovered\t2").replace(b"changes\t0", b"changes\t1")
+        hints = "\n".join(health.analyse(changed)["hints"])
+        self.assertIn("after each outage", hints)
+        self.assertIn("mapping remains unverified", hints)
+
+    def test_reject_bad_records(self):
+        base = fixture(BASE)
+        for data in (fixture(), base[:-4], base + b"extra\n", base.replace(b"\t1\n", b"\t2\n"),
+                     base.replace(b"elapsed_ms", b"other"), base.replace(b"ended", b"other"),
+                     fixture(BASE, BASE), fixture(BASE, "metric\tended\t1"),
+                     fixture(BASE, "metric\tunsafe key\t1"), fixture(BASE, "metric\tx\t-1"),
+                     fixture(BASE, "metric\tx\t18446744073709551616"), fixture(BASE, "bad\tkey"),
+                     fixture(BASE, "metric\ttyres.wheels_seen\t9"), fixture(BASE + "\t0"),
+                     fixture(sensor("rpm", valid=1)), fixture(sensor("wrong.name")),
+                     fixture(sensor("rpm", attempts=1, valid=1, first_valid_ms=1, last_valid_ms=2)),
+                     fixture(sensor("rpm", attempts=1, valid=1, first_valid_ms=3000, last_valid_ms=3000)),
+                     fixture(sensor("rpm", attempts=1, rejected=1, last_nrc=256)),
+                     fixture(*(sensor(f"s{i}") for i in range(129))),
+                     b"\xff" + base, base + b"x" * health.MAX_BYTES):
+            with self.subTest(size=len(data)):
+                with self.assertRaises(health.InvalidReport):
+                    health.analyse(data)
+
+    def test_cli_json_and_rejection_privacy(self):
+        with tempfile.TemporaryDirectory() as directory:
+            file = Path(directory) / "private-name.tsv"
+            args = [sys.executable, "-B", str(SCRIPT), str(file), "--json"]
+            file.write_bytes(fixture(BASE))
+            run = subprocess.run(args, capture_output=True, check=True)
+            self.assertEqual(json.loads(run.stdout)["sensors"]["rpm"]["valid"], 3)
+            for raw in (fixture(BASE, "metric\tsecret!\t1"), b"secret" * 12000, None):
+                if raw is None:
+                    file.unlink()
+                else:
+                    file.write_bytes(raw)
+                run = subprocess.run(args, capture_output=True)
+                self.assertEqual(run.returncode, 2)
+                self.assertFalse(run.stdout)
+                self.assertNotIn(b"secret", run.stderr)
+                self.assertNotIn(b"private-name", run.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

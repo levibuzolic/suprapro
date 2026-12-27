@@ -1,8 +1,8 @@
-# Build 16 parked checks
+# Build 17 parked checks
 
 Keep the parking brake applied, close other diagnostic dashboards and leave the engine off. No driving or gear changes are required. Stop on any battery warning. If iDrive is already awake with ignition off, optionally note the initial Signals count. Do the main checks with ignition on.
 
-Use **Overview** as the opening page, **Auto** for Engine requests and **Standard** for Diagnostics. If Manager consumes the first turn, follow the highlighted name. A photo of each page is enough. Keep any vehicle identifiers out of shared images.
+Use **Overview** as the opening page, **Auto** for Engine requests and **Standard** for Diagnostics. If Manager consumes the first turn, follow the highlighted name. With **Health reports → Local**, no photos are needed for telemetry. Note any visual or controller problems separately. Keep any vehicle identifiers out of shared images.
 
 ## Main dashboards
 
@@ -17,7 +17,8 @@ Press the dial from any dashboard to enter **Feeds**. Count the following turns 
 
 1. **Signals**, right once. Note the fresh count, last request time, bottom-left status and AFR state. If all readings are absent, wait 15 seconds on this page and check again.
 2. **Session**, right twice. Photograph the Auto, Fallback or Single status and group counters before resetting. Press once to reset timing statistics and wait 30 seconds. Compare boost, RPM and oil pressure gaps, misses and AFR out-of-range count. Fallback remains active across a counter reset.
-3. **Tyres**, left once. Wait ten seconds and photograph the header plus all four rows. Requests counts messages queued to Manager. Sent counts Manager handoffs, Failed indicates local or relay errors and Other source counts messages from a different address. Check whether counts increase after engine data returns.
-4. Press on Tyres to return to the dashboard. Confirm Drive peaks survived the Session reset. Back exits.
+3. **Health**, right three times. Look for **Saved locally**. Counts represent distinct measurements seen since launch. A write failure or missing folder should be noted before leaving.
+4. **Tyres**, left once. Wait ten seconds and photograph the header plus all four rows. Requests counts messages queued to Manager. Sent counts Manager handoffs, Failed indicates local or relay errors and Other source counts messages from a different address. Check whether counts increase after engine data returns.
+5. Press on Tyres to return to the dashboard. Confirm Drive peaks survived the Session reset. Exit with Back to finalise the [private report](HEALTH.md). Collect the latest and previous files before launching a third time.
 
 For a comparison, stop SupraPro, select **Engine requests → Single** in Manager and repeat the 30-second Session check under the same conditions. Restore Auto afterwards. Skip Manual and Travel this round.

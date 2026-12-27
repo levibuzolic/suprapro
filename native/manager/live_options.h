@@ -4,8 +4,8 @@
 #include <cstring>
 
 namespace suprapro {
-enum LivePage { OverviewPage, SprintPage, GripPage, ApexPage, OrbitPage, ShiftPage, TracePage, VectorPage, CoolingPage, FuelPage, DrivePage, FeedsPage, SignalsPage, SessionPage, TyresPage, ManualPage, TravelPage, LivePages };
-const char *const liveNames[]={"Overview","Sprint","Grip","Apex","Orbit","Shift","Trace","Vector","Cooling","Fuel","Drive","Feeds","Signals","Session","Tyres","Manual","Travel"};
+enum LivePage { OverviewPage, SprintPage, GripPage, ApexPage, OrbitPage, ShiftPage, TracePage, VectorPage, CoolingPage, FuelPage, DrivePage, FeedsPage, SignalsPage, SessionPage, HealthPage, TyresPage, ManualPage, TravelPage, LivePages };
+const char *const liveNames[]={"Overview","Sprint","Grip","Apex","Orbit","Shift","Trace","Vector","Cooling","Fuel","Drive","Feeds","Signals","Session","Health","Tyres","Manual","Travel"};
 static_assert(sizeof liveNames/sizeof liveNames[0]==LivePages,"Missing Live page");
 
 enum { LiveTabWidth=80, LiveTabLeft=(1280-FeedsPage*LiveTabWidth)/2 };
@@ -30,7 +30,7 @@ struct Navigation {
 struct LiveOptions {
     sport::Settings units;
     LivePage first=OverviewPage;
-    bool overviewTyres=false,advanced=false,grouped=true;
+    bool overviewTyres=false,advanced=false,grouped=true,reports=true;
 
     static bool selected(const char *key,const char *value) {
         const char *setting=std::getenv(key);
@@ -41,6 +41,7 @@ struct LiveOptions {
     }
     static LiveOptions load() {
         LiveOptions o;
+        o.reports=!selected("NBT_SETTING_REPORTS","off");
         o.advanced=selected("NBT_SETTING_DIAGNOSTICS","extended");
         o.grouped=!selected("NBT_SETTING_REQUESTS","single");
         if(selected("NBT_SETTING_FIRST","cooling")) o.first=CoolingPage;

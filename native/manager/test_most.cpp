@@ -7,6 +7,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <initializer_list>
+#include <map>
+#include <string>
 #include <poll.h>
 #include <sys/socket.h>
 #include <thread>
@@ -293,6 +295,92 @@ static void batchChecks() {
     }
 }
 
+// Assert an exact public schema, including zero rows. No address, payload,
+// channel name or sample value may be appended to the TSV report.
+using Metrics=std::map<std::string,unsigned>;
+static Metrics health(const MostReader &reader) {
+    FILE *f=tmpfile();
+    assert(f);
+    reader.writeHealth(f);
+    rewind(f);
+    Metrics values;
+    char line[128],key[64],digits[16];
+    while(fgets(line,sizeof line,f)) {
+        int consumed=0;
+        assert(sscanf(line,"metric\tmost.%63[a-z_]\t%15[0-9]%n",key,digits,&consumed)==2);
+        assert(!strcmp(line+consumed,"\n"));
+        unsigned value=unsigned(strtoul(digits,nullptr,10));
+        assert(values.emplace(key,value).second);
+        const auto expected=std::string("metric\tmost.")+key+"\t"+std::to_string(value)+"\n";
+        assert(line==expected);
+    }
+    assert(!ferror(f));
+    fclose(f);
+    return values;
+}
+
+static void healthChecks() {
+    MostReader reader;
+    Metrics expected;
+    for(auto key:{"link_changes","link_up","link_detached","link_registering","link_refused",
+                  "link_comm_lost","host_dropped","registry_updates","tyre_route_changes",
+                  "tyre_other_source","tyre_reports","tyre_errors","engine_reply_timeout",
+                  "engine_ack_timeout","engine_no_match","engine_rejected","engine_invalid","engine_valid"})
+        expected[key]=0;
+    for(auto prefix:{"engine_","tyre_"})
+        for(auto key:{"requests","failures","sent","not_allowed","bad_request","not_up","no_destination",
+                      "send_failed","busy","local_error"})
+            expected[std::string(prefix)+key]=0;
+    assert(health(reader)==expected && reader.init());
+
+    uint8_t wire[128];
+    for(unsigned link:{NBT_MOST_LINK_DETACHED,NBT_MOST_LINK_REGISTERING,NBT_MOST_LINK_REFUSED,
+                       NBT_MOST_LINK_REGISTERING,NBT_MOST_LINK_UP,NBT_MOST_LINK_UP}) {
+        const nbt_most_wire_state state={uint8_t(link),0x402,8};
+        sendRecord(wire,nbt_most_wire_encode_state(&state,wire,sizeof wire));
+    }
+    const nbt_most_wire_entry route={0x401,0x0500};
+    sendRecord(wire,nbt_most_wire_encode_registry(&route,1,wire,sizeof wire));
+    exchange(reader,RPM,[&](uint32_t id) {
+        for(auto code:{NBT_MOST_SENT,NBT_MOST_NOT_UP,NBT_MOST_NO_DESTINATION,NBT_MOST_BUSY}) {
+            nbt_most_wire_message get;
+            ssize_t n=recv(peer,wire,sizeof wire,0);
+            assert(n>0 && !nbt_most_wire_decode_message(wire,n,&get));
+            assert(get.fblock==5 && (get.request&0x80000000u));
+            result(get.request,code);
+        }
+        result(id+1,NBT_MOST_SEND_FAILED); // Ignore another request's result.
+        result(id,NBT_MOST_SENT);
+        report({0xf0,0x63,0x71,1,15,11,0x12,0,5,0x62,0x48,7,0x18,0x1a});
+    });
+    expected["link_changes"]=4;
+    expected["link_detached"]=expected["link_up"]=expected["link_refused"]=1;
+    expected["link_registering"]=2;
+    expected["host_dropped"]=8;
+    expected["registry_updates"]=expected["tyre_route_changes"]=1;
+    expected["tyre_requests"]=4;
+    expected["tyre_failures"]=3;
+    expected["tyre_not_up"]=expected["tyre_sent"]=expected["tyre_no_destination"]=expected["tyre_busy"]=1;
+    expected["engine_requests"]=expected["engine_sent"]=expected["engine_valid"]=1;
+    assert(health(reader)==expected);
+    // Remove the vehicle before the next requests. A timeout without a
+    // Manager send acknowledgement is distinct from an unanswered send.
+    sendRecord(wire,nbt_most_wire_encode_registry(nullptr,0,wire,sizeof wire));
+    for(auto code:{NBT_MOST_NOT_ALLOWED,NBT_MOST_BAD_REQUEST,NBT_MOST_NOT_UP,
+                   NBT_MOST_NO_DESTINATION,NBT_MOST_SEND_FAILED,NBT_MOST_BUSY})
+        exchange(reader,BOOST,[&](uint32_t id){ result(id,code); });
+    auto timeout=exchangeRequest(0x12,0x5890,[&]{return reader.read(*auxiliaryInstrument(RADIATOR));},
+                                 [](uint32_t){});
+    assert(timeout.status==Diag::kTimeout);
+    expected["registry_updates"]=expected["tyre_route_changes"]=2;
+    expected["engine_requests"]=8;
+    expected["engine_failures"]=7;
+    expected["engine_not_allowed"]=expected["engine_bad_request"]=expected["engine_not_up"]=1;
+    expected["engine_no_destination"]=expected["engine_send_failed"]=expected["engine_busy"]=1;
+    expected["engine_ack_timeout"]=1;
+    assert(health(reader)==expected);
+}
+
 static void linkDown() {
     const nbt_most_wire_state state={NBT_MOST_LINK_COMM_LOST,0,0};
     uint8_t wire[32];
@@ -370,6 +458,11 @@ static void activeTyres() {
         linkDown();
     });
     assert(lost.status==Diag::kNoRoute && !reader.tyres.fresh(nbt::app::monotonic_ms(),Tyres::Units));
+    auto counts=health(reader);
+    assert(counts.at("link_comm_lost")==2 && counts.at("link_changes")==2);
+    assert(counts.at("tyre_reports")==6 && counts.at("tyre_errors")==1);
+    assert(counts.at("engine_requests")==2 && counts.at("engine_failures")==1);
+    assert(!counts.at("engine_reply_timeout")); // Chassis timeout excluded.
 }
 
 // Isolate the AFR eligibility boundary without relying on other channels' order.
@@ -506,6 +599,7 @@ int main() {
     auxiliaryChecks();
     batchChecks();
     activeTyres();
+    healthChecks();
     Schedule retry;
     retry.complete(AFR,1000,3000,{Diag::kTimeout});
     assert(retry.next(3050) && retry.due[AFR]==8000);
@@ -514,7 +608,13 @@ int main() {
     data.update(BOOST,3060,3061,{Diag::kBusy});
     assert(data.view(3061).fresh==1 && !data.view(4001).fresh);
     brakeChecks();
+    auto before=health(reader);
     afrRecovery(reader);
+    auto after=health(reader);
+    assert(after.at("engine_no_match")==before.at("engine_no_match")+1);
+    assert(after.at("engine_reply_timeout")==before.at("engine_reply_timeout")+1);
+    assert(after.at("engine_rejected")==before.at("engine_rejected")+1);
+    assert(after.at("engine_invalid")==before.at("engine_invalid")+5);
     auto start=std::chrono::steady_clock::now();
     auto stopped=exchange(reader,RPM,[&](uint32_t id) {
         result(id,NBT_MOST_SENT);

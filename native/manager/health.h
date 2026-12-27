@@ -1,0 +1,212 @@
+#pragma once
+#include "telemetry.h"
+#include "tyres.h"
+#include "feeds.h"
+#include "live_options.h"
+#include "live_health.h"
+#include <cerrno>
+#include <cstdio>
+#include <cstdlib>
+#include <fcntl.h>
+#include <unistd.h>
+
+namespace suprapro {
+// Explicit schema. No sensor values, payloads, absolute times or identifiers
+// from the vehicle are retained. One row per measurement, including siblings
+// from a single successful group or pump feedback reply.
+struct HealthSensor { unsigned ch; const char *name; };
+static const HealthSensor healthSensors[]={
+    {BOOST,"boost"},{RPM,"rpm"},{OIL,"oil"},{PRESSURE,"oil_pressure"},
+    {COOLANT,"coolant"},{TRANS,"gearbox"},{INTAKE,"intake"},{AFR,"afr"},
+    {SPEED,"speed"},{PEDAL,"accelerator"},{OUTSIDE,"outside"},
+    {RADIATOR,"radiator"},{RADIATOR_FAN_REQUEST,"fan_request"},
+    {TURBO_PUMP_ACTUAL,"turbo_pump_actual"},{TURBO_PUMP_CURRENT,"turbo_pump_current"},
+    {TURBO_PUMP_TARGET,"turbo_pump_target"},{MANIFOLD,"manifold"},
+    {RAIL_ACTUAL,"rail_actual"},{RAIL_TARGET,"rail_target"},
+    {PRE_THROTTLE,"pre_throttle"},{FUEL_TEMP,"fuel_temp"}
+};
+
+struct HealthRow {
+    double previous=0; // memory only, never serialized
+    unsigned changes=0;
+    unsigned attempts=0,valid=0,timeouts=0,noMatch=0,rejected=0,nrc=0,invalid=0,late=0,other=0;
+    uint64_t total=0,slowest=0,first=0,last=0,gap=0;
+    void sample(uint64_t sent,uint64_t received,const Reading &r,unsigned limit) {
+        if(r.status==Diag::kCancelled) return;
+        ++attempts;
+        const uint64_t ms=received-sent;
+        total+=ms;
+        if(ms>slowest) slowest=ms;
+        if(r.status==Diag::kTimeout) {
+            if(r.issue==Issue::NoMatch) ++noMatch;
+            else ++timeouts;
+        } else if(r.status!=Diag::kOk) ++other;
+        else if(r.issue==Issue::Rejected) {
+            ++rejected;
+            nrc=r.negativeCode>0?unsigned(r.negativeCode):0;
+        } else if(!r.valid) ++invalid;
+        else if(ms>limit) ++late;
+        else {
+            if(!valid) first=sent;
+            else if(sent-last>gap) gap=sent-last;
+            if(valid && r.value!=previous) ++changes;
+            previous=r.value;
+            last=sent;
+            ++valid;
+        }
+    }
+    void write(FILE *f,const char *name) const {
+        fprintf(f,"sensor\t%s\t%u\t%u\t%u\t%u\t%u\t%u\t%u\t%u\t%u",name,attempts,
+                valid,timeouts,noMatch,rejected,nrc,invalid,late,other);
+        for(uint64_t n:{attempts?total/attempts:0,slowest,first,last,gap})
+            fprintf(f,"\t%llu",(unsigned long long)n);
+        fprintf(f,"\n");
+    }
+};
+
+struct Health {
+    uint64_t start=0,pageSince=0,pageMs[LivePages]={},wheelMask=0;
+    LivePage page=OverviewPage;
+    HealthRow row[CHANNELS]={};
+    unsigned events[7]={},levels=0,gearChanges=0;
+    unsigned groups=0,misses=0,busy=0,leaseErrors=0,afrRange=0;
+    unsigned trips=0,recovered=0;
+    bool hadSignal=false,lost=false,single=false,fallback=false;
+    bool cds=false,worker=false;
+    void begin(uint64_t now,LivePage first,bool singles) {
+        start=pageSince=now;
+        page=first;
+        single=singles;
+    }
+    void switchTo(uint64_t now,LivePage next) {
+        if(now>=pageSince) pageMs[page]+=now-pageSince;
+        pageSince=now;
+        page=next;
+    }
+    void observe(const Feeds &f,const snapshot &s,unsigned fresh) {
+        wheelMask|=s.valid&WHEEL_BITS;
+        for(int i=0;i<7;++i) events[i]=f.samples(feedNames[i]);
+        levels=f.levels;
+        gearChanges=f.gearChanges;
+        if(fresh) {
+            if(lost) ++recovered;
+            lost=false;
+            hadSignal=true;
+        } else if(hadSignal && !lost) {
+            ++trips;
+            lost=true;
+        }
+    }
+    void sample(unsigned ch,uint64_t sent,uint64_t now,const Reading &r) {
+        if(sent<start || now<sent) return;
+        if(ch==AFR && r.issue==Issue::OutOfRange) ++afrRange;
+        const unsigned limit=instrument(ch)?lifetime(ch):
+            (ch==MANIFOLD || ch==RAIL_TARGET || ch==RAIL_ACTUAL)?2000:5000;
+        row[ch].sample(sent-start,now-start,r,limit);
+        if(ch==TURBO_PUMP_ACTUAL) {
+            Reading amps=r;
+            amps.valid=r.valid && r.secondaryValid;
+            amps.value=r.secondary;
+            row[TURBO_PUMP_CURRENT].sample(sent-start,now-start,amps,limit);
+        }
+    }
+    HealthView summary(uint64_t now,const char *state) const {
+        HealthView h;
+        h.state=state;
+        h.seconds=unsigned((now-start)/1000);
+        h.groups=groups; h.misses=misses; h.busy=busy;
+        uint64_t total=0;
+        for(auto &s:healthSensors) {
+            auto &r=row[s.ch];
+            if(r.valid) { if(instrument(s.ch)) ++h.core; else ++h.detail; }
+            h.attempts+=r.attempts;
+            h.valid+=r.valid;
+            h.timeouts+=r.timeouts;
+            h.rejected+=r.rejected;
+            if(r.slowest>h.maxMs) h.maxMs=unsigned(r.slowest);
+            total+=r.total;
+        }
+        if(h.attempts) h.meanMs=unsigned(total/h.attempts);
+        for(auto count:events) if(count) ++h.feeds;
+        for(uint64_t bits=wheelMask;bits;bits&=bits-1) ++h.wheels;
+        return h;
+    }
+    void write(FILE *f,uint64_t now,bool ended,const Tyres &t) const {
+        fprintf(f,"suprapro-health\t1\n");
+        auto metric=[&](const char *key,uint64_t count) {
+            fprintf(f,"metric\t%s\t%llu\n",key,(unsigned long long)count);
+        };
+        metric("elapsed_ms",now-start); metric("ended",ended);
+        metric("worker_started",worker); metric("car_data_open",cds);
+        metric("signals.lost",trips); metric("signals.recovered",recovered);
+        metric("lease.busy",busy); metric("lease.error",leaseErrors);
+        metric("group.success",groups); metric("group.failed",misses);
+        metric("group.fallback",fallback); metric("group.single",single);
+        metric("afr.out_of_range",afrRange);
+        metric("tyres.units",t.count(Tyres::Units)); metric("tyres.status",t.count(Tyres::Status));
+        metric("tyres.pressure",t.count(Tyres::Pressure)); metric("tyres.temperature",t.count(Tyres::Temperature));
+        metric("tyres.requested",t.requested); metric("tyres.sent",t.handedOff);
+        metric("tyres.failed",t.failed); metric("tyres.other_source",t.otherSource);
+        metric("tyres.wheels_seen",summary(now,"").wheels);
+        const char *names[]={"feed.accelerator","feed.rpm","feed.speed","feed.acceleration",
+                             "feed.brake","feed.clutch","feed.gear"};
+        for(unsigned i=0;i<7;++i) metric(names[i],events[i]);
+        metric("clutch.distinct",levels); metric("gear.changes",gearChanges);
+        for(int i=0;i<LivePages;++i) {
+            char key[48];
+            snprintf(key,sizeof key,"page.%s_ms",liveNames[i]);
+            for(char *p=key;*p;++p) if(*p>='A' && *p<='Z') *p+=32;
+            metric(key,pageMs[i]+(i==page && now>=pageSince?now-pageSince:0));
+        }
+        for(auto &s:healthSensors) {
+            char key[64];
+            snprintf(key,sizeof key,"changes.%s",s.name);
+            metric(key,row[s.ch].changes);
+            row[s.ch].write(f,s.name);
+        }
+    }
+};
+
+// Worker-owned until join. One temporary file in Manager's private app
+// directory. A failed write never replaces a complete report.
+struct ReportFile {
+    char latest[512]={},previous[512]={},temp[512]={};
+    bool rotated=false;
+    uint64_t due=0;
+    bool init(const char *dir,uint64_t now) {
+        if(!dir || *dir!='/') return false;
+        auto path=[&](char *out,const char *name) {
+            int n=snprintf(out,sizeof latest,"%s/suprapro-%s.tsv",dir,name);
+            return n>0 && size_t(n)<sizeof latest;
+        };
+        if(!path(previous,"previous") || !path(temp,"writing") || !path(latest,"health")) {
+            latest[0]=0;
+            return false;
+        }
+        due=now+5000;
+        return true;
+    }
+    template<class Reader>
+    bool save(const Health &snapshot,const Tyres &t,const Reader &reader,uint64_t now,bool ended) {
+        if(!latest[0]) return false;
+        due=now+30000;
+        if(unlink(temp) && errno!=ENOENT) return false;
+        int fd=open(temp,O_WRONLY|O_CREAT|O_EXCL,0600);
+        if(fd<0) return false;
+        FILE *f=fdopen(fd,"w");
+        if(!f) { close(fd); unlink(temp); return false; }
+        snapshot.write(f,now,ended,t);
+        reader.writeHealth(f);
+        fprintf(f,"end\n");
+        bool ok=fflush(f)==0 && !ferror(f);
+        if(fclose(f)) ok=false;
+        if(ok && !rotated) {
+            if(rename(latest,previous) && errno!=ENOENT) ok=false;
+            else rotated=true;
+        }
+        if(ok && !rename(temp,latest)) return true;
+        unlink(temp);
+        return false;
+    }
+};
+}

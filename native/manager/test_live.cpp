@@ -36,8 +36,8 @@ static void capture(const char *path,const View &v,LivePage page=OverviewPage,
                     const Settings &opts=Settings(),const Session &stats=Session(),
                     const Feeds &feeds=Feeds(),const LiveTrace &trace=LiveTrace(),
                     const TravelTest &test=TravelTest(),const Tyres &tyres=Tyres(),
-                    bool overviewTyres=false,const Drive &drive=Drive()) {
-    assert(drawLive(pixels,v,page,opts,stats,feeds,trace,test,tyres,overviewTyres,drive));
+                    bool overviewTyres=false,const Drive &drive=Drive(),const HealthView &h=HealthView()) {
+    assert(drawLive(pixels,v,page,opts,stats,feeds,trace,test,tyres,overviewTyres,drive,false,h));
     Canvas canvas(pixels);
     canvas.box(1090,427,190,53,surface);
     canvas.text("SIMULATED",1256,453,18,amber,Right);
@@ -139,7 +139,7 @@ int main() {
     recovery();
     alarm(10);
     unsetenv("NBT_DIAG_FD");
-    for(auto key:{"NBT_SETTING_REQUESTS","NBT_SETTING_DIAGNOSTICS","NBT_SETTING_FIRST","NBT_SETTING_SPEED","NBT_SETTING_TEMPERATURE",
+    for(auto key:{"NBT_SETTING_REPORTS","NBT_SETTING_REQUESTS","NBT_SETTING_DIAGNOSTICS","NBT_SETTING_FIRST","NBT_SETTING_SPEED","NBT_SETTING_TEMPERATURE",
                   "NBT_SETTING_TYRES","NBT_SETTING_OVERVIEW","NBT_SETTING_OIL","NBT_SETTING_BOOST","NBT_SETTING_BOOST_MAX"}) unsetenv(key);
     auto defaults=LiveOptions::load();
     assert(defaults.first==OverviewPage && defaults.units.temperature==Celsius &&
@@ -154,7 +154,7 @@ int main() {
     missing.turn(-1);
     missing.press();
     for(int i=0;i<ManualPage-FeedsPage;i++) {
-        assert(missing.draw(pixels) && pixels[427*Width+340+150*i]==red);
+        assert(missing.draw(pixels) && pixels[427*Width+265+150*i]==red);
         missing.turn(1);
     }
     missing.press();
@@ -375,6 +375,12 @@ int main() {
         sent=received+RequestGap;
     }
     View timed=sessionData.view(30050);
+    HealthView h;
+    h.state="Saved locally";
+    h.core=10; h.detail=8; h.feeds=6; h.wheels=0;
+    h.attempts=594; h.valid=558; h.meanMs=42; h.maxMs=501;
+    h.timeouts=3; h.rejected=2; h.busy=0; h.groups=54; h.misses=1; h.seconds=45;
+    capture("live-health.bgra",timed,HealthPage,Settings(),stats,feeds,trace,TravelTest(),tyres,false,drive,h);
     stats.groups=54;
     capture("live-session.bgra",timed,SessionPage,Settings(),stats);
     {

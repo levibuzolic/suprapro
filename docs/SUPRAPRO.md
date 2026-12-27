@@ -45,8 +45,8 @@ Keep the RSA-3072 private key outside the checkout at `~/.local/share/SupraPro/s
 
 # For an existing key, skip generation and run only the desired package command.
 # Examples for a new installation. Increase the sequence for each update.
-./tools/package-manager.sh 16
-./tools/package-manager.sh --live 16
+./tools/package-manager.sh 17
+./tools/package-manager.sh --live 17
 ```
 
 The command rebuilds, checks the gallery, runs the [0.43.0 packager](https://github.com/NBTFoundry/manager/blob/v0.43.0/tools/package.py), and verifies the signature, manifest, digests, exact executable and presentation assets. It prints the package SHA-256 and the first 16 hex digits of the public key fingerprint. Only `SupraPro.pem` (public) and `SupraPro-demo-<sequence>.nbt` belong in `build/manager/transfer-<sequence>/`. A rebuild can produce a new digest because each package has a fresh package ID.
@@ -54,13 +54,13 @@ The command rebuilds, checks the gallery, runs the [0.43.0 packager](https://git
 ### Check a package without signing
 
 ```sh
-./tools/package-manager.sh --check 16
-./tools/package-manager.sh --check --live 16
+./tools/package-manager.sh --check 17
+./tools/package-manager.sh --check --live 17
 ```
 
 Both checks run the host tests, compare the gallery and build the ARM payload. The pinned packager assembles the assets and manifest in a temporary directory. The check examines the signature request and stops before signing. No developer key is needed and no transfer folder is created. Use `python3 -B native/manager/test_package.py` for just the identity, permission and inventory tests.
 
-Both apps use one SupraPro icon. `./tools/package-manager.sh --live 16` signs SupraPro version `build-16` with the local developer key and verifies the signed package. It writes `build/manager/transfer-live-16/SupraPro-16.nbt` and the public PEM. Check the exact app name, signer and permissions before any transfer. Packaging has no vehicle access.
+Both apps use one SupraPro icon. `./tools/package-manager.sh --live 17` signs SupraPro version `build-17` with the local developer key and verifies the signed package. It writes `build/manager/transfer-live-17/SupraPro-17.nbt` and the public PEM. Check the exact app name, signer and permissions before any transfer. Packaging has no vehicle access.
 
 ## Parked tests
 
@@ -72,7 +72,7 @@ Follow the [installation guide](INSTALL.md) to pair, install and launch. If test
 ./tools/build-manager.sh --live --check-gallery
 ```
 
-This builds **SupraPro** at `build/manager/suprapro-live`, an unsigned ARM QNX executable with eleven dashboards, four standard diagnostics pages and two optional pages. Turn the dial to switch pages and press Back to exit. It runs the host tests with the real SDK diagnostics client and synthetic replies over a local Unix socket pair. [All 24 fixture frames](gallery/manager/README.md#live-overview-fixtures) carry a host-only simulation label. The build does no signing, installation or vehicle I/O. The default packaging command still targets only the demo.
+This builds **SupraPro** at `build/manager/suprapro-live`, an unsigned ARM QNX executable with eleven dashboards, five standard diagnostics pages and two optional pages. Turn the dial to switch pages and press Back to exit. It runs the host tests with the real SDK diagnostics client and synthetic replies over a local Unix socket pair. [All 25 fixture frames](gallery/manager/README.md#live-overview-fixtures) carry a host-only simulation label. The build does no signing, installation or vehicle I/O. The default packaging command still targets only the demo.
 
 The [descriptor](../native/manager/live.args) retains the app ID `suprapro-live`. The first build used Manager’s diagnostics bridge with `12:read`. Since build 2, the [Manager MOST bridge](https://github.com/NBTFoundry/manager/blob/v0.43.0/docs/most-bridge.md) permits `rx:06.F0.050,tx:06.F0.050,ctl:06.F0`. Manager enforces the function boundary and its review includes command transmission. SupraPro limits requests to read-only engine data and the opt-in parked DSC test.
 
@@ -82,7 +82,7 @@ Feeds counts valid events seen by the display, so events between frames can be m
 
 The [reader](../native/manager/most_reader.h) reuses SupraLink’s [tunnel framing](../native/telemetry/most_proto.c) and [scalar decoders](../native/telemetry/dashboard.h). Normal polling uses eleven core DME identifiers, service `0x22` and ECU `0x12`. It acquires the same cooperative diagnostic lease as stock around each request. Use Back to exit fully before opening another dashboard. Health checks never start the reader. The live app never substitutes simulated data for missing signals.
 
-Since build 3, the reader accepts outer routing and padding variations while checking the inner routine, ECU, identifier, payload width and decoded value. The first sixteen request summaries log transport status and match counts without sensor values. A synthetic reply can reproduce a build 2 timeout. That alone cannot identify why a particular vehicle request timed out.
+Since build 3, the reader accepts outer routing and padding variations while checking the inner routine, ECU, identifier, payload width and decoded value. Build 17 replaces per-request console summaries with [local aggregate reports](HEALTH.md). A synthetic reply can reproduce a build 2 timeout. That alone cannot identify why a particular vehicle request timed out.
 
 <a id="live-5-parked-checks"></a>
 
@@ -92,7 +92,7 @@ Run the [parked checklist](parked-test.md) with ignition on. A temporary MOST co
 
 A busy gateway yields for 300 ms and preserves samples only until their normal expiry. Timeouts back off the affected identifier for five seconds without an extra two-second global pause. Channel errors allow two retries at least two seconds apart. Access refusal or cancellation still stops the engine worker immediately. If the Manager descriptor remains closed, exit and relaunch the app.
 
-### Build 16 parked checks
+### Build 17 parked checks
 
 Use the [combined checklist](parked-test.md). The [latest gallery](gallery/manager/README.md#live-overview-fixtures) uses synthetic data. The extra identifiers and grouped reads still need vehicle verification.
 
@@ -101,7 +101,7 @@ Use the [combined checklist](parked-test.md). The [latest gallery](gallery/manag
 - **Cooling** requests radiator outlet temperature, requested fan percentage, turbo pump feedback and target. Feedback supplies speed and current. Speed and target are raw until their scale is verified.
 - **Fuel** requests manifold pressure, actual and requested fuel rail pressure, pre-throttle temperature and fuel temperature. Rail pressures use the oil pressure unit. Boost and manifold use the boost unit. Each rail reading has its own age. Lambda comes from the same validated measurement as AFR.
 - **Polling** uses the existing MOST function and lease. The [detail allowlist](../native/manager/auxiliary.h) is separate from the core schedule. Extra requests run only on the matching page after a valid regular read, at most five per second with a 500 ms deadline. A request already in flight may finish after a page turn. Manifold and rail readings expire after two seconds, others after five. Unsupported identifiers (NRC 0x31 or 0x11) are skipped for the rest of the launch. Other invalid replies back off for 15 seconds. The core freshness total stays out of eleven.
-- **Controls** and units are in the [installation guide](INSTALL.md). Tyres are optional on Overview. Grip uses speed, Apex uses oil pressure and temperatures, and Vector displays directional peaks. Standard diagnostics contains Feeds, Signals, Session and Tyres. Extended also contains Manual and Travel.
+- **Controls** and units are in the [installation guide](INSTALL.md). Tyres are optional on Overview. Grip uses speed, Apex uses oil pressure and temperatures, and Vector displays directional peaks. Standard diagnostics contains Feeds, Signals, Session, Health and Tyres. Extended also contains Manual and Travel.
 
 ### Brake travel test
 

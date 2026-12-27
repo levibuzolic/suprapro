@@ -29,7 +29,7 @@ export(icon, badge())
 if (out / icon).stat().st_size > 128 * 1024:
     sys.exit("Launcher artwork exceeds Manager's 128 KiB limit")
 if live:
-    pages = ["live", "live-partial", "live-signals", "live-busy", "live-afr", "live-sprint", "live-session", "live-units"]
+    pages = ["live", "live-partial", "live-signals", "live-busy", "live-afr", "live-sprint", "live-session", "live-health", "live-units"]
     pages += ["live-" + n for n in ("grip", "apex", "orbit", "shift", "trace", "vector", "cooling", "cooling-error", "fuel", "drive", "feeds", "travel", "travel-error", "tyres", "overview-tyres", "manual")]
 else:
     pages = ["overview", "sprint", "grip", "apex", "orbit", "shift", "trace", "vector"]

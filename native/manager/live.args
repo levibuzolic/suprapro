@@ -19,7 +19,7 @@ Display|1280 x 480
 --text
 Engine, cooling, intake, fuel, motion and tyres. Optional parked DSC brake test. Close other dashboards first.
 --text
-Turn for pages. Press for data. Extended diagnostics adds Manual and Travel. Back exits.
+Local health reports save counts and timing. Turn for pages. Press for data. Back exits.
 --setting
 temperature|Temperature|celsius|celsius,fahrenheit
 --setting
@@ -40,3 +40,5 @@ overview|Overview panel|speed|speed,tyres
 requests|Engine requests|auto|auto,single
 --setting
 diagnostics|Diagnostics|standard|standard,extended
+--setting
+reports|Health reports|local|local,off

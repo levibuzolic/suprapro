@@ -85,6 +85,8 @@ def manifest_fields(manifest, kind, sequence):
         wanted = wanted + TYRE_SETTINGS
     if kind == "live" and int(sequence) >= 16:
         wanted = [s + ",cooling,fuel" if s.startswith("first|") else s for s in wanted] + DETAIL_SETTINGS
+    if kind == "live" and int(sequence) >= 17:
+        wanted = wanted + ["reports|Health reports|local|local,off"]
     if settings != wanted:
         raise ValueError("Unexpected app settings")
     profile = validate(fields, kind, sequence)

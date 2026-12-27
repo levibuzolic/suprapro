@@ -1,0 +1,244 @@
+#!/usr/bin/env python3
+"""Read one local SupraPro sensor health snapshot. No network or vehicle access."""
+import argparse
+import json
+import os
+import re
+import stat
+import sys
+
+MAX_BYTES = 65536
+MAX_UINT = (1 << 64) - 1
+FIELDS = ("attempts valid timeouts no_match rejected last_nrc invalid late other "
+          "mean_ms max_ms first_valid_ms last_valid_ms max_gap_ms").split()
+MISSES = ("timeouts", "no_match", "rejected", "invalid", "late", "other")
+PAGES = {
+    "cooling": "radiator fan_request turbo_pump_actual turbo_pump_target turbo_pump_current".split(),
+    "fuel": "manifold rail_actual rail_target pre_throttle fuel_temp".split(),
+}
+WHEELS = ("units", "status", "pressure", "temperature")
+
+
+class InvalidReport(ValueError):
+    """Static messages only. A rejected file may contain private data."""
+
+
+def number(token):
+    if not re.fullmatch(r"[0-9]{1,20}", token) or int(token) > MAX_UINT:
+        raise InvalidReport("expected an unsigned decimal integer")
+    return int(token)
+
+
+def parse(raw):
+    if len(raw) > MAX_BYTES:
+        raise InvalidReport("report exceeds 64 KiB")
+    if not raw.isascii() or not raw.startswith(b"suprapro-health\t1\n") or not raw.endswith(b"\nend\n"):
+        raise InvalidReport("expected a complete SupraPro health v1 report")
+    metrics, sensors = {}, {}
+    for line in raw.decode("ascii").split("\n")[1:-2]:
+        parts = line.split("\t")
+        if len(parts) == 3 and parts[0] == "metric":
+            key = parts[1]
+            if (len(metrics) >= 384 or key in metrics or
+                    not re.fullmatch(r"[a-z][a-z0-9_.]{0,62}", key)):
+                raise InvalidReport("bad metric key, duplicate or too many metrics")
+            metrics[key] = number(parts[2])
+        elif len(parts) == 2 + len(FIELDS) and parts[0] == "sensor":
+            name = parts[1]
+            if (len(sensors) >= 128 or name in sensors or
+                    not re.fullmatch(r"[a-z][a-z0-9_]{0,47}", name)):
+                raise InvalidReport("bad sensor name, duplicate or too many sensors")
+            row = dict(zip(FIELDS, map(number, parts[2:])))
+            if (row["attempts"] != row["valid"] + sum(row[k] for k in MISSES) or
+                    row["last_nrc"] > 255 or row["mean_ms"] > row["max_ms"] or
+                    row["first_valid_ms"] > row["last_valid_ms"]):
+                raise InvalidReport("inconsistent sensor counters")
+            sensors[name] = row
+        else:
+            raise InvalidReport("bad record or column count")
+    if "elapsed_ms" not in metrics or metrics.get("ended") not in (0, 1) or not sensors:
+        raise InvalidReport("missing elapsed time, valid end flag or sensor data")
+    for key in ("worker_started", "car_data_open", "group.fallback", "group.single"):
+        if key in metrics and metrics[key] not in (0, 1):
+            raise InvalidReport("invalid status flag")
+    if metrics.get("tyres.wheels_seen", 0) > 8:
+        raise InvalidReport("invalid tyre measurement count")
+    for row in sensors.values():
+        span = row["last_valid_ms"] - row["first_valid_ms"]
+        if (row["last_valid_ms"] > metrics["elapsed_ms"] or row["max_gap_ms"] > span or
+                (row["valid"] < 2 and span) or (not row["valid"] and row["last_valid_ms"])):
+            raise InvalidReport("inconsistent sensor times")
+    return metrics, sensors
+
+
+def outcome(row):
+    if not row["attempts"]:
+        return "Not tested"
+    if row["valid"]:
+        return "Observed" if row["valid"] == row["attempts"] else "Intermittent"
+    if row["rejected"]:
+        code = row["last_nrc"]
+        if code == 0x11:
+            return "Service unsupported in this session"
+        if code == 0x31:
+            return "Request out of range in this session"
+        if code == 0x22:
+            return "Conditions not met"
+        return "Explicit rejection"
+    if row["timeouts"] == row["attempts"]:
+        return "Timeout, support unknown"
+    return "Unverified"
+
+
+def feed_hints(m):
+    if m.get("car_data_open") == 0:
+        yield "Manager car data did not open. Check feed permissions before interpreting missing events."
+        return
+    if m.get("feed.accelerator") == 0 and m.get("feed.rpm"):
+        yield "No accelerator events. Check Feeds separately from engine pedal samples."
+    levels = m.get("clutch.distinct")
+    if levels == 1:
+        yield "Only one clutch state observed. A changing input remains unverified."
+    elif levels == 2:
+        yield "Two clutch states observed. Treat as a switch until more positions are verified."
+    elif levels and levels > 2:
+        yield "Multiple clutch levels observed. Verify the scale before displaying a percentage."
+    if m.get("feed.gear") and m.get("gear.changes") == 0:
+        yield "Gear events arrived without code changes. The selected gear remains unverified."
+    elif m.get("gear.changes"):
+        yield "Gear codes changed. Their mapping remains unverified."
+
+
+def hints(m, sensors):
+    if not m["ended"]:
+        yield "Snapshot taken before normal exit. Counts may still change."
+    yield from feed_hints(m)
+    if m.get("worker_started") == 0:
+        yield "Engine worker did not start. Check Manager access and relaunch before testing sensors."
+        return
+    lost, recovered = m.get("signals.lost"), m.get("signals.recovered")
+    if lost and recovered is not None:
+        if recovered < lost:
+            yield "Fresh engine count dropped to zero. No recovery recorded for the last outage."
+        else:
+            yield "At least one engine reading recovered after each outage. Check individual gaps."
+    for page, names in PAGES.items():
+        duration = m.get("page." + page + "_ms")
+        if not duration:
+            yield f"Open {page.title()} for a parked check. No page time was recorded."
+        elif any(not sensors.get(name, {}).get("attempts") for name in names):
+            yield f"Coverage incomplete on {page.title()}. Wait there with engine signals fresh."
+    if m.get("group.fallback"):
+        yield "Grouped reads fell back to singles. Compare Session gaps with singles selected."
+    if m.get("lease.busy"):
+        yield "Gateway contention recorded. Close other diagnostic dashboards before retrying."
+    if m.get("lease.error"):
+        yield "Failed to reserve the local gateway. Check the app session before testing sensors."
+    if m.get("most.link_comm_lost") or m.get("most.link_refused") or m.get("most.host_dropped"):
+        yield "MOST interruptions or drops recorded. Recheck readings after the link settles."
+    if m.get("most.engine_not_up") or m.get("most.engine_no_destination"):
+        yield "Engine route unavailable on some attempts. Check link and registry before judging sensor support."
+    if m.get("most.engine_ack_timeout"):
+        yield "Engine send acknowledgement missing. Check Manager transport first."
+    if m.get("most.engine_reply_timeout"):
+        yield "Engine reply timeout. Check Signals after the MOST connection settles."
+    if m.get("most.tyre_not_allowed") or m.get("most.tyre_no_destination"):
+        yield "Review tyre permissions and the Vehicle route on Tyres."
+    if m.get("tyres.other_source") or m.get("most.tyre_other_source"):
+        yield "Tyre traffic from another source was ignored. Check the registered Vehicle address."
+    sent = m.get("tyres.sent", m.get("most.tyre_sent"))
+    if m.get("tyres.requested", m.get("most.tyre_requests")) == 0:
+        yield "No tyre requests. Check the Vehicle route on Tyres while engine data is fresh."
+    elif sent and all(m.get("tyres." + key) == 0 for key in WHEELS):
+        yield "Tyre sends recorded with zero reports. Check Tyres after Signals recovers."
+    elif m.get("tyres.wheels_seen", 8) < 8:
+        yield "Wheel data incomplete. Compare Units, Status, Pressure and Temperature on Tyres."
+    if m.get("afr.out_of_range"):
+        yield "AFR replies outside the accepted range arrived. Check Signals to distinguish them from timeouts."
+    elif sensors.get("afr", {}).get("invalid"):
+        yield "Check AFR on Signals for range or length errors. Invalid samples do not prove a timeout."
+
+
+def rate(count, ms):
+    return round(1000 * count / ms, 3) if ms else None
+
+
+def analyse(raw):
+    metrics, sensors = parse(raw)
+    for row in sensors.values():
+        row["outcome"] = outcome(row)
+        row["valid_pct"] = round(100 * row["valid"] / row["attempts"], 1) if row["attempts"] else None
+        row["hz"] = rate(row["valid"] - 1, row["last_valid_ms"] - row["first_valid_ms"])
+    valid = sum(row["valid"] for row in sensors.values())
+    summary = {
+        "observed": sum(bool(row["valid"]) for row in sensors.values()),
+        "untested": sum(not row["attempts"] for row in sensors.values()),
+        "sensor_count": len(sensors),
+        "valid_samples": valid,
+        "samples_per_second": rate(valid, metrics["elapsed_ms"]),
+        "misses": {k: sum(row[k] for row in sensors.values()) for k in MISSES},
+    }
+    return {"metrics": metrics, "sensors": sensors, "summary": summary, "hints": list(hints(metrics, sensors))}
+
+
+def show(value):
+    return "–" if value is None else str(value)
+
+
+def render(report):
+    m, sensors, total = report["metrics"], report["sensors"], report["summary"]
+    yield f"SupraPro    {m['elapsed_ms']/1000:.1f} s    {'Final' if m['ended'] else 'Snapshot'}"
+    yield (f"{total['observed']}/{len(sensors)} sensors observed    {total['untested']} not tested"
+           f"    {show(total['samples_per_second'])} valid sensor samples/s")
+    yield "Sensor counts include shared replies. Calibration and current freshness remain unverified."
+    yield "Hz uses first to last valid sample. Gaps include time away from a page."
+    yield ""
+    yield "Sensor                   Valid/tries     %     Hz   Mean/max ms  Max gap   Result"
+    for name, row in sensors.items():
+        ratio = f"{row['valid']}/{row['attempts']}"
+        latency = f"{row['mean_ms']}/{row['max_ms']}" if row["attempts"] else "–"
+        gap = row["max_gap_ms"] if row["valid"] >= 2 else None
+        detail = [f"{k} {row[k]}" for k in MISSES if row[k]]
+        changes = m.get("changes." + name)
+        if changes is not None and row["valid"] >= 2:
+            detail.append(f"{changes} changes" if changes else "unchanged")
+        if row["rejected"]:
+            detail.append(f"NRC 0x{row['last_nrc']:02X}" if row["last_nrc"] else "NRC unknown")
+        yield (f"{name:23} {ratio:>11} {show(row['valid_pct']):>6} {show(row['hz']):>6} "
+               f"{latency:>13} {show(gap):>8}   {row['outcome']}" + ("    " + ", ".join(detail) if detail else ""))
+    yield ""
+    ranked = sorted(total["misses"].items(), key=lambda p: -p[1])
+    yield "Misses    " + (", ".join(f"{key} {n}" for key, n in ranked if n) or "none recorded")
+    for prefix in ("signals", "page", "group", "lease", "most", "tyres", "feed", "clutch", "gear", "afr"):
+        fields = [f"{k.split('.',1)[1]} {v}" for k, v in m.items()
+                  if k.startswith(prefix + ".") and (prefix != "most" or v)]
+        for i in range(0, len(fields), 4):
+            yield f"{prefix.upper():<6}   " + "    ".join(fields[i:i + 4])
+    for hint in report["hints"]:
+        yield "- " + hint
+
+
+def load(path):
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0))
+    with os.fdopen(fd, "rb") as stream:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise InvalidReport("expected a regular file")
+        return analyse(stream.read(MAX_BYTES + 1))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("path", metavar="PATH")
+    parser.add_argument("--json", action="store_true", help="emit structured metrics, sensor results and hints")
+    args = parser.parse_args()
+    try:
+        report = load(args.path)
+    except InvalidReport as error:
+        parser.exit(2, f"Invalid health report. {error}.\n")
+    except OSError:
+        parser.exit(2, "Unable to read health report. Check file access.\n")
+    print(json.dumps(report, sort_keys=True, indent=2) if args.json else "\n".join(render(report)))
+
+
+if __name__ == "__main__":
+    main()

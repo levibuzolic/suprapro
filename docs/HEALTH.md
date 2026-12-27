@@ -1,0 +1,40 @@
+# Local telemetry reports
+
+SupraPro build 17 adds **Health** to the data pages. Press the dial on any dashboard to open Feeds. With standard diagnostics, turn right three times through Signals and Session to Health.
+
+![Simulated Health page](gallery/manager/live-health.png)
+
+## Capture one test
+
+1. Leave **Health reports** set to **Local** in Manager. Launch SupraPro normally. Manager’s installation check and the separate demo never start recording.
+2. Use the [parked checklist](parked-test.md). Leave Cooling and Fuel visible for about 15 seconds each after engine data arrives. Their extra identifiers are requested only on those pages. Other dashboards do not need to remain open for core monitoring.
+3. Check Health for **Saved locally**. A snapshot is due five seconds after launch, then every 30 seconds between reads. Back closes the dashboard and attempts a final save. A forced stop or power loss can leave only an earlier snapshot. Wait for the app to stop before collecting. Do not start more than one further recorded session before collecting.
+4. Collect the two files from Manager's private app data directory, supplied as `NBT_DATA_DIR`. Use an authorised local connection. No connection details, credentials or vehicle files belong in this repository.
+
+SupraPro writes **suprapro-health.tsv** for the latest recorded launch and **suprapro-previous.tsv** for the preceding one. It writes a temporary file in the same directory before renaming. A clean exit sets `ended=1`. An interrupted launch may never replace the previous file, so confirm duration and page coverage before attributing a report to a test. Manager preserves app data through ordinary updates.
+
+Choose **Off** before launch to stop saving. This leaves existing reports in place. The Health page still counts in memory. Resetting Session clears its performance comparison only. The report and Drive cover the entire launch.
+
+## Analyse on the Mac
+
+Use Python 3 with a privately stored copy. No external dependencies or network access are required.
+
+```sh
+python3 tools/health.py /path/to/suprapro-health.tsv
+python3 tools/health.py /path/to/suprapro-previous.tsv --json
+```
+
+The [analyser](../tools/health.py) validates the version, record structure, timing, totals and 64 KiB size bound. It reports availability, successful sample rate, change counts, response latency, longest gaps, rejections, timeouts and next checks. Compare the Auto and Single sessions under similar conditions. A missing response alone does not establish that a sensor is unsupported.
+
+## Interpreting the results
+
+- **Signals seen** counts distinct valid measurements since launch. Signals shows current freshness for the eleven core engine values. The display also tracks when the fresh count drops to zero after a successful reading and when it recovers.
+- **Samples** counts measurements. A valid grouped response produces three measurements. A pump reply can supply two. A failed group counts as one group miss and contributes no individual samples. MOST counters record transport activity, so totals can differ. A send may already be acknowledged when Back cancels a pending read.
+- **Hz** uses intervals between the first and last valid samples. Time off a detail page contributes to gaps. A steady value can be entirely normal. Count changes are checks for activity, not calibration. A repeated zero gear code cannot verify gear selection.
+- **Failures** separate lease contention, link loss, no destination, Manager permission errors, missing send acknowledgements, absent or unmatched replies, negative response codes and invalid values. An out-of-range AFR is different from a missing response.
+- **Tyres** separates requests, Manager handoffs, source mismatches, four report counts and eight individually usable wheel measurements. A send acknowledgement does not prove the wheel data arrived. A wheel reading may be cached.
+- **Privacy** — the report contains aggregate counters, elapsed timings, time on pages and diagnostic status codes. It excludes raw sensor values, exact wall-clock timestamps, speed history, locations, VINs, packet payloads and keys. No automatic upload occurs. Keep collected files and generated JSON outside source control.
+
+## Offline verification
+
+`./tools/build-manager.sh --live --check-gallery` runs the real polling worker with a synthetic Manager, verifies disabled reporting, file rotation, permissions and both files against the parser. `./tools/test-host.sh` checks malformed and incomplete inputs and diagnostic interpretations.

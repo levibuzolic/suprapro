@@ -1,5 +1,6 @@
 #pragma once
 #include "live_options.h"
+#include "health.h"
 #include "live_sprint.h"
 #include "session.h"
 #include "live_feeds.h"
@@ -26,7 +27,7 @@ inline void liveFooter(Canvas &out,const View &v,LivePage page,const TravelTest 
     const bool diagnostic=page>=FeedsPage;
     const int first=diagnostic?FeedsPage:0;
     const int count=diagnostic?(advanced?LivePages:ManualPage)-FeedsPage:int(FeedsPage);
-    const int w=diagnostic?150:LiveTabWidth, left=(Width-count*w)/2;
+    const int w=diagnostic?(advanced?126:150):LiveTabWidth, left=(Width-count*w)/2;
     out.box(left+w*(page-first),427,w,53,selectedTab);
     out.box(left+w*(page-first),426,w,3,red);
     for(int i=0;i<count;i++)
@@ -138,7 +139,8 @@ inline bool drawLive(uint32_t *pixels,const View &view,LivePage page=OverviewPag
                      const Settings &opts=Settings(),const Session &stats=Session(),
                      const Feeds &feeds=Feeds(),const LiveTrace &trace=LiveTrace(),
                      const TravelTest &test=TravelTest(),const Tyres &tyres=Tyres(),
-                     bool overviewTyres=false,const Drive &drive=Drive(),bool advanced=false) {
+                     bool overviewTyres=false,const Drive &drive=Drive(),bool advanced=false,
+                     const HealthView &healthView=HealthView()) {
     Canvas out(pixels);
     const snapshot &s=view.s;
     const Trail &trail=feeds.trail;
@@ -167,6 +169,7 @@ inline bool drawLive(uint32_t *pixels,const View &view,LivePage page=OverviewPag
         if(page==DrivePage) drawDrive(out,drive,s.time,opts);
         if(page==CoolingPage) drawCooling(out,view,opts);
         if(page==FuelPage) drawFuel(out,view,opts);
+        if(page==HealthPage) drawHealth(out,healthView);
         if(page==TyresPage) drawTyres(out,s,opts,tyres);
         if(page==TravelPage) drawTravel(out,test,feeds,s.time);
         if(page==ManualPage) drawManual(out,feeds,s.time);
@@ -223,6 +226,25 @@ class Live {
     Auxiliary aux;
     Feeds feeds;
     LiveTrace trace;
+    Health audit;
+    const char *fileState="Off";
+#ifdef SUPRAPRO_MOST
+    ReportFile report;
+    // Only the polling thread writes during a launch. Take a short snapshot
+    // under the display lock, then release it and the lease before file I/O.
+    void checkpoint(bool ended) {
+        if(!report.latest[0]) return;
+        if(!ended && nbt::app::monotonic_ms()<report.due) return;
+        pthread_mutex_lock(&mutex);
+        const uint64_t now=nbt::app::monotonic_ms();
+        const Health copy=audit;
+        pthread_mutex_unlock(&mutex);
+        bool ok=report.save(copy,diag.tyres,diag,now,ended);
+        pthread_mutex_lock(&mutex);
+        fileState=ok?"Saved locally":"Write failed";
+        pthread_mutex_unlock(&mutex);
+    }
+#endif
 
     static void *worker(void *context) {
         static_cast<Live *>(context)->poll();
@@ -232,6 +254,9 @@ class Live {
         Schedule schedule;
 #ifdef SUPRAPRO_MOST
         bool allowDetail=false;
+        pthread_mutex_lock(&mutex);
+        audit.worker=true;
+        pthread_mutex_unlock(&mutex);
 #endif
         for(;;) {
             uint64_t sent=nbt::app::monotonic_ms();
@@ -270,6 +295,21 @@ class Live {
                 pthread_mutex_lock(&mutex);
 #ifdef SUPRAPRO_MOST
                 wheels=diag.tyres;
+                if(lease<0) {
+                    if(reading.status==Diag::kBusy) ++audit.busy;
+                    else ++audit.leaseErrors;
+                } else if(!testing && reading.status!=Diag::kCancelled) {
+                    if(batch.grouped) {
+                        audit.fallback=batch.fallback;
+                        if(!reading.valid) ++audit.misses;
+                        else {
+                            ++audit.groups;
+                            audit.sample(BOOST,sent,received,reading);
+                            audit.sample(RPM,sent,received,batch.rpm);
+                            audit.sample(PRESSURE,sent,received,batch.pressure);
+                        }
+                    } else audit.sample(r->channel,sent,received,reading);
+                }
                 allowDetail=!testing && !extra && reading.valid;
                 if(extra) {
                     aux.complete(r->channel,sent,received,reading);
@@ -304,6 +344,9 @@ class Live {
                     if(reading.status==Diag::kCancelled) break;
                 } else if(!schedule.retry(reading.status)) break;
             }
+#ifdef SUPRAPRO_MOST
+            checkpoint(false);
+#endif
             usleep(pause*1000);
             pthread_mutex_lock(&mutex);
             bool done=stop;
@@ -321,13 +364,22 @@ public:
             diag.cancel();
             pthread_join(thread,nullptr);
         }
+#ifdef SUPRAPRO_MOST
+        // No writer on a Manager health check or cancelled pre-launch.
+        checkpoint(true);
+#endif
         pthread_mutex_destroy(&mutex);
     }
     void start() {
-        drive.reset(nbt::app::monotonic_ms());
+        const uint64_t now=nbt::app::monotonic_ms();
+        drive.reset(now);
+        audit.begin(now,nav.page,!options.grouped);
         session.singles=!options.grouped;
 #ifdef SUPRAPRO_MOST
         haveCds=cds.init();
+        audit.cds=haveCds;
+        if(options.reports)
+            fileState=report.init(getenv("NBT_DATA_DIR"),now)?"Waiting":"No data folder";
 #endif
         if(!diag.init()) data.problem="No diagnostics channel";
         else if(pthread_create(&thread,nullptr,worker,this)) data.problem="Worker unavailable";
@@ -336,6 +388,7 @@ public:
     void turn(int steps) {
         pthread_mutex_lock(&mutex);
         nav.turn(steps);
+        audit.switchTo(nbt::app::monotonic_ms(),nav.page);
         if(nav.page!=TravelPage) travel.stop();
         pthread_mutex_unlock(&mutex);
     }
@@ -353,6 +406,7 @@ public:
             session.singles=!options.grouped;
             session.fallback=fallback;
         }
+        audit.switchTo(nbt::app::monotonic_ms(),nav.page);
         pthread_mutex_unlock(&mutex);
     }
     bool draw(uint32_t *pixels) {
@@ -379,8 +433,13 @@ public:
         drive.observe(dashboard.s,feeds.trail);
         tyres.apply(dashboard.s);
         trace.observe(dashboard.s,feeds.brake(view.s.time));
+        HealthView healthView;
+        pthread_mutex_lock(&mutex);
+        audit.observe(feeds,dashboard.s,view.fresh);
+        if(nav.page==HealthPage) healthView=audit.summary(view.s.time,fileState);
+        pthread_mutex_unlock(&mutex);
         return drawLive(pixels,(nav.page<FeedsPage || nav.page==TyresPage)?dashboard:view,
-                        nav.page,options.units,stats,feeds,trace,test,tyres,options.overviewTyres,drive,options.advanced);
+                        nav.page,options.units,stats,feeds,trace,test,tyres,options.overviewTyres,drive,options.advanced,healthView);
     }
 };
 }

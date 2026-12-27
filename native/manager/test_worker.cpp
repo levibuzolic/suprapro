@@ -171,11 +171,25 @@ static void manual() {
     }
 }
 
-int main() {
+int main(int argc,char **argv) {
+    assert(argc==2 && argv[1][0]=='/');
+    assert(setenv("NBT_DATA_DIR",argv[1],1)==0);
+    unsetenv("NBT_SETTING_REPORTS");
     alarm(20);
     unsetenv("NBT_CDS_DIR");
     unsetenv("NBT_SETTING_FIRST");
     unsetenv("NBT_SETTING_REQUESTS");
+    {
+        // Constructing a screen for a health check never creates files.
+        Live unused;
+    }
+    setenv("NBT_SETTING_REPORTS","off",1);
+    manual();
+    char path[1024];
+    snprintf(path,sizeof path,"%s/suprapro-health.tsv",argv[1]);
+    assert(access(path,F_OK)==-1 && errno==ENOENT);
+    unsetenv("NBT_SETTING_REQUESTS");
+    unsetenv("NBT_SETTING_REPORTS");
     automatic();
     manual();
     puts("Passed Live worker auto grouping, rejection fallback, single mode and page-gated detail reads");

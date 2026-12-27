@@ -30,13 +30,34 @@ private:
 
     int fd=-1;
     uint32_t sequence=0;
-    unsigned summaries=0;
-    // Limit startup diagnostics to transport metadata. Never log payloads.
-    void summary(unsigned result,unsigned reports,int op,bool matched,bool valid) {
-        if(summaries++<16)
-            fprintf(stderr,"MOST request=%u result=%u reports=%u op=%d matched=%d valid=%d\n",
-                    unsigned(sequence),result,reports,op,int(matched),int(valid));
-    }
+    // Aggregate transport counters only. Never retain payloads, addresses,
+    // timestamps, identifiers or sampled values in a report.
+    struct Transport {
+        unsigned requests=0,failures=0,localError=0;
+        unsigned results[NBT_MOST_BUSY+1]={};
+        void write(FILE *f,const char *prefix) const {
+            auto metric=[&](const char *name,unsigned n) {
+                fprintf(f,"metric\tmost.%s_%s\t%u\n",prefix,name,n);
+            };
+            metric("requests",requests);
+            metric("failures",failures);
+            metric("sent",results[NBT_MOST_SENT]);
+            metric("not_allowed",results[NBT_MOST_NOT_ALLOWED]);
+            metric("bad_request",results[NBT_MOST_BAD_REQUEST]);
+            metric("not_up",results[NBT_MOST_NOT_UP]);
+            metric("no_destination",results[NBT_MOST_NO_DESTINATION]);
+            metric("send_failed",results[NBT_MOST_SEND_FAILED]);
+            metric("busy",results[NBT_MOST_BUSY]);
+            metric("local_error",localError);
+        }
+    };
+    struct Health {
+        Transport engine,tyre;
+        int link=-1;
+        unsigned transitions=0,states[NBT_MOST_LINK_UP+1]={};
+        unsigned dropped=0,registries=0,routes=0,reports=0,errors=0;
+        unsigned ackTimeout=0,replyTimeout=0,noMatch=0,rejected=0,invalid=0,valid=0;
+    } health;
     std::atomic<bool> stopped{false};
     enum { Block=0x06, Instance=0xf0, Function=0x050, Source=0x63, Routine=0x0f0b };
 
@@ -51,13 +72,17 @@ private:
     uint64_t nextPoll=0;
     uint32_t tyreSequence=0;
     void route(uint16_t address) {
-        if(vehicle!=address) tyres.clear();
+        if(vehicle!=address) {
+            ++health.routes;
+            tyres.clear();
+        }
         vehicle=address;
         tyres.route=paused?"Link down":vehicle?"Vehicle found":"No Vehicle route";
     }
     void registry(const uint8_t *wire,size_t n) {
         nbt_most_wire_entry entries[NBT_MOST_WIRE_REGISTRY_MAX];
         long count=nbt_most_wire_decode_registry(wire,n,entries,NBT_MOST_WIRE_REGISTRY_MAX);
+        if(count>=0) ++health.registries;
         for(long i=0;i<count && i<long(NBT_MOST_WIRE_REGISTRY_MAX);++i) {
             const auto &e=entries[i];
             if(e.key==0x0500 && e.address>=0x100 && e.address<=0x4fff) {
@@ -83,7 +108,10 @@ private:
             get.request=0x80000000u | (++tyreSequence & 0x7fffffffu);
             uint8_t wire[32];
             const long n=nbt_most_wire_encode_message(NBT_MOST_WIRE_SEND,&get,wire,sizeof wire);
+            ++health.tyre.requests;
             if(n<=0 || send(fd,wire,n,MSG_DONTWAIT)!=n) {
+                ++health.tyre.localError;
+                ++health.tyre.failures;
                 tyres.route="Send failed";
                 ++tyres.failed;
                 break;
@@ -95,6 +123,8 @@ private:
     bool engineResult(const uint8_t *wire,size_t n,nbt_most_wire_result &result) {
         if(nbt_most_wire_decode_result(wire,n,&result)) return false;
         if(!(result.request&0x80000000u)) return result.request==sequence;
+        ++health.tyre.results[result.code];
+        if(result.code!=NBT_MOST_SENT) ++health.tyre.failures;
         if(result.code==NBT_MOST_SENT) ++tyres.handedOff;
         else ++tyres.failed;
         if(!paused && vehicle) {
@@ -115,16 +145,28 @@ private:
     // Only tunnel reports participate in diagnostic matching and timeouts.
     bool diagnostic(const uint8_t *wire,size_t n,nbt_most_wire_message &msg) {
         if(nbt_most_wire_decode_message(wire,n,&msg)) return false;
+        if(msg.dropped>health.dropped) health.dropped=msg.dropped;
         if(!paused && vehicle && msg.fblock==5 && msg.inst==0) {
             if(msg.src!=vehicle) { ++tyres.otherSource; return false; }
-            if(msg.op==0x0c) tyres.observe(nbt::app::monotonic_ms(),msg.fkt,msg.data,msg.length);
-            else if(msg.op==0x0f) tyres.observe(nbt::app::monotonic_ms(),msg.fkt,nullptr,0);
+            if(msg.op==0x0c) {
+                ++health.reports;
+                tyres.observe(nbt::app::monotonic_ms(),msg.fkt,msg.data,msg.length);
+            } else if(msg.op==0x0f) {
+                ++health.errors;
+                tyres.observe(nbt::app::monotonic_ms(),msg.fkt,nullptr,0);
+            }
         }
         return msg.fblock==Block && msg.inst==Instance && msg.fkt==Function;
     }
     bool linkLost(const uint8_t *wire,size_t n) {
         nbt_most_wire_state state;
         if(nbt_most_wire_decode_state(wire,n,&state)) return false;
+        if(state.dropped>health.dropped) health.dropped=state.dropped;
+        if(health.link!=state.link) {
+            if(health.link>=0) ++health.transitions;
+            ++health.states[state.link];
+            health.link=state.link;
+        }
         paused=state.link!=NBT_MOST_LINK_UP;
         if(!paused) {
             tyres.route=vehicle?"Vehicle found":"Waiting for registry";
@@ -199,6 +241,35 @@ private:
 
 public:
     Tyres tyres; // Updated on the request worker only.
+
+    // Worker-only snapshot. Repeated writes do not reset the counters.
+    void writeHealth(FILE *f) const {
+        if(!f) return;
+        auto metric=[&](const char *name,unsigned n) {
+            fprintf(f,"metric\tmost.%s\t%u\n",name,n);
+        };
+        metric("link_changes",health.transitions);
+        metric("link_up",health.states[NBT_MOST_LINK_UP]);
+        metric("link_detached",health.states[NBT_MOST_LINK_DETACHED]);
+        metric("link_registering",health.states[NBT_MOST_LINK_REGISTERING]);
+        metric("link_refused",health.states[NBT_MOST_LINK_REFUSED]);
+        metric("link_comm_lost",health.states[NBT_MOST_LINK_COMM_LOST]);
+        metric("host_dropped",health.dropped);
+        metric("registry_updates",health.registries);
+        metric("tyre_route_changes",health.routes);
+        metric("tyre_other_source",tyres.otherSource);
+        metric("tyre_reports",health.reports);
+        metric("tyre_errors",health.errors);
+        metric("engine_reply_timeout",health.replyTimeout);
+        metric("engine_ack_timeout",health.ackTimeout);
+        metric("engine_no_match",health.noMatch);
+        metric("engine_rejected",health.rejected);
+        metric("engine_invalid",health.invalid);
+        metric("engine_valid",health.valid);
+        health.engine.write(f,"engine");
+        health.tyre.write(f,"tyre");
+    }
+
     bool init() {
         const char *s=getenv("NBT_MOST_FD");
         fd=s && !strcmp(s,"6")?6:-1;
@@ -256,7 +327,23 @@ public:
     }
 
 private:
+    // Count a grouped read as one engine exchange and exclude optional DSC probes.
     Reading request(const scalar &r,Batch *batch=nullptr) {
+        Reading reading=transact(r,batch);
+        if(r.target==Dsc || reading.status==Diag::kCancelled) return reading;
+        ++health.engine.requests;
+        if(reading.valid) ++health.valid;
+        else {
+            ++health.engine.failures;
+            if(reading.status==Diag::kNoChannel) ++health.engine.localError;
+            if(reading.issue==Issue::NoMatch) ++health.noMatch;
+            else if(reading.issue==Issue::Rejected) ++health.rejected;
+            else if(reading.status==Diag::kOk) ++health.invalid;
+        }
+        return reading;
+    }
+
+    Reading transact(const scalar &r,Batch *batch) {
         if(stopped.load()) return error(Diag::kCancelled);
         if(fd<0) return error(Diag::kNoChannel);
         uint8_t wire[NBT_MOST_WIRE_RECORD_MAX+1];
@@ -301,8 +388,11 @@ private:
         msg.request=sequence;
         const long length=nbt_most_wire_encode_message(NBT_MOST_WIRE_SEND,&msg,wire,sizeof wire);
         if(length<0) return error(Diag::kMalformed);
-        if(send(fd,wire,length,MSG_DONTWAIT)!=length)
-            return error(errno==EAGAIN || errno==EWOULDBLOCK || errno==EINTR ? Diag::kBusy:Diag::kNoChannel);
+        if(send(fd,wire,length,MSG_DONTWAIT)!=length) {
+            const bool busy=errno==EAGAIN || errno==EWOULDBLOCK || errno==EINTR;
+            if(busy && r.target!=Dsc) ++health.engine.localError;
+            return error(busy?Diag::kBusy:Diag::kNoChannel);
+        }
 
         if(r.target!=Dsc) pollTyres();
 
@@ -311,12 +401,14 @@ private:
         const uint64_t deadline=nbt::app::monotonic_ms()+(optional?500:2000);
         Reading value=error(Diag::kTimeout);
         bool sent=false,received=false;
-        unsigned reports=0,code=255;
-        int op=-1;
+        unsigned reports=0;
         while(!stopped.load()) {
             uint64_t now=nbt::app::monotonic_ms();
             if(!now || now>=deadline) {
-                summary(code,reports,op,received,value.valid);
+                if(r.target!=Dsc) {
+                    if(!sent) ++health.ackTimeout;
+                    else if(!reports) ++health.replyTimeout;
+                }
                 return {Diag::kTimeout,0,false,reports && !received?Issue::NoMatch:Issue::Timeout};
             }
             pollfd wait={fd,POLLIN,0};
@@ -330,8 +422,7 @@ private:
             if(type==NBT_MOST_WIRE_RESULT) {
                 nbt_most_wire_result result;
                 if(!engineResult(wire,n,result)) continue;
-                code=result.code;
-                if(code!=NBT_MOST_SENT) summary(code,reports,op,false,false);
+                if(!sent && r.target!=Dsc) ++health.engine.results[result.code];
                 switch(result.code) {
                 case NBT_MOST_SENT: sent=true; break;
                 case NBT_MOST_BUSY: return error(Diag::kBusy);
@@ -343,7 +434,6 @@ private:
                 nbt_most_wire_message response;
                 if(diagnostic(wire,n,response) && !received) {
                     ++reports;
-                    op=response.op;
                     received=answer(response,r,value,batch);
                 }
             } else if(type==NBT_MOST_WIRE_REGISTRY) {
@@ -351,10 +441,7 @@ private:
             } else if(type==NBT_MOST_WIRE_STATE && linkLost(wire,n)) {
                 return error(Diag::kNoRoute);
             }
-            if(sent && received) {
-                summary(code,reports,op,true,value.valid);
-                return value;
-            }
+            if(sent && received) return value;
         }
         return error(Diag::kCancelled);
     }

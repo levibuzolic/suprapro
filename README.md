@@ -10,10 +10,10 @@ A native 1280 × 480 dashboard for the Toyota GR Supra. SupraPro runs inside **N
 
 | App | What you can try |
 | --- | --- |
-| **SupraPro** | Turn through eleven dashboards including Cooling, Fuel and Drive. Press for Feeds, Signals, Session and Tyres. Extended diagnostics adds Manual and Travel. Choose units, boost range and opening page in Manager. |
+| **SupraPro** | Turn through eleven dashboards including Cooling, Fuel and Drive. Press for Feeds, Signals, Session, Health and Tyres. Extended diagnostics adds Manual and Travel. Choose units, boost range and opening page in Manager. |
 | **SupraPro Demo** | Eight animated layouts with simulated data. Pause the drive to compare screens. No diagnostic access. |
 
-**Development status.** Check [GitHub Releases](https://github.com/levibuzolic/suprapro/releases) for signed downloads. Until the first package is published, use the Mac preview or a self-built package. Build 16 adds grouped engine reads, nine on-demand identifiers and drive peaks. The new readings and [factory tyre route](docs/supralink-comparison.md) still need [parked testing](docs/parked-test.md). All gallery images use synthetic data.
+**Development status.** Check [GitHub Releases](https://github.com/levibuzolic/suprapro/releases) for signed downloads. Until the first package is published, use the Mac preview or a self-built package. Build 17 adds [local health reports](docs/HEALTH.md) to the grouped engine reads, nine on-demand identifiers and drive peaks. The new readings and [factory tyre route](docs/supralink-comparison.md) still need [parked testing](docs/parked-test.md). All gallery images use synthetic data.
 
 [![Sprint with simulated tachometer, boost peak, speed and G trail](docs/gallery/manager/live-sprint.png)](docs/gallery/manager/live-sprint.png)
 
