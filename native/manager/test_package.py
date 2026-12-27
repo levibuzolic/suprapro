@@ -72,6 +72,13 @@ class PackageTest(unittest.TestCase):
         direct = manual.replace(b"build-14", b"build-15").replace(b"sequence=14", b"sequence=15")
         direct = direct.replace(b"ctl:06.F0", b"ctl:06.F0,ctl:05.00").replace(b"sub:05.", b"tx:05.")
         manifest_fields(direct, "live", 15)
+        detail = direct.replace(b"build-15", b"build-16").replace(b"sequence=15", b"sequence=16")
+        detail = detail.replace(b"signals,session", b"signals,session,cooling,fuel")
+        detail += b"setting=requests|Engine requests|auto|auto,single\nsetting=diagnostics|Diagnostics|standard|standard,extended\n"
+        manifest_fields(detail, "live", 16)
+        for wrong in (b"standard|standard", b"extended|standard,extended"):
+            with self.assertRaises(ValueError):
+                manifest_fields(detail.replace(b"standard|standard,extended", wrong), "live", 16)
         for wrong in (b"", b",sub:05.00.C02", b",tx:05.00.*", b",tx:05.00.C03", b",tx:05.00.C02,tx:05.00.C03"):
             with self.assertRaises(ValueError):
                 manifest_fields(direct.replace(b",tx:05.00.C02", wrong), "live", 15)

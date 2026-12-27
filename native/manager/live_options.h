@@ -4,16 +4,19 @@
 #include <cstring>
 
 namespace suprapro {
-enum LivePage { OverviewPage, SprintPage, GripPage, ApexPage, OrbitPage, ShiftPage, TracePage, VectorPage, FeedsPage, ManualPage, SignalsPage, SessionPage, TyresPage, TravelPage, LivePages };
-const char *const liveNames[]={"Overview","Sprint","Grip","Apex","Orbit","Shift","Trace","Vector","Feeds","Manual","Signals","Session","Tyres","Travel"};
+enum LivePage { OverviewPage, SprintPage, GripPage, ApexPage, OrbitPage, ShiftPage, TracePage, VectorPage, CoolingPage, FuelPage, DrivePage, FeedsPage, SignalsPage, SessionPage, TyresPage, ManualPage, TravelPage, LivePages };
+const char *const liveNames[]={"Overview","Sprint","Grip","Apex","Orbit","Shift","Trace","Vector","Cooling","Fuel","Drive","Feeds","Signals","Session","Tyres","Manual","Travel"};
 static_assert(sizeof liveNames/sizeof liveNames[0]==LivePages,"Missing Live page");
 
+enum { LiveTabWidth=80, LiveTabLeft=(1280-FeedsPage*LiveTabWidth)/2 };
+
 struct Navigation {
+    bool advanced;
     LivePage page, dashboard;
-    explicit Navigation(LivePage first):page(first),dashboard(first<FeedsPage?first:OverviewPage) {}
+    explicit Navigation(LivePage first,bool all=false):advanced(all),page(first),dashboard(first<FeedsPage?first:OverviewPage) {}
     void turn(int steps) {
         const int start=page<FeedsPage?0:FeedsPage;
-        const int count=page<FeedsPage?int(FeedsPage):LivePages-FeedsPage;
+        const int count=page<FeedsPage?int(FeedsPage):(advanced?LivePages:ManualPage)-FeedsPage;
         page=LivePage(start+(page-start+steps%count+count)%count);
         if(page<FeedsPage) dashboard=page;
     }
@@ -27,7 +30,7 @@ struct Navigation {
 struct LiveOptions {
     sport::Settings units;
     LivePage first=OverviewPage;
-    bool overviewTyres=false;
+    bool overviewTyres=false,advanced=false,grouped=true;
 
     static bool selected(const char *key,const char *value) {
         const char *setting=std::getenv(key);
@@ -38,6 +41,10 @@ struct LiveOptions {
     }
     static LiveOptions load() {
         LiveOptions o;
+        o.advanced=selected("NBT_SETTING_DIAGNOSTICS","extended");
+        o.grouped=!selected("NBT_SETTING_REQUESTS","single");
+        if(selected("NBT_SETTING_FIRST","cooling")) o.first=CoolingPage;
+        if(selected("NBT_SETTING_FIRST","fuel")) o.first=FuelPage;
         if(selected("NBT_SETTING_TEMPERATURE","fahrenheit")) o.units.temperature=sport::Fahrenheit;
         if(selected("NBT_SETTING_SPEED","mph")) o.units.speed=sport::Mph;
         o.units.boost=pressureChoice("NBT_SETTING_BOOST");

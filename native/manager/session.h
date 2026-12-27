@@ -12,6 +12,8 @@ struct Session {
     };
     Row row[CHANNELS]={};
     unsigned afrOutOfRange=0;
+    unsigned groups=0,groupMisses=0;
+    bool fallback=false,singles=false;
     uint64_t start=0;
     bool started=false;
 

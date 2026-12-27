@@ -44,6 +44,8 @@ struct Reading {
     bool valid;
     Issue issue;
     int negativeCode=-1, payloadBytes=-1;
+    double secondary=0;
+    bool secondaryValid=false;
     Reading(Diag::Status status=Diag::kMalformed,double value=0,bool valid=false,Issue issue=Issue::None)
         :status(status),value(value),valid(valid),issue(issue) {}
 };
@@ -136,6 +138,7 @@ inline Reading readInstrument(Diag &diag,const scalar &r) {
 }
 
 struct Diagnostics {
+    uint8_t nrc[CHANNELS]={};
     Issue issue[CHANNELS]={};
     uint64_t at[CHANNELS]={},sampled=0,invalid=0;
     Diag::Via route=Diag::kViaNone;

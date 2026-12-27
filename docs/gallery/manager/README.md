@@ -20,14 +20,25 @@ Run `./tools/build-manager.sh --gallery` after a shared design change and review
 
 ## Live overview fixtures
 
-Build 14 has eight dashboards and a separate diagnostics group. Signals and Session always describe the eleven MOST queries. These fixtures use the native telemetry renderer and **synthetic** DME replies from host tests. The host test adds the amber simulation label. The live executable contains no fixture data.
+Build 16 has eleven dashboards and a separate diagnostics group. Signals and Session describe the eleven core engine measurements. These fixtures use the native telemetry renderer and **synthetic** DME replies from host tests. The host test adds the amber simulation label. The live executable contains no fixture data.
 
 - [All eleven channels available](live.png) shows the sampled boost peak, RPM, engine data, speed and pedal.
 - [Sprint](live-sprint.png) uses the same readings with a tachometer, central speed and five-second G trail.
-- [Grip](live-grip.png) shows the two axes and brake contact. The tyre panel uses simulated factory reports.
+- [Grip](live-grip.png) shows the two axes, speed and brake contact.
 - [Apex](live-apex.png), [Orbit](live-orbit.png) and [Shift](live-shift.png) offer alternative speed and RPM displays.
 - [Trace](live-trace.png) plots eight seconds of boost, accelerator and brake switch history.
-- [Vector](live-vector.png) focuses on G forces.
+- [Vector](live-vector.png) combines a fading G trail with directional peaks since launch.
+- [Cooling](live-cooling.png) shows the radiator, fan request and turbo pump. [Missing readings](live-cooling-error.png) distinguish a timeout from a rejected identifier.
+- [Fuel](live-fuel.png) compares manifold pressure with boost and fuel rail pressure with its target.
+- [Drive](live-drive.png) records peaks since launch, independently of the Session reset.
+
+![Cooling dashboard](live-cooling.png)
+![Fuel dashboard](live-fuel.png)
+![Drive summary](live-drive.png)
+![Directional G history](live-vector.png)
+
+### Diagnostics and display states
+
 - [Feeds](live-feeds.png) compares iDrive events, ages and raw brake contact. The simulation label replaces the dial hint in these captures.
 - [Session](live-session.png) shows a 30-second synthetic run. The out-of-range counter remains visible after AFR recovers and clears on Session reset.
 - [Mixed units](live-units.png) shows °F, mph, boost in bar on a 25 PSI scale and oil pressure in kPa.
@@ -38,6 +49,6 @@ Build 14 has eight dashboards and a separate diagnostics group. Signals and Sess
 - [Travel error](live-travel-error.png) illustrates a synthetic negative response. Build 12 distinguishes identity and measurement failures.
 - [Signal ages](live-signals.png) shows the same partial sample with seven fresh readings, three expired readings and an out-of-range RPM response.
 - [AFR unavailable](live-afr.png) shows an out-of-range lambda sample while the other ten signals remain fresh.
-- [Gateway busy](live-busy.png) keeps a recent boost sample until its normal expiry while the gateway is busy.
+- [Gateway busy](live-busy.png) retains fresh temperatures and speed while the gateway is busy.
 
 Refresh with `./tools/build-manager.sh --live --gallery` and compare with `./tools/build-manager.sh --live --check-gallery`.

@@ -39,6 +39,11 @@ if $live; then
     c++ -ffp-contract=off -Wall -Wextra -Werror -std=c++11 -O2 -Inative/sport -Inative/telemetry -Iassets/generated -I"$out" \
         -I"$sdk/include" native/manager/test_session.cpp -o "$out/test-session"
     "$out/test-session"
+    for suite in drive auxiliary; do
+        c++ -ffp-contract=off -Wall -Wextra -Werror -std=c++11 -O2 -Inative/sport -Inative/telemetry -Iassets/generated -I"$out" \
+            -I"$sdk/include" "native/manager/test_$suite.cpp" -o "$out/test-$suite"
+        "$out/test-$suite"
+    done
     c++ -Wall -Wextra -Werror -std=c++11 -O2 -fno-exceptions -Inative/sport -Inative/telemetry native/manager/test_pedal.cpp -o "$out/test-pedal"
     "$out/test-pedal"
     c++ -Wall -Wextra -Werror -std=c++11 -O2 -fno-exceptions -Inative/sport -Inative/telemetry native/manager/test_feeds.cpp -o "$out/test-feeds"
@@ -49,6 +54,9 @@ if $live; then
     c++ -ffp-contract=off -Wall -Wextra -Werror -std=c++11 -O2 -pthread -Inative/sport -Inative/telemetry -Iassets/generated -I"$out" \
         -I"$sdk/include" native/manager/test_most.cpp "$out/most-host.o" "$sdk/src/"{clock,readers/most_wire}.cpp -o "$out/test-most"
     "$out/test-most"
+    c++ -DSUPRAPRO_MOST -ffp-contract=off -Wall -Wextra -Werror -std=c++11 -O2 -pthread -Inative/sport -Inative/telemetry -Iassets/generated -I"$out" \
+        -I"$sdk/include" native/manager/test_worker.cpp "$out/most-host.o" "$sdk/src/"{clock,car_data,readers/bridge_hold,readers/most_wire}.cpp -o "$out/test-worker"
+    "$out/test-worker"
     "$python" native/manager/gallery.py "$out" "${1:-}" --live
     "$make_cmd" -s -j4 -f native/manager/Makefile live
     file "$out/suprapro-live"

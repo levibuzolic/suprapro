@@ -41,7 +41,7 @@ static void noRequest() {
 }
 
 template<typename Read,typename Respond>
-static Reading exchangeRequest(uint8_t ecu,unsigned did,Read read,Respond respond) {
+static Reading exchangeRequest(uint8_t ecu,unsigned did,Read read,Respond respond,bool grouped=false) {
     Reading reading={};
     std::thread worker([&] { reading=read(); });
     uint8_t wire[NBT_MOST_WIRE_RECORD_MAX];
@@ -52,7 +52,10 @@ static Reading exchangeRequest(uint8_t ecu,unsigned did,Read read,Respond respon
     assert(m.fblock==6 && m.inst==0xf0 && m.fkt==0x50 && m.op==0);
     const uint8_t expected[]={0x63,0xf0,0x31,1,0x0f,0x0b,ecu,0,3,
                               0x22,uint8_t(did>>8),uint8_t(did)};
-    assert(m.length==sizeof expected && !memcmp(m.data,expected,sizeof expected));
+    const uint8_t triplet[]={0x63,0xf0,0x31,1,0x0f,0x0b,0x12,0,7,
+                             0x22,0x42,5,0x48,7,0x44,0x36};
+    if(grouped) assert(m.length==sizeof triplet && !memcmp(m.data,triplet,sizeof triplet));
+    else assert(m.length==sizeof expected && !memcmp(m.data,expected,sizeof expected));
     respond(m.request);
     worker.join();
     noRequest();
@@ -168,6 +171,126 @@ static void brakeChecks() {
     });
     assert(!invalid.valid && invalid.issue==Issue::BadLength && invalid.payloadBytes==2);
     blocked(shortTravel);
+}
+
+static void auxiliaryChecks() {
+    MostReader reader;
+    assert(reader.init());
+    // Permit the precise dashboard definitions, never caller-provided frames
+    // or a second request for the same pump feedback identifier.
+    scalar fake=*auxiliaryInstrument(RADIATOR);
+    assert(reader.read(fake).status==Diag::kMalformed);
+    for(const auto &r:channels) if(r.channel==TURBO_PUMP_CURRENT || r.channel==FUEL_FLOW)
+        assert(reader.read(r).status==Diag::kMalformed);
+    noRequest();
+    struct Sample { unsigned ch; uint16_t did; uint8_t size; };
+    const Sample valid[]={
+        {RADIATOR,0x5890,1},{RADIATOR_FAN_REQUEST,0x5593,2},{TURBO_PUMP_ACTUAL,0x40e6,13},
+        {TURBO_PUMP_TARGET,0x5910,1},{MANIFOLD,0x4a2d,2},{PRE_THROTTLE,0x59d4,2},
+        {RAIL_ACTUAL,0x5658,2},{RAIL_TARGET,0x56c1,2},{FUEL_TEMP,0x4ad5,1}
+    };
+    for(auto sample:valid) {
+        const scalar &r=*auxiliaryInstrument(sample.ch);
+        auto value=exchangeRequest(0x12,sample.did,[&]{ return reader.read(r); },[&](uint32_t id) {
+            result(id,NBT_MOST_SENT);
+            const uint8_t hi=sample.did>>8,lo=sample.did;
+            if(sample.size==1)
+                report({0xf0,0x63,0x71,1,15,11,0x12,0,4,0x62,hi,lo,100});
+            else if(sample.size==2)
+                report({0xf0,0x63,0x71,1,15,11,0x12,0,5,0x62,hi,lo,39,16});
+            else report({0xf0,0x63,0x71,1,15,11,0x12,0,16,0x62,hi,lo,0,0,30,0,0,60,0,0,0,0,0,0,0});
+        });
+        assert(value.valid && value.payloadBytes==sample.size);
+        assert(value.secondaryValid==(sample.ch==TURBO_PUMP_ACTUAL));
+        if(value.secondaryValid) assert(value.value==60 && value.secondary==6);
+    }
+    auto shortPump=exchangeRequest(0x12,0x40e6,
+        [&]{ return reader.read(*auxiliaryInstrument(TURBO_PUMP_ACTUAL)); },[](uint32_t id) {
+            result(id,NBT_MOST_SENT);
+            report({0xf0,0x63,0x71,1,15,11,0x12,0,6,0x62,0x40,0xe6,0,0,30});
+        });
+    assert(shortPump.issue==Issue::BadLength && !shortPump.valid && !shortPump.secondaryValid);
+}
+
+static void batchChecks() {
+    using Batch=MostReader::Batch;
+    for(int scenario=0;scenario<9;++scenario) {
+        MostReader reader;
+        assert(reader.init());
+        Batch batch;
+        scalar fake=*instrument(BOOST);
+        assert(reader.readBatch(fake,batch).status==Diag::kMalformed);
+        noRequest();
+        auto single=[&](unsigned ch) {
+            auto &r=*instrument(ch);
+            const bool late=scenario==2 && batch.fallback;
+            auto value=exchangeRequest(0x12,r.id,[&]{ return reader.readBatch(r,batch); },[&](uint32_t id) {
+                result(id,NBT_MOST_SENT);
+                if(late) // Late group cannot destroy the next single.
+                    report({0xf0,0x63,0x71,1,15,11,0x12,0,13,0x62,0x42,5,100,0,
+                            0x48,7,24,26,0x44,0x36,12,78});
+                report({0xf0,0x63,0x71,1,15,11,0x12,0,5,0x62,uint8_t(r.id>>8),uint8_t(r.id),0x20,0x00});
+            });
+            assert(!batch.grouped && value.valid && !batch.rpm.valid && !batch.pressure.valid);
+        };
+        single(BOOST);
+        single(RPM);
+        single(BOOST); // Oil pressure not yet validated.
+        single(PRESSURE);
+        assert(!batch.fallback);
+        auto grouped=[&] {
+            return exchangeRequest(0x12,0x4205,[&]{ return reader.readBatch(*instrument(BOOST),batch); },
+                [&](uint32_t id) {
+                    if(scenario==1) {
+                        // No publication before Manager acknowledges the request.
+                        report({0xf0,0x63,0x71,1,15,11,0x12,0,13,0x62,0x42,5,100,0,
+                                0x48,7,24,26,0x44,0x36,12,78});
+                        result(id,NBT_MOST_NOT_ALLOWED);
+                        return;
+                    }
+                    if(scenario==2) {
+                        result(id,NBT_MOST_SENT);
+                        return; // No response. Next request must be a single.
+                    }
+                    if(scenario==3) report({0xf0,0x63,0x71,1,15,11,0x12,0,3,0x7f,0x22,0x31});
+                    else if(scenario==4) report({0xf0,0x63,0x71,1,15,11,0x12,0,9,0x62,0x42,5,100,0,0x48,7,24,26});
+                    else if(scenario==5) report({0xf0,0x63,0x71,1,15,11,0x12,0,13,0x62,0x42,5,100,0,
+                                                  0x44,0x36,12,78,0x48,7,24,26});
+                    else if(scenario==6) report({0xf0,0x63,0x71,1,15,11,0x12,0,13,0x62,0x42,5,100,0,
+                                                  0x48,7,24,26,0x44,0x36,255,255});
+                    else if(scenario==8) report({0xf0,0x63,0x71,1,15,11,0x12,0,14,0x62,0x42,5,100,0,
+                                                  0x48,7,24,26,0x44,0x36,12,78,0});
+                    else {
+                        if(scenario==7) usleep(200000);
+                        report({0xf0,0x63,0x71,1,15,11,0x12,0,3,0x7f,0x22,0x78});
+                        report({0xf0,0x63,0x71,1,15,11,0x12,0,13,0x62,0x42,5,100,0,
+                                0x48,7,24,26,0x44,0x36,12,78});
+                    }
+                    result(id,NBT_MOST_SENT); // A reply can precede the result.
+                },true);
+        };
+        auto boost=grouped();
+        assert(batch.grouped);
+        if(scenario==0 || scenario==7) {
+            assert(boost.valid && boost.value>14.3 && boost.value<14.4);
+            assert(batch.rpm.valid && batch.rpm.value==3085);
+            assert(batch.pressure.valid && batch.pressure.value>45 && batch.pressure.value<46);
+            assert(!batch.fallback);
+            if(!scenario) continue;
+            assert(grouped().valid && !batch.fallback);
+            assert(grouped().valid && batch.fallback);
+        } else {
+            assert(!boost.valid && !batch.rpm.valid && !batch.pressure.valid && batch.fallback);
+            if(scenario==1) assert(boost.status==Diag::kRefused);
+            if(scenario==2) assert(boost.status==Diag::kTimeout);
+            if(scenario==3) assert(boost.negativeCode==0x31);
+            if(scenario==4 || scenario==8) assert(boost.issue==Issue::BadLength);
+            if(scenario==5) assert(boost.issue==Issue::NoMatch);
+            if(scenario==6) assert(boost.issue==Issue::OutOfRange);
+        }
+        single(BOOST);
+        assert(batch.fallback);
+    }
 }
 
 static void linkDown() {
@@ -308,7 +431,7 @@ static void afrRecovery(MostReader &reader) {
 }
 
 int main() {
-    alarm(10);
+    alarm(15);
     unsetenv("NBT_MOST_FD");
     MostReader missing;
     assert(!missing.init());
@@ -380,6 +503,8 @@ int main() {
     assert(!busy.valid && busy.status==Diag::kBusy);
     auto refused=exchange(reader,BOOST,[](uint32_t id) { result(id,NBT_MOST_NOT_ALLOWED); });
     assert(!refused.valid && refused.status==Diag::kRefused);
+    auxiliaryChecks();
+    batchChecks();
     activeTyres();
     Schedule retry;
     retry.complete(AFR,1000,3000,{Diag::kTimeout});
@@ -397,5 +522,5 @@ int main() {
     });
     assert(!stopped.valid && stopped.status==Diag::kCancelled);
     assert(std::chrono::steady_clock::now()-start<std::chrono::seconds(1));
-    puts("Passed synthetic MOST request, response filtering, timeout and cancellation tests");
+    puts("Passed synthetic MOST single/group, auxiliary, response filtering, timeout and cancellation tests");
 }

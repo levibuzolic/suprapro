@@ -1,20 +1,23 @@
-# SupraPro Parked checks
+# Build 16 parked checks
 
-Keep the car secured on level ground with the parking brake applied and the engine off. Keep power stable during installation. Complete the update before changing ignition state. If iDrive sleeps, skip the remaining off checks. Stop if a battery warning appears. No driving or engine start is needed.
+Keep the parking brake applied, close other diagnostic dashboards and leave the engine off. No driving or gear changes are required. Stop on any battery warning. If iDrive is already awake with ignition off, optionally note the initial Signals count. Do the main checks with ignition on.
 
-## Ignition off, iDrive still awake
+Use **Overview** as the opening page, **Auto** for Engine requests and **Standard** for Diagnostics. If Manager consumes the first turn, follow the highlighted name. A photo of each page is enough. Keep any vehicle identifiers out of shared images.
 
-1. Launch SupraPro. Try one turn and then a second. Note if the first turn is consumed. Sideways tilt no longer changes the page.
-2. Press for **Feeds**, then turn left twice to **Tyres**. Note any counts while the head unit remains awake. Skip this baseline if the ignition is already on.
+## Main dashboards
 
-## Ignition on, engine off
+1. From Overview, turn left once for **Drive**. Check elapsed time and which peaks appear. Leave it running while testing other pages. A stationary car may have no paired G events.
+2. Left again for **Fuel**. Wait 15 seconds. Check manifold pressure, rail actual and target, pre-throttle and fuel temperature. Record any timeout or rejection code. AFR and lambda may both be absent with the engine off.
+3. Left again for **Cooling**. Wait 15 seconds. Note radiator outlet, fan request, pump speed, target and current. Zero can be a valid reading. Speed and target are raw.
+4. Left once more for **Vector**. Check the left panel shows drive peaks. On **Grip** look for speed, and on **Apex** check oil pressure, intake and gearbox temperatures. Return to Drive to confirm elapsed time continued.
 
-Press the dial on a dashboard to open **Feeds**. All data page offsets below start there.
+## Diagnostics
 
-1. **Tyres** (left twice). After ten seconds, record the four counts, ages, states and wheel values. Check whether counts increase and ages reset. On builds after 15, include the header. **Requests** counts Gets queued to Manager, **Sent** counts handoffs to the MOST server, **Failed** counts local or relay errors, and **Other source** counts messages rejected by the source check. A successful send does not guarantee a reply. If Signals recovers, revisit Tyres and compare totals. A current report may contain cached wheel data.
-2. Press on Tyres to return to the dashboard. **Grip** is two turns right from Overview. Compare all four pressure and temperature pairs with Tyres.
-3. Press for **Feeds**. Compare raw brake contact with the pedal released and lightly applied. Keep the parking brake set.
-4. **Signals** (right twice). Note the fresh count, lower-left status, last request time and exact AFR state. If there are no fresh readings, note whether the status changes after 15 seconds in the same session.
-5. **Session** (one more turn right). Press once to reset statistics. Wait 30 seconds and record AFR, boost and RPM, including out-of-range replies.
+Press the dial from any dashboard to enter **Feeds**. Count the following turns from Feeds.
 
-Skip gear selection and the optional Travel test. Press Back to exit. Share only readings without vehicle identifiers.
+1. **Signals**, right once. Note the fresh count, last request time, bottom-left status and AFR state. If all readings are absent, wait 15 seconds on this page and check again.
+2. **Session**, right twice. Photograph the Auto, Fallback or Single status and group counters before resetting. Press once to reset timing statistics and wait 30 seconds. Compare boost, RPM and oil pressure gaps, misses and AFR out-of-range count. Fallback remains active across a counter reset.
+3. **Tyres**, left once. Wait ten seconds and photograph the header plus all four rows. Requests counts messages queued to Manager. Sent counts Manager handoffs, Failed indicates local or relay errors and Other source counts messages from a different address. Check whether counts increase after engine data returns.
+4. Press on Tyres to return to the dashboard. Confirm Drive peaks survived the Session reset. Back exits.
+
+For a comparison, stop SupraPro, select **Engine requests → Single** in Manager and repeat the 30-second Session check under the same conditions. Restore Auto afterwards. Skip Manual and Travel this round.

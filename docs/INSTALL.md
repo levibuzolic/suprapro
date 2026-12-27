@@ -15,7 +15,7 @@ SupraPro runs inside NBT Manager on NBT Evo iDrive 6 at 1280 × 480. The develop
 ## Install your package
 
 1. Visit [SupraPro Releases](https://github.com/levibuzolic/suprapro/releases). Read the release notes and expand **Assets**. If there are no published packages, use the Mac preview or [build and sign locally](SUPRAPRO.md#local-signing-and-updates).
-2. Save **SupraPro-N.nbt** for engine data or **SupraPro-demo-N.nbt** for the optional simulation. For example, **SupraPro-15.nbt** appears as **SupraPro** version **build-15**. For a first install also save **SupraPro.pem**. Ignore GitHub’s source archives. There is no need to compile a published package or enable SSH.
+2. Save **SupraPro-N.nbt** for engine data or **SupraPro-demo-N.nbt** for the optional simulation. For example, **SupraPro-16.nbt** appears as **SupraPro** version **build-16**. For a first install also save **SupraPro.pem**. Ignore GitHub’s source archives. There is no need to compile a published package or enable SSH.
 3. Check the signer before adding trust. The release notes give the SHA-256 fingerprint of the public key in DER format. Manager shows its first 16 hex digits. The checksum of the PEM file in **SHA256SUMS** is different. If checking all three downloaded files on a Mac, run `shasum -a 256 -c SHA256SUMS` in their folder.
 
 **SupraPro release signer** · Compare **`aff6 58b9 6119 bed8`** against both screens. Stop on any difference. The [public key](../release/SupraPro.pem) has DER SHA-256 `aff658b96119bed8250e907e66f3bfb73bd4a6daa01876f4997f5d8775be4c36`. Self-built packages have their own signer.
@@ -33,7 +33,7 @@ SupraPro runs inside NBT Manager on NBT Evo iDrive 6 at 1280 × 480. The develop
 | Application | Expected access |
 | --- | --- |
 | SupraPro Demo | Display, runner and controller. All readings simulated. |
-| SupraPro | Display, controller, read-only car data for `driving.acceleratorPedal`, `engine.RPMSpeed`, `driving.speedActual`, `driving.acceleration`, `driving.brakeContact`, `driving.clutchPedal` and `driving.gear` in build 15, and MOST receive/transmit on `06.F0.050` with control registration `06.F0`. Manager permits transmission on this function. The four tyre functions on `05.00` (`C1F`, `C01`, `C02`, `C09`) each request receive and transmit access with control registration `05.00`. The app limits these to empty Get requests at most once a second per function. SupraPro uses eleven engine queries and, only during the optional parked test, two read-only DSC queries for identity and pedal travel. |
+| SupraPro | Display, controller, read-only car data for `driving.acceleratorPedal`, `engine.RPMSpeed`, `driving.speedActual`, `driving.acceleration`, `driving.brakeContact`, `driving.clutchPedal` and `driving.gear` in build 16, and MOST receive/transmit on `06.F0.050` with control registration `06.F0`. Manager permits transmission on this function. The four tyre functions on `05.00` (`C1F`, `C01`, `C02`, `C09`) each request receive and transmit access with control registration `05.00`. The app limits these to empty Get requests at most once a second per function. SupraPro reads eleven core engine identifiers, nine additional identifiers while Cooling or Fuel is visible and, only during the optional parked test, two read-only DSC queries for identity and pedal travel. |
 
 ## Open and use
 
@@ -43,7 +43,8 @@ Open **Media/Radio → NBT App Manager**, highlight the app and briefly press th
 
 - Turn the dial to change pages. Manager 0.43 can consume the first turn after launch. Press **Back** to exit. If an app stays running, hold the dial on its Manager icon to stop it.
 - **SupraPro Demo** shows a simulation label. Press to pause or resume.
-- **SupraPro** needs other diagnostic dashboards closed. Turn through Overview, Sprint, Grip, Apex, Orbit, Shift, Trace and Vector. Press the dial to enter **Feeds**. Turn between Feeds, Manual, Signals, Session, Tyres and Travel. Press on Manual or Tyres to return. Manager settings let you choose speed or tyres on Overview and set tyre pressure units separately. On Travel, press only while parked to start the [optional brake test](SUPRAPRO.md#brake-travel-test). Press on Feeds or Signals to return to your dashboard. **Signals** and **Session** report only the eleven MOST queries, so their accelerator timing can differ from the bar. Press on Session to reset its counters. With SupraPro stopped, press **OPTION** on its Manager entry to edit units and opening page. Relaunch to apply.
+- **SupraPro** needs other diagnostic dashboards closed. From Overview turn left for Drive, Fuel and Cooling. Press the dial from a dashboard to enter **Feeds**. Turn through Feeds, Signals, Session and Tyres. Press on Session to reset timing statistics. Press on the others to return to your dashboard.
+- With SupraPro stopped, press **OPTION** on its Manager entry to edit units, opening page and Overview panel. **Engine requests** defaults to Auto. Choose Single to compare individual reads. **Diagnostics** defaults to Standard. Extended adds Manual and Travel after Tyres. Only press on Travel while parked to start the [optional brake test](SUPRAPRO.md#brake-travel-test). Relaunch to apply settings.
 - **If the app is missing**, check the installed app list and the result of the health check. If the display stays blank or input stops working, stop testing. Use Manager’s recovery controls.
 
 ## Update or remove

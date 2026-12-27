@@ -98,8 +98,22 @@ template<class Canvas> struct LabFrame {
         temperature(OIL,"OIL",512,348);
         temperature(COOLANT,"COOLANT",686,348);
         f.panel(836,16,422,264);
-        wheelHeader(860,47,374);
-        wheels(1047,121,106,119,false);
+        if(traceMask) {
+            const int channels[]={PRESSURE,INTAKE,TRANS};
+            const char *labels[]={"Oil pressure","Intake air","Gearbox"};
+            for(int i=0;i<3;++i) {
+                int ch=channels[i],y=60+i*88;
+                if(i) out.box(860,y-44,374,1,divider);
+                out.icon(ch,874,y,muted);
+                out.text(labels[i],904,y,20,muted);
+                const char *v=!available(ch)?"–":i?f.num(opts.degrees(s.value[ch])):f.press(s.value[ch],opts.oil);
+                out.text(v,1170,y,40,ink,Right,true);
+                out.text(i?opts.degreeUnit():unit(opts.oil),1183,y,17,muted);
+            }
+        } else {
+            wheelHeader(860,47,374);
+            wheels(1047,121,106,119,false);
+        }
         if(traceMask) f.pedals(brakeContact,s.valid);
         else f.pedals();
     }
@@ -297,9 +311,12 @@ template<class Canvas> struct LabFrame {
     }
 
     void vector() {
-        f.panel(21,20,401,386);
-        wheelHeader(48,51,347);
-        wheels(221,165,154,130,true);
+        // The live renderer supplies a directional history in this panel.
+        if(!traceMask) {
+            f.panel(21,20,401,386);
+            wheelHeader(48,51,347);
+            wheels(221,165,154,130,true);
+        }
 
         const int cx=640,cy=213,r=159;
         for(int i=1;i<=3;i++) out.arc(cx,cy,r*i/3,0,360,1.5,i==3?dim:track);

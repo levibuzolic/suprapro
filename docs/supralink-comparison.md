@@ -31,7 +31,11 @@ Reuse the [group parser](https://github.com/kchan438/supralink/blob/v0.1.0-beta.
 
 See also [upstream pedal semantics](https://github.com/kchan438/supralink/blob/v0.1.0-beta.9/native/supralink/README.md#L11), [fuel sources](https://github.com/kchan438/supralink/blob/v0.1.0-beta.9/native/supralink/README.md#L141-L153) and [related telemetry projects](telemetry-sources.md).
 
-## Dashboard coverage
+## Build 16 implementation
+
+[Cooling, Fuel and Drive](gallery/manager/README.md#live-overview-fixtures) are now implemented. Auto groups three engine measurements and falls back to individual reads. Grip, Apex and Vector now use the alternative panels below. Manual and Travel require Extended diagnostics. The [parked checks](parked-test.md) cover remaining hardware questions.
+
+## Dashboard coverage before build 16
 
 This audit covers the [Manager renderer](../native/manager/live.h), [Sprint](../native/manager/live_sprint.h), [shared panels](../native/sport/frame.h) and [five alternate layouts](../native/sport/lab.h). The [gallery](gallery/manager/README.md) uses synthetic data. A screenshot with numbers does not verify a vehicle feed.
 
@@ -46,7 +50,7 @@ This audit covers the [Manager renderer](../native/manager/live.h), [Sprint](../
 | Trace | Speed, RPM, boost peak and eight seconds of boost, accelerator and brake contact | Keep the switch trace and gaps for unavailable samples. |
 | Vector | Speed, G trail, axes and peak, four wheel pairs | Try a directional G history in the wheel panel, or leave Vector in the layout gallery until distinct from Grip. |
 
-These are proposed layout changes. Prefer a fixed selection for each session so intermittent signals cannot move the instruments around. Keep a diagnostic path for unsupported feeds and retain individual wheel gaps when only some corners are available.
+The following design principles informed the changes. Prefer a fixed selection for each session so intermittent signals cannot move the instruments around. Keep a diagnostic path for unsupported feeds and retain individual wheel gaps when only some corners are available.
 
 ### What the data supports
 

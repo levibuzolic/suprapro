@@ -63,6 +63,12 @@ LIVE_SETTINGS = [
 TYRE_SETTINGS = ['tyres|Tyre pressure|psi|psi,bar,kpa', 'overview|Overview panel|speed|speed,tyres']
 
 
+DETAIL_SETTINGS = [
+    "requests|Engine requests|auto|auto,single",
+    "diagnostics|Diagnostics|standard|standard,extended",
+]
+
+
 def manifest_fields(manifest, kind, sequence):
     fields = {}
     settings = []
@@ -77,6 +83,8 @@ def manifest_fields(manifest, kind, sequence):
     wanted = LIVE_SETTINGS if kind == "live" and int(sequence) >= 5 else []
     if kind == "live" and int(sequence) >= 13:
         wanted = wanted + TYRE_SETTINGS
+    if kind == "live" and int(sequence) >= 16:
+        wanted = [s + ",cooling,fuel" if s.startswith("first|") else s for s in wanted] + DETAIL_SETTINGS
     if settings != wanted:
         raise ValueError("Unexpected app settings")
     profile = validate(fields, kind, sequence)

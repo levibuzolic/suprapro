@@ -59,7 +59,7 @@ struct Dashboard {
 };
 
 void launch(int direction) {
-    const LivePage adjacent=direction>0?SprintPage:VectorPage;
+    const LivePage adjacent=direction>0?SprintPage:DrivePage;
     Dashboard cold;
     const auto sequence=cold.feed.state().sequence;
     cold.knob(centre+direction);
@@ -81,7 +81,7 @@ void launch(int direction) {
     fallback.knob(centre);
     assert(fallback.events==2 && fallback.nav.page==OverviewPage); // release only
     fallback.knob(centre-direction);
-    assert(fallback.events==3 && fallback.nav.page==(direction>0?VectorPage:SprintPage));
+    assert(fallback.events==3 && fallback.nav.page==(direction>0?DrivePage:SprintPage));
 }
 }
 

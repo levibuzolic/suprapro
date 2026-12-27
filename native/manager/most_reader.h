@@ -1,5 +1,5 @@
 #pragma once
-#include "telemetry.h"
+#include "auxiliary.h"
 #include "tyres.h"
 #include "nbt/app/clock.hpp"
 #include "nbt/most_wire.h"
@@ -18,6 +18,16 @@ namespace suprapro {
 // Manager owns registration and delivery. The caller holds the diagnostic
 // lease during each read. No caller-supplied service, address or payload.
 class MostReader {
+public:
+    struct Batch {
+        bool grouped=false,fallback=false;
+        Reading rpm,pressure;
+    };
+
+private:
+    unsigned singleCost[3]={},slowBatches=0;
+    bool singlesOnly=false;
+
     int fd=-1;
     uint32_t sequence=0;
     unsigned summaries=0;
@@ -131,7 +141,7 @@ class MostReader {
 
     // Only complete a request on a matching reply. Pending responses and
     // unrelated traffic leave the original deadline unchanged.
-    static bool answer(const nbt_most_wire_message &msg,const scalar &r,Reading &value) {
+    static bool answer(const nbt_most_wire_message &msg,const scalar &r,Reading &value,Batch *batch) {
         if(msg.op==15 || msg.length<5) return false;
         // Match SupraLink h_report: the two routing bytes and outer padding
         // are transport details. Require the full matching inner UDS response.
@@ -153,13 +163,36 @@ class MostReader {
             return true;
         }
         if(reply[0]!=0x62 || reply[1]!=uint8_t(r.id>>8) || reply[2]!=uint8_t(r.id)) return false;
+        if(batch) {
+            // Beta.9 collector's Overview group. Validate the *whole* response
+            // before publishing any member, including ordered DID echoes.
+            const scalar &rpm=*instrument(RPM),&pressure=*instrument(PRESSURE);
+            if(size!=13) {
+                value={Diag::kOk,0,false,Issue::BadLength};
+                return true;
+            }
+            if(reply[5]!=uint8_t(rpm.id>>8) || reply[6]!=uint8_t(rpm.id) ||
+               reply[9]!=uint8_t(pressure.id>>8) || reply[10]!=uint8_t(pressure.id)) {
+                value={Diag::kOk,0,false,Issue::NoMatch};
+                return true;
+            }
+            value=decodeScalar(r,reply+3,2);
+            batch->rpm=decodeScalar(rpm,reply+7,2);
+            batch->pressure=decodeScalar(pressure,reply+11,2);
+            if(!batch->rpm.valid || !batch->pressure.valid)
+                value={Diag::kOk,0,false,Issue::OutOfRange};
+            return true;
+        }
+        // A late triplet can arrive during the first single BOOST fallback.
+        if(r.channel==BOOST && size==13) return false;
         if(r.target==Dsc && r.id==Identity) {
             // SupraLink's DSC variant check. Never interpret an identity as travel.
             static const uint8_t expected[]={0x62,0xf1,0x50,0x0f,0x25,0x10};
             if(size!=sizeof expected) value={Diag::kOk,0,false,Issue::BadLength};
             else if(memcmp(reply,expected,sizeof expected)) value={Diag::kOk,0,false,Issue::Rejected};
             else value={Diag::kOk,0,false,Issue::None};
-        } else value=decodeScalar(r,reply+3,size-3);
+        } else if(auxiliaryInstrument(r.channel)==&r) value=decodeAuxiliary(r,reply+3,size-3);
+        else value=decodeScalar(r,reply+3,size-3);
         value.payloadBytes=int(size-3);
         return true;
     }
@@ -174,8 +207,38 @@ public:
     void cancel() { stopped.store(true); }
 
     Reading read(const scalar &r) {
-        if(instrument(r.channel)!=&r) return error(Diag::kMalformed);
+        if(instrument(r.channel)!=&r && auxiliaryInstrument(r.channel)!=&r) return error(Diag::kMalformed);
         return request(r);
+    }
+
+    // At most one request per lease. Prime from valid individual reads first.
+    // Only replace an existing BOOST turn. Singles remain the fallback for
+    // this launch, without a hidden immediate retry or extra gateway traffic.
+    Reading readBatch(const scalar &r,Batch &batch) {
+        batch=Batch{};
+        batch.fallback=singlesOnly;
+        if(instrument(r.channel)!=&r) return error(Diag::kMalformed);
+        if(singlesOnly || (r.channel!=BOOST && r.channel!=RPM && r.channel!=PRESSURE))
+            return read(r);
+        batch.grouped=r.channel==BOOST && singleCost[0] && singleCost[1] && singleCost[2];
+        const uint64_t start=nbt::app::monotonic_ms();
+        Reading result=request(r,batch.grouped?&batch:nullptr);
+        const uint64_t finish=nbt::app::monotonic_ms();
+        const unsigned cost=unsigned(finish-start)+replyPause(start,finish);
+        if(!batch.grouped) {
+            singleCost[r.channel==BOOST?0:r.channel==RPM?1:2]=result.valid?cost:0;
+        } else if(!result.valid) {
+            batch.rpm=batch.pressure=Reading{};
+            singlesOnly=true;
+        } else {
+            // Account for the mandatory pause between transactions. Revert
+            // if the triplet repeatedly costs almost as much as three singles.
+            unsigned separate=singleCost[0]+singleCost[1]+singleCost[2];
+            slowBatches=cost*10>=separate*9 ? slowBatches+1:0;
+            if(slowBatches>=3) singlesOnly=true;
+        }
+        batch.fallback=singlesOnly;
+        return result;
     }
 
     // Explicit opt-in only, on the same worker and lease as engine requests.
@@ -193,7 +256,7 @@ public:
     }
 
 private:
-    Reading request(const scalar &r) {
+    Reading request(const scalar &r,Batch *batch=nullptr) {
         if(stopped.load()) return error(Diag::kCancelled);
         if(fd<0) return error(Diag::kNoChannel);
         uint8_t wire[NBT_MOST_WIRE_RECORD_MAX+1];
@@ -216,15 +279,24 @@ private:
             } else if(type==NBT_MOST_WIRE_REGISTRY) registry(wire,n);
             else if(type==NBT_MOST_WIRE_STATE) linkLost(wire,n);
         }
-        const uint8_t uds[]={0x22,uint8_t(r.id>>8),uint8_t(r.id)};
-        uint8_t frame[12];
+        uint8_t uds[7]={0x22,uint8_t(r.id>>8),uint8_t(r.id)};
+        unsigned size=3;
+        if(batch) {
+            const scalar *rpm=instrument(RPM),*pressure=instrument(PRESSURE);
+            if(&r!=instrument(BOOST) || !rpm || !pressure ||
+               r.bytes!=2 || rpm->bytes!=2 || pressure->bytes!=2) return error(Diag::kMalformed);
+            uds[3]=rpm->id>>8; uds[4]=rpm->id;
+            uds[5]=pressure->id>>8; uds[6]=pressure->id;
+            size=7;
+        }
+        uint8_t frame[16];
         nbt_most_wire_message msg={};
         msg.fblock=Block;
         msg.inst=Instance;
         msg.fkt=Function;
         msg.data=frame;
-        msg.length=most_tunnel_build(frame,sizeof frame,Source,Instance,Routine,r.target,uds,sizeof uds);
-        if(msg.length!=sizeof frame) return error(Diag::kMalformed);
+        msg.length=most_tunnel_build(frame,sizeof frame,Source,Instance,Routine,r.target,uds,size);
+        if(msg.length!=size+9) return error(Diag::kMalformed);
         sequence=(sequence+1)&0x7fffffffu;
         msg.request=sequence;
         const long length=nbt_most_wire_encode_message(NBT_MOST_WIRE_SEND,&msg,wire,sizeof wire);
@@ -235,7 +307,8 @@ private:
         if(r.target!=Dsc) pollTyres();
 
         // Bound the impact of an unsupported optional route on engine telemetry.
-        const uint64_t deadline=nbt::app::monotonic_ms()+(r.target==Dsc?500:2000);
+        const bool optional=batch || r.target==Dsc || auxiliaryInstrument(r.channel)==&r;
+        const uint64_t deadline=nbt::app::monotonic_ms()+(optional?500:2000);
         Reading value=error(Diag::kTimeout);
         bool sent=false,received=false;
         unsigned reports=0,code=255;
@@ -271,7 +344,7 @@ private:
                 if(diagnostic(wire,n,response) && !received) {
                     ++reports;
                     op=response.op;
-                    received=answer(response,r,value);
+                    received=answer(response,r,value,batch);
                 }
             } else if(type==NBT_MOST_WIRE_REGISTRY) {
                 registry(wire,n);

@@ -9,7 +9,7 @@ Prepare the [Manager build dependencies](SUPRAPRO.md) once with `./tools/build-m
 open build/replay/overview-800.png build/replay/signals-1200.png
 ```
 
-Each selected millisecond produces `overview-<ms>.png`, `sprint-<ms>.png`, `session-<ms>.png` and `signals-<ms>.png` in `build/replay/` at 1280 × 480. Repeating a time overwrites all four files. At 800 ms all eleven channels are available. By 1200 ms RPM has been rejected. Boost expires between 1825 and 1826 ms. A busy gateway clears the display at 2500 ms, then a MOST reply restores boost at 4800 ms.
+Each selected millisecond produces `overview-<ms>.png`, `sprint-<ms>.png`, `session-<ms>.png` and `signals-<ms>.png` in `build/replay/` at 1280 × 480. Repeating a time overwrites all four files. At 800 ms all eleven channels are available. By 1200 ms RPM has been rejected. Boost expires between 1825 and 1826 ms. At 2500 ms the gateway is busy. Five temperatures and speed are still fresh. A MOST reply restores boost at 4800 ms.
 
 ## Local CSV
 

@@ -7,6 +7,8 @@
 #include "live_tyres.h"
 #include "manual.h"
 #include "live_lab.h"
+#include "drive.h"
+#include "live_powertrain.h"
 #include "telemetry.h"
 #include "nbt/app/clock.hpp"
 #include <unistd.h>
@@ -18,17 +20,17 @@
 #endif
 
 namespace suprapro {
-inline void liveFooter(Canvas &out,const View &v,LivePage page,const TravelTest &test) {
+inline void liveFooter(Canvas &out,const View &v,LivePage page,const TravelTest &test,bool advanced) {
     out.box(0,426,Width,54,surface);
     out.box(0,426,Width,1,divider);
     const bool diagnostic=page>=FeedsPage;
     const int first=diagnostic?FeedsPage:0;
-    const int count=diagnostic?LivePages-FeedsPage:int(FeedsPage);
-    const int w=diagnostic?150:TabWidth, left=(Width-count*w)/2;
+    const int count=diagnostic?(advanced?LivePages:ManualPage)-FeedsPage:int(FeedsPage);
+    const int w=diagnostic?150:LiveTabWidth, left=(Width-count*w)/2;
     out.box(left+w*(page-first),427,w,53,selectedTab);
     out.box(left+w*(page-first),426,w,3,red);
     for(int i=0;i<count;i++)
-        out.text(liveNames[i+first],left+w*i+w/2,453,18,i+first==page?ink:muted,Centre);
+        out.text(liveNames[i+first],left+w*i+w/2,453,diagnostic?18:16,i+first==page?ink:muted,Centre);
     out.text(v.status,24,453,18,v.fresh?muted:amber);
     out.text(page==TravelPage?(test.active?"PRESS TO STOP":test.used?"TURN FOR DATA":"PRESS TO TEST"):
              page==SessionPage?"PRESS TO RESET":diagnostic?"PRESS FOR DASH":"PRESS FOR DATA",1256,453,16,muted,Right);
@@ -57,6 +59,9 @@ inline void drawSession(Canvas &out,const View &v,const Session &stats) {
     out.text("Session",24,33,26,ink);
     snprintf(buf,sizeof buf,"%02u:%02u",elapsed/60,elapsed%60);
     out.text(buf,165,34,22,muted,Left,true);
+    snprintf(buf,sizeof buf,"%s    %u groups    %u missed",
+             stats.singles?"Single":stats.fallback?"Fallback":"Auto",stats.groups,stats.groupMisses);
+    out.text(buf,300,34,18,muted);
     out.text("Gap between valid samples    /    Max request time",1256,34,19,muted,Right);
     for(int col=0;col<2;col++) {
         int x=22+624*col;
@@ -133,13 +138,13 @@ inline bool drawLive(uint32_t *pixels,const View &view,LivePage page=OverviewPag
                      const Settings &opts=Settings(),const Session &stats=Session(),
                      const Feeds &feeds=Feeds(),const LiveTrace &trace=LiveTrace(),
                      const TravelTest &test=TravelTest(),const Tyres &tyres=Tyres(),
-                     bool overviewTyres=false) {
+                     bool overviewTyres=false,const Drive &drive=Drive(),bool advanced=false) {
     Canvas out(pixels);
     const snapshot &s=view.s;
     const Trail &trail=feeds.trail;
     Frame<Canvas> frame={out,s,opts,trail,false,false,view.peak,{}};
     out.box(0,0,Width,Height,bg);
-    liveFooter(out,view,page,test);
+    liveFooter(out,view,page,test,advanced || page>=ManualPage);
     if(page!=OverviewPage) {
         if(page==SprintPage) drawSprint(out,view,opts,trail);
         if(page==GripPage) {
@@ -148,12 +153,20 @@ inline bool drawLive(uint32_t *pixels,const View &view,LivePage page=OverviewPag
             frame.unavailable=false;
             frame.forces(213);
             frame.motion(true);
-            frame.tyres(s.valid);
+            frame.panel(836,48,422,232);
+            frame.unavailable=!(s.valid&BIT(SPEED));
+            out.text(frame.num(opts.velocity(s.value[SPEED])),1047,148,118,ink,Centre,true);
+            out.text(opts.speedUnit(),1047,239,24,muted,Centre);
+            frame.unavailable=false;
             frame.pedals(feeds.brake(s.time),s.valid);
         }
         if(page>=ApexPage && page<=VectorPage) {
             drawLab(out,view,opts,trail,trace,LabPage(page-ApexPage),feeds.brake(s.time));
         }
+        if(page==VectorPage) drawDirection(out,drive);
+        if(page==DrivePage) drawDrive(out,drive,s.time,opts);
+        if(page==CoolingPage) drawCooling(out,view,opts);
+        if(page==FuelPage) drawFuel(out,view,opts);
         if(page==TyresPage) drawTyres(out,s,opts,tyres);
         if(page==TravelPage) drawTravel(out,test,feeds,s.time);
         if(page==ManualPage) drawManual(out,feeds,s.time);
@@ -205,7 +218,9 @@ class Live {
     TravelTest travel;
     Tyres wheels;
     const LiveOptions options=LiveOptions::load();
-    Navigation nav{options.first};
+    Navigation nav{options.first,options.advanced};
+    Drive drive;
+    Auxiliary aux;
     Feeds feeds;
     LiveTrace trace;
 
@@ -215,16 +230,24 @@ class Live {
     }
     void poll() {
         Schedule schedule;
+#ifdef SUPRAPRO_MOST
+        bool allowDetail=false;
+#endif
         for(;;) {
             uint64_t sent=nbt::app::monotonic_ms();
             unsigned pause=RequestGap;
             bool testing=false;
+            const scalar *extra=nullptr;
 #ifdef SUPRAPRO_MOST
             pthread_mutex_lock(&mutex);
             testing=!stop && travel.ready(data,sent);
+            if(!stop && !testing && allowDetail && (nav.page==CoolingPage || nav.page==FuelPage)
+               && data.view(sent).fresh)
+                extra=aux.next(sent,nav.page==CoolingPage,nav.page==FuelPage);
+            MostReader::Batch batch;
             pthread_mutex_unlock(&mutex);
 #endif
-            const scalar *r=testing?nullptr:schedule.next(sent);
+            const scalar *r=testing?nullptr:extra?extra:schedule.next(sent);
             if(testing || r) {
 #ifdef SUPRAPRO_MOST
                 // Same cooperative loopback lock as stock. Never read while another
@@ -232,7 +255,9 @@ class Live {
                 int lease=reserve_gateway();
                 Reading reading={errno==EADDRINUSE?Diag::kBusy:Diag::kNoChannel,0,false};
                 if(lease>=0) {
-                    reading=testing?diag.readBrake():diag.read(*r);
+                    if(testing) reading=diag.readBrake();
+                    else if(extra || !options.grouped) reading=diag.read(*r);
+                    else reading=diag.readBatch(*r,batch);
                     close(lease);
                 }
                 auto route=lease>=0?Diag::kViaMost:Diag::kViaNone;
@@ -245,6 +270,28 @@ class Live {
                 pthread_mutex_lock(&mutex);
 #ifdef SUPRAPRO_MOST
                 wheels=diag.tyres;
+                allowDetail=!testing && !extra && reading.valid;
+                if(extra) {
+                    aux.complete(r->channel,sent,received,reading);
+                } else if(batch.grouped) {
+                    session.fallback=batch.fallback;
+                    if(reading.valid) {
+                        ++session.groups;
+                        schedule.complete(BOOST,sent,received,reading);
+                        for(unsigned ch:{BOOST,RPM,PRESSURE}) {
+                            const Reading &sample=ch==BOOST?reading:ch==RPM?batch.rpm:batch.pressure;
+                            schedule.seen|=BIT(ch);
+                            schedule.last[ch]=sent;
+                            schedule.due[ch]=sent+instrument(ch)->interval;
+                            session.update(ch,sent,received,sample);
+                            data.update(ch,sent,received,sample,route);
+                        }
+                    } else {
+                        ++session.groupMisses;
+                        // No data from a failed group. The next boost turn is a single.
+                        schedule.due[BOOST]=sent+instrument(BOOST)->interval;
+                    }
+                } else
 #endif
                 if(testing) travel.accept(data,sent,received,reading);
                 else {
@@ -253,7 +300,9 @@ class Live {
                     data.update(r->channel,sent,received,reading,route);
                 }
                 pthread_mutex_unlock(&mutex);
-                if(testing ? reading.status==Diag::kCancelled : !schedule.retry(reading.status)) break;
+                if(testing || extra) {
+                    if(reading.status==Diag::kCancelled) break;
+                } else if(!schedule.retry(reading.status)) break;
             }
             usleep(pause*1000);
             pthread_mutex_lock(&mutex);
@@ -275,6 +324,8 @@ public:
         pthread_mutex_destroy(&mutex);
     }
     void start() {
+        drive.reset(nbt::app::monotonic_ms());
+        session.singles=!options.grouped;
 #ifdef SUPRAPRO_MOST
         haveCds=cds.init();
 #endif
@@ -283,12 +334,10 @@ public:
         else running=true;
     }
     void turn(int steps) {
+        pthread_mutex_lock(&mutex);
         nav.turn(steps);
-        if(nav.page!=TravelPage) {
-            pthread_mutex_lock(&mutex);
-            travel.stop();
-            pthread_mutex_unlock(&mutex);
-        }
+        if(nav.page!=TravelPage) travel.stop();
+        pthread_mutex_unlock(&mutex);
     }
     void press() {
         if(nav.page==TravelPage) {
@@ -297,9 +346,13 @@ public:
             pthread_mutex_unlock(&mutex);
             return;
         }
-        if(!nav.press()) return;
         pthread_mutex_lock(&mutex);
-        session=Session{};
+        if(nav.press()) {
+            bool fallback=session.fallback;
+            session=Session{};
+            session.singles=!options.grouped;
+            session.fallback=fallback;
+        }
         pthread_mutex_unlock(&mutex);
     }
     bool draw(uint32_t *pixels) {
@@ -308,6 +361,7 @@ public:
         TravelTest test=travel;
         Tyres tyres=wheels;
         View view=data.view(nbt::app::monotonic_ms());
+        aux.apply(view.s,&view.info);
         pthread_mutex_unlock(&mutex);
 #ifdef SUPRAPRO_MOST
         // Read the latest Manager event at display cadence, independent of a
@@ -322,10 +376,11 @@ public:
 #endif
         View dashboard=view;
         feeds.apply(dashboard.s);
+        drive.observe(dashboard.s,feeds.trail);
         tyres.apply(dashboard.s);
         trace.observe(dashboard.s,feeds.brake(view.s.time));
         return drawLive(pixels,(nav.page<FeedsPage || nav.page==TyresPage)?dashboard:view,
-                        nav.page,options.units,stats,feeds,trace,test,tyres,options.overviewTyres);
+                        nav.page,options.units,stats,feeds,trace,test,tyres,options.overviewTyres,drive,options.advanced);
     }
 };
 }

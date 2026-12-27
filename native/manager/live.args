@@ -17,9 +17,9 @@ Data|Engine, motion and tyres
 --property
 Display|1280 x 480
 --text
-Engine, motion, clutch, gear and tyre data. Optional parked DSC brake test. Close other dashboards first.
+Engine, cooling, intake, fuel, motion and tyres. Optional parked DSC brake test. Close other dashboards first.
 --text
-Turn for pages. Press for data. On Travel, press to test while parked. Back exits.
+Turn for pages. Press for data. Extended diagnostics adds Manual and Travel. Back exits.
 --setting
 temperature|Temperature|celsius|celsius,fahrenheit
 --setting
@@ -31,8 +31,12 @@ oil|Oil pressure|psi|psi,bar,kpa
 --setting
 boost_max|Boost scale max (PSI)|30|20,25,30,40
 --setting
-first|Opening page|overview|overview,sprint,signals,session
+first|Opening page|overview|overview,sprint,signals,session,cooling,fuel
 --setting
 tyres|Tyre pressure|psi|psi,bar,kpa
 --setting
 overview|Overview panel|speed|speed,tyres
+--setting
+requests|Engine requests|auto|auto,single
+--setting
+diagnostics|Diagnostics|standard|standard,extended
