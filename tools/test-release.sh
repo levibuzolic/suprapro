@@ -24,7 +24,7 @@ export SUPRAPRO_SIGNER_SHA256
 verify=build/manager/manager/build/nbt-verify
 if [[ -x $verify ]]; then
     "$verify" "build/release/SupraPro-demo-$1.nbt" build/release/SupraPro.pem suprapro suprapro-evo-1
-    "$verify" "build/release/SupraPro-live-$1.nbt" build/release/SupraPro.pem suprapro-live suprapro-live-evo-1
+    "$verify" "build/release/SupraPro-$1.nbt" build/release/SupraPro.pem suprapro-live suprapro-live-evo-1
 fi
 cd build/release
 [[ $(find . -type f | wc -l) -eq 4 ]]

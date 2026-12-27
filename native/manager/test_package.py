@@ -39,6 +39,17 @@ class PackageTest(unittest.TestCase):
         five = most.replace(b"live-2", b"live-5").replace(b"sequence=2", b"sequence=5")
         settings = b"".join(f"setting={line}\n".encode() for line in LIVE_SETTINGS)
         manifest_fields(five + settings, "live", 5)
+        eight = five.replace(b"live-5", b"build-8").replace(b"sequence=5", b"sequence=8")
+        manifest_fields(eight + settings, "live", 8)
+        with self.assertRaises(ValueError):
+            manifest_fields(eight.replace(b"build-8", b"live-8") + settings, "live", 8)
+        nine = eight.replace(b"build-8", b"build-9").replace(b"sequence=8", b"sequence=9")
+        nine = nine.replace(b"controller,most", b"controller,most,car-data")
+        pedal = b"bridge-cds=driving.acceleratorPedal\n"
+        manifest_fields(nine + pedal + settings, "live", 9)
+        for wrong in (b"", pedal + pedal, pedal.replace(b"Pedal", b"Pedal,driving.speedActual")):
+            with self.assertRaises(ValueError):
+                manifest_fields(nine + wrong + settings, "live", 9)
         for invalid in (b"", settings + settings, settings.replace(b"kmh", b"mph")):
             with self.assertRaises(ValueError):
                 manifest_fields(five + invalid, "live", 5)

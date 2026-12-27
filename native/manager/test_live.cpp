@@ -46,6 +46,7 @@ static void capture(const char *path,const View &v,LivePage page=OverviewPage,
 static void replay(unsigned latency) {
     Schedule schedule;
     Telemetry data;
+    unsigned pedalGap=0,afrGap=0;
     uint64_t previous[CHANNELS]={},nextFrame=0;
     unsigned reads[CHANNELS]={},frames=0,boost=0,all=0,longest=0;
     for(uint64_t now=0;now<120000;) {
@@ -54,6 +55,8 @@ static void replay(unsigned latency) {
         unsigned ch=r->channel;
         if(reads[ch]++) {
             assert(now-previous[ch]>=r->interval);
+            if(now>10000 && ch==PEDAL) pedalGap=std::max(pedalGap,unsigned(now-previous[ch]));
+            if(now>10000 && ch==AFR) afrGap=std::max(afrGap,unsigned(now-previous[ch]));
             if(ch==BOOST && now>10000 && now-previous[ch]>longest)
                 longest=unsigned(now-previous[ch]);
         }
@@ -73,11 +76,15 @@ static void replay(unsigned latency) {
         }
         schedule.complete(ch,now,received,{Diag::kOk,1,true});
         data.update(ch,now,received,{Diag::kOk,1,true},Diag::kViaMost);
-        now=received+RequestGap;
+        unsigned pause=replyPause(now,received);
+        assert(pause>=20 && received+pause>=now+RequestGap);
+        now=received+pause;
     }
     for(unsigned id:instruments) assert(reads[id]>10);
     assert(frames>2000 && boost>0);
-    if(latency<=75) assert(all==frames && longest<=800);
+    if(latency<=100) assert(all==frames && longest<=850 && pedalGap<=850 && afrGap<=850);
+    if(latency==50) assert(pedalGap<=490 && afrGap<=490);
+    printf("Max pedal %u ms, AFR %u ms. ",pedalGap,afrGap);
     if(latency==300) assert(boost<frames && longest<=3500);
     printf("Synthetic %u ms replies: boost fresh %u/%u frames, all fresh %u, longest boost gap %u ms\n",
            latency,boost,frames,all,longest);
@@ -117,6 +124,7 @@ static void recovery() {
 }
 
 int main() {
+    assert(replyPause(10,10)==50 && replyPause(10,35)==25 && replyPause(10,100)==20);
     for(unsigned ms:{0u,25u,50u,75u,100u,150u,300u}) replay(ms);
     recovery();
     alarm(10);

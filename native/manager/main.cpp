@@ -19,7 +19,7 @@ struct Controls {
     bool quit=false;
 #ifdef SUPRAPRO_LIVE
     Live screen;
-    const char *status="SupraPro Live";
+    const char *status="SupraPro";
     void start() { screen.start(); }
     void advance(uint64_t) {}
     void input(const controller::Event &event) {

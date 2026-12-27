@@ -12,6 +12,14 @@ using sport::BoostHistory;
 static const unsigned instruments[]={BOOST,RPM,OIL,PRESSURE,COOLANT,TRANS,INTAKE,AFR,SPEED,PEDAL,OUTSIDE};
 enum { InstrumentCount=sizeof instruments/sizeof instruments[0], RequestGap=50 };
 
+// At most 20 starts/second. Always yield the shared lease between replies.
+// The frame clock, per-channel minimums and error backoffs are independent.
+inline unsigned replyPause(uint64_t sent,uint64_t received) {
+    if(received<sent) return RequestGap;
+    uint64_t elapsed=received-sent;
+    return elapsed>=RequestGap-20 ? 20 : RequestGap-unsigned(elapsed);
+}
+
 inline const scalar *instrument(unsigned ch) {
     for(unsigned allowed:instruments)
         if(ch==allowed) for(const scalar &r:channels)

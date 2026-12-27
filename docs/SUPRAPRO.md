@@ -4,15 +4,15 @@
 
 ## Application identities
 
-| | SupraPro | SupraPro Live |
+| | SupraPro Demo | SupraPro |
 | --- | --- | --- |
 | App ID | `suprapro` | `suprapro-live` |
 | Compatibility family | `suprapro-evo-1` | `suprapro-live-evo-1` |
 | Payload | Runner module | Standalone QNX executable |
-| Data | Simulated drive, eight layouts | Eleven engine readings, four pages |
-| Bridge | Display, runner, controller | Display, controller, restricted MOST |
+| Data | Simulated drive, eight layouts | Eleven engine readings, iDrive accelerator position, four pages |
+| Bridge | Display, runner, controller | Display, controller, restricted MOST, read-only pedal data |
 
-Both use [Manager’s app bridge](https://github.com/NBTFoundry/manager/blob/v0.43.0/docs/app-bridge.md). The default build produces the demo. Pass `--live` for Live. Each app has its own update sequence. Neither replaces the original SupraLink plugin.
+Both use [Manager’s app bridge](https://github.com/NBTFoundry/manager/blob/v0.43.0/docs/app-bridge.md). The default build produces the demo. Pass `--live` for SupraPro. Build 8 renamed SupraPro Live to SupraPro and the simulation to SupraPro Demo. The existing IDs stay unchanged for upgrades. Each app has its own update sequence. Neither replaces the original SupraLink plugin.
 
 ## Build on Apple Silicon
 
@@ -45,8 +45,8 @@ Keep the RSA-3072 private key outside the checkout at `~/.local/share/SupraPro/s
 
 # For an existing key, skip generation and run only the desired package command.
 # Examples for a new installation. Increase the sequence for each update.
-./tools/package-manager.sh 3
-./tools/package-manager.sh --live 5
+./tools/package-manager.sh 9
+./tools/package-manager.sh --live 9
 ```
 
 The command rebuilds, checks the gallery, runs the [0.43.0 packager](https://github.com/NBTFoundry/manager/blob/v0.43.0/tools/package.py), and verifies the signature, manifest, digests, exact executable and presentation assets. It prints the package SHA-256 and the first 16 hex digits of the public key fingerprint. Only `SupraPro.pem` (public) and `SupraPro-demo-<sequence>.nbt` belong in `build/manager/transfer-<sequence>/`. A rebuild can produce a new digest because each package has a fresh package ID.
@@ -54,17 +54,17 @@ The command rebuilds, checks the gallery, runs the [0.43.0 packager](https://git
 ### Check a package without signing
 
 ```sh
-./tools/package-manager.sh --check 3
-./tools/package-manager.sh --check --live 5
+./tools/package-manager.sh --check 9
+./tools/package-manager.sh --check --live 9
 ```
 
 Both checks run the host tests, compare the gallery and build the ARM payload. The pinned packager assembles the assets and manifest in a temporary directory. The check examines the signature request and stops before signing. No developer key is needed and no transfer folder is created. Use `python3 -B native/manager/test_package.py` for just the identity, permission and inventory tests.
 
-Both apps use one SupraPro icon. The launcher names are **SupraPro** for simulation and **SupraPro Live** for engine data. After separate authorisation, `./tools/package-manager.sh --live 5` signs Live build 5 using the local developer key and verifies the signed package. It writes `build/manager/transfer-live-5/SupraPro-live-5.nbt` and the public PEM. Live has its own increasing sequence, independent of demo builds. Check the exact app name and permissions before any transfer. The packaging command has no vehicle access.
+Both apps use one SupraPro icon. `./tools/package-manager.sh --live 9` signs SupraPro version `build-9` with the local developer key and verifies the signed package. It writes `build/manager/transfer-live-9/SupraPro-9.nbt` and the public PEM. Check the exact app name, signer and permissions before any transfer. Packaging has no vehicle access.
 
 ## Parked tests
 
-Follow the [installation guide](INSTALL.md) to pair, install and launch. Check the demo first for a simulation label on all eight pages, clean edges, smooth animation and controller input. Back should restore normal iDrive input. If you have another dashboard installed, exit it before starting Live. Keep vehicle notes and logs private.
+Follow the [installation guide](INSTALL.md) to pair, install and launch. If testing SupraPro Demo, check for a simulation label on all eight pages, clean edges, smooth animation and controller input. Back should restore normal iDrive input. If you have another dashboard installed, exit it before starting SupraPro. Keep vehicle notes and logs private.
 
 ## Live dashboard
 
@@ -72,20 +72,24 @@ Follow the [installation guide](INSTALL.md) to pair, install and launch. Check t
 ./tools/build-manager.sh --live --check-gallery
 ```
 
-This builds **SupraPro Live** at `build/manager/suprapro-live`, an unsigned ARM QNX executable with Overview, Sprint, Signals and Session pages. Turn the dial to switch pages and press Back to exit. It runs the host tests with the real SDK diagnostics client and synthetic replies over a local Unix socket pair. [All eight fixture frames](gallery/manager/README.md#live-overview-fixtures) carry a host-only simulation label. The build does no signing, installation or vehicle I/O. The default packaging command still targets only the demo.
+This builds **SupraPro** at `build/manager/suprapro-live`, an unsigned ARM QNX executable with Overview, Sprint, Signals and Session pages. Turn the dial to switch pages and press Back to exit. It runs the host tests with the real SDK diagnostics client and synthetic replies over a local Unix socket pair. [All eight fixture frames](gallery/manager/README.md#live-overview-fixtures) carry a host-only simulation label. The build does no signing, installation or vehicle I/O. The default packaging command still targets only the demo.
 
-The [live descriptor](../native/manager/live.args) uses the independent app ID `suprapro-live`. Live-1 used Manager’s diagnostic bridge with `12:read`. Manager 0.43 can keep selecting a connected Ethernet gateway even when engine reads time out. Live-2 through Live-5 use the [Manager MOST bridge](https://github.com/NBTFoundry/manager/blob/v0.43.0/docs/most-bridge.md) with `show,controller,most` and exactly `rx:06.F0.050,tx:06.F0.050,ctl:06.F0`. Manager enforces the function boundary. Its review includes command transmission. The app enforces the narrower engine-read restriction.
+The [descriptor](../native/manager/live.args) retains the app ID `suprapro-live`. The first build used Manager’s diagnostics bridge with `12:read`. Since build 2, the [Manager MOST bridge](https://github.com/NBTFoundry/manager/blob/v0.43.0/docs/most-bridge.md) permits `rx:06.F0.050,tx:06.F0.050,ctl:06.F0`. Manager enforces the function boundary and its review includes command transmission. SupraPro limits the requests to engine reads.
+
+Build 9 adds the read-only [car-data bridge](https://github.com/NBTFoundry/manager/blob/v0.43.0/docs/app-bridge.md#6-car-data-capability-car-data-bridge-16) for one property, `driving.acceleratorPedal`. Overview and Sprint prefer the position from iDrive when available and fall back to the regular MOST pedal sample. This subscription does not add an engine query. **Signals and Session describe MOST only.** Their accelerator row measures the diagnostic fallback, even while the visible bar follows iDrive.
 
 The [reader](../native/manager/most_reader.h) reuses SupraLink’s [tunnel framing](../native/telemetry/most_proto.c) and [scalar decoders](../native/telemetry/dashboard.h). It only accepts the eleven fixed single-identifier DME reads, service `0x22` and ECU `0x12`. It acquires the same cooperative diagnostic lease as stock around each request. Use Back to exit fully before opening another dashboard. Health checks never start the reader. The live app never substitutes simulated data for missing signals.
 
-Live-3 accepts outer routing and padding variations while checking the inner routine, ECU, identifier, payload width and decoded value. Its first sixteen request summaries log transport status and match counts without sensor values. A synthetic reply can reproduce a Live-2 timeout. That alone cannot identify why a particular vehicle request timed out.
+Since build 3, the reader accepts outer routing and padding variations while checking the inner routine, ECU, identifier, payload width and decoded value. The first sixteen request summaries log transport status and match counts without sensor values. A synthetic reply can reproduce a build 2 timeout. That alone cannot identify why a particular vehicle request timed out.
 
-### Live-5 parked checks
+<a id="live-5-parked-checks"></a>
 
-1. Close other diagnostic dashboards. Start Live and turn to **Signals**. Check the fresh count, route and the exact air–fuel ratio state. Note whether the engine is running. If AFR comes back, check that Overview replaces the dash with a reading.
+### Build 9 parked checks
+
+1. Close other diagnostic dashboards. Start SupraPro and turn to **Signals**. Check the fresh count, route and the exact air–fuel ratio state. Note whether the engine is running. If AFR comes back, check that Overview replaces the dash with a reading.
 2. On **Session**, press the controller once after connection settles. Wait 30 seconds and compare AFR with RPM and boost. Valid is the percentage of completed attempts that returned a usable value within its lifetime. Missed counts all other attempts. Gap is the time between the last two successful request starts. Max is the longest request duration, including failures. A valid reply can still expire before the next one. Use Signals for current freshness.
-3. Turn between **Overview** and **Sprint**. Check speed, RPM, pedal, boost and its rolling 30-second peak. Sprint uses the same readings. Check legibility at native resolution and that missing readings clear.
-4. Exit with Back. With Live stopped, use OPTION on its entry in Manager. Change the opening page and one unit, then relaunch twice to check persistence. Restore the preferred choices afterwards.
+3. Turn between **Overview** and **Sprint**. Check speed, RPM, pedal, boost and its rolling 30-second peak. Observe the accelerator bar separately from the diagnostic gap on Session. Check that both pages clear unavailable readings. Check legibility at native resolution.
+4. Exit with Back. With SupraPro stopped, use OPTION on its entry in Manager. Change the opening page and one unit, then relaunch twice to check persistence. Restore the preferred choices afterwards.
 
 Manager stores choices for temperature (°C or °F), speed (km/h or mph), boost and oil pressure (independently PSI, bar or kPa), scale maximum (20, 25, 30 or 40 PSI) and opening page. Defaults are °C, km/h, PSI for both pressures, −15 to 30 PSI and Overview. Scale limits are display settings only. Session counters run on all pages in memory and reset on exit. Pressing on Session only resets counters and elapsed time. These features add no requests or permissions.
 
@@ -93,7 +97,7 @@ Manager stores choices for temperature (°C or °F), speed (km/h or mph), boost 
 
 Turn to **Signals** to check which channels are fresh. Age starts at the request, including the wait for the reply. Expired readings have passed their limit. Readings that fail validation stay hidden. A dash on Signals means there is no sample to age. The last request label gives the route and response time reported for that request alone. No extra requests are made for this screen.
 
-Live-4 distinguishes the following outcomes on Signals. These are observations of the last request for the channel. They do not establish a sensor fault.
+Since build 4, Signals distinguishes the following outcomes. These are observations of the last request for the channel. They do not establish a sensor fault.
 
 | State | Observation |
 | --- | --- |
@@ -106,7 +110,7 @@ Live-4 distinguishes the following outcomes on Signals. These are observations o
 
 Compare the [synthetic AFR example](gallery/manager/live-afr.png) with the observed state. Keep engine state and the stock app comparison in the private vehicle notes. A simulated failure shows how the UI behaves, without identifying the cause of a real missing value.
 
-Only one request runs at a time. The worker waits at least 50 ms after each reply and respects SupraLink’s minimum intervals. It asks for each signal once, then prioritises the largest fraction of lifetime used. The total response time of the last eleven completed exchanges sets a lower bound on the scheduling weights so a slow route still gets to the temperatures. The display always uses the original expiry limits. A failed read delays that channel for five seconds, except for a correctly framed AFR reply outside the accepted range. Live-4 keeps that channel on its normal schedule (250 ms minimum between requests). A transport error delays all reads by at least two seconds. A missing channel or permission refusal stops polling.
+Only one request runs at a time. Since build 8, the earliest next request is `max(sent + 50 ms, received + 20 ms)`. This keeps request starts at least 50 ms apart and reserves at least 20 ms after a reply. Earlier builds waited 50 ms after every response. Each channel still respects its own minimum interval. It asks for each signal once, then prioritises the largest fraction of lifetime used. The total response time of the last eleven completed exchanges sets a lower bound on the scheduling weights so a slow route still gets to the temperatures. The display always uses the original expiry limits. A failed read delays that channel for five seconds, except for a correctly framed AFR reply outside the accepted range. Since build 4, SupraPro keeps that channel on its normal schedule (250 ms minimum between requests). A transport error delays all reads by at least two seconds. A missing channel or permission refusal stops polling.
 
 | Maximum age | Signals |
 | --- | --- |
@@ -119,13 +123,15 @@ The 30-second marker uses only observed boost samples and hides when boost expir
 
 ### Offline timing checks
 
-The live test replays two minutes per fixed reply delay, sampling the screen state every 50 ms after a 10-second warm-up. The table compares the original round-robin order (8ece5e0) with the current scheduler. Each count is the number of frames with fresh boost. These are synthetic timings, independent of the car and host CPU speed.
+The host test simulates two minutes per fixed reply delay, checking the display every 50 ms after a ten-second warm-up. The table compares MOST request gaps before and after the build 8 pacing change. The maximum shown applies to both the pedal and AFR in these runs. The final column counts frames with all eleven readings fresh under the new pacing. These figures exclude the separate iDrive pedal feed and do not predict response times in the car.
 
-| Reply time | Original | Current | Longest current gap between boost requests |
+| Reply delay | Earlier max gap | Build 8 max gap | All fresh frames |
 | --- | --- | --- | --- |
-| 50 ms | 2095 / 2199 | 2199 / 2199 | 600 ms |
-| 75 ms | 1590 / 2199 | 2199 / 2199 | 750 ms |
-| 100 ms | 1324 / 2199 | 2145 / 2199 | 1050 ms |
-| 300 ms | 427 / 2200 | 510 / 2200 | 3500 ms |
+| 25 ms | 525 ms | 400 ms | 2200 / 2200 |
+| 50 ms | 600 ms | 490 ms | 2201 / 2201 |
+| 75 ms | 750 ms | 570 ms | 2202 / 2202 |
+| 100 ms | 1050 ms | 840 ms | 2200 / 2200 |
+| 150 ms | 1600 ms | 1360 ms | 51 / 2200 |
+| 300 ms | 3500 ms | 3200 ms | 0 / 2200 |
 
 A slow route can still miss peaks and leave gaps. During the parked test, check the route and how often readings expire before drawing conclusions from a peak. Verify that Back returns control to Manager and that the other installed dashboards still open separately.

@@ -4,16 +4,16 @@ A native 1280 × 480 dashboard for the Toyota GR Supra. SupraPro runs inside **N
 
 [**Install with NBT Manager**](docs/INSTALL.md) · [Mac preview](desktop/README.md) · [Dashboard gallery](docs/gallery/manager/README.md) · [Build and sign](docs/SUPRAPRO.md) · [Release workflow](docs/RELEASING.md)
 
-[![SupraPro Live overview with simulated engine readings, speed and boost](docs/gallery/manager/live.png)](docs/gallery/manager/README.md)
+[![SupraPro overview with simulated engine readings, speed and boost](docs/gallery/manager/live.png)](docs/gallery/manager/README.md)
 
 ## Choose a dashboard
 
 | App | What you can try |
 | --- | --- |
-| **SupraPro Live** | Overview and Sprint with engine data, Signals for freshness and Session for timing and missed readings. Choose units, boost range and opening page in Manager. |
-| **SupraPro** | Eight animated layouts with simulated data. Pause the drive to compare screens. No diagnostic access. |
+| **SupraPro** | Overview and Sprint show engine data. Signals and Session track MOST freshness, timing and missed readings. Choose units, boost range and opening page in Manager. |
+| **SupraPro Demo** | Eight animated layouts with simulated data. Pause the drive to compare screens. No diagnostic access. |
 
-**Development status.** Check [GitHub Releases](https://github.com/levibuzolic/suprapro/releases) for signed downloads. Until the first package is published, use the Mac preview or a self-built package. Live-2 showed ten of eleven fresh readings on one parked Supra. Air–fuel ratio remained unavailable. Live-5 has passed offline checks and is awaiting vehicle validation. All gallery images use synthetic data.
+**Development status.** Check [GitHub Releases](https://github.com/levibuzolic/suprapro/releases) for signed downloads. Until the first package is published, use the Mac preview or a self-built package. Build 9 uses the accelerator position from iDrive when available, with MOST as a fallback. [Parked checks](docs/SUPRAPRO.md#build-9-parked-checks) cover pedal response and intermittent air–fuel ratio readings. All gallery images use synthetic data.
 
 [![Sprint with simulated tachometer, boost peak, speed and accelerator](docs/gallery/manager/live-sprint.png)](docs/gallery/manager/live-sprint.png)
 
@@ -27,12 +27,12 @@ cd suprapro
 ./tools/preview.sh --tour
 ```
 
-Press **Space** to freeze the drive, **1–5** to compare layouts and **L** to switch to Sport. For the actual Live renderer, try [offline replay](docs/REPLAY.md).
+Press **Space** to freeze the drive, **1–5** to compare layouts and **L** to switch to Sport. For the head-unit renderer, try [offline replay](docs/REPLAY.md).
 
 ## Develop
 
 - [Shared C++ layouts](native/sport/) draw through the [Manager software canvas](native/manager/) and [Mac preview](desktop/).
-- [Telemetry](native/telemetry/) contains signal decoding and MOST framing. The [Live reader](native/manager/most_reader.h) restricts requests to eleven engine readings.
+- [Telemetry](native/telemetry/) contains signal decoding and MOST framing. The [MOST reader](native/manager/most_reader.h) restricts requests to eleven engine readings.
 - [Build checks](docs/SUPRAPRO.md) run without a car. See the [design study](docs/dashboard-design.md) and [rendering benchmark](docs/manager-benchmark.md) for visual changes.
 - [Report a SupraPro issue](https://github.com/levibuzolic/suprapro/issues). Please omit vehicle identifiers, credentials and raw logs.
 

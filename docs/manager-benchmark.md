@@ -15,7 +15,7 @@ build/manager/benchmark > build/manager/repeat.csv
 
 The CSV reports elapsed milliseconds per 1280 × 480 frame. Each page gets 20 warm-up frames and 200 timed frames. The pages alternate at each synthetic timestamp, advancing by 50 ms per round without sleeping. The p50 and p95 columns use nearest-rank percentiles. The grid hash samples the rendered pixels after each measurement. Compare hashes between runs with identical inputs on the same machine to check that the workload is stable. This sparse sample complements the full gallery checks.
 
-- **Demo** measures the normal `Demo::draw` path, including generation of the simulated drive, histories and the simulation label.
-- **Live** measures `drawLive` for Overview, Sprint, Signals and Session using an in-memory synthetic view. One of the eleven channels updates each round in rotation, with a synthetic 25 ms response delay. Preparing that view is outside the timed region.
+- **SupraPro Demo** (`demo`) measures the normal `Demo::draw` path, including generation of the simulated drive, histories and the simulation label.
+- **SupraPro** (`live`) measures `drawLive` for Overview, Sprint, Signals and Session using an in-memory synthetic view. One of the eleven channels updates each round in rotation, with a synthetic 25 ms response delay. Preparing that view is outside the timed region. This measures drawing cost only. It does not exercise the MOST scheduler or the build 9 iDrive pedal subscription.
 
 Compare repeated runs on the same host with similar CPU load and power settings. These numbers exclude window presentation, graphics uploads, transport, scheduling and frame pacing. They cannot establish head-unit performance.

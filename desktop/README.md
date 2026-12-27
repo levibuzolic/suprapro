@@ -44,7 +44,7 @@ Edit [frame.h](../native/sport/frame.h) for the shared components and Sport page
 
 The [Mac canvas](sport.mm) implements drawing primitives with Core Graphics and Core Text. It uses semi-condensed system numerals with tabular spacing, a foot on the 1 and straight-sided 6 and 9. Labels use Avenir Next Demi Bold. Changing values align by their advance width so neighbouring digits stay put. No fonts are bundled. For identical pixels, a portable software canvas with licensed glyph and icon atlases could run on both platforms. AppKit and QNX Screen would only present its buffers.
 
-The separate [SupraPro Manager module](../docs/SUPRAPRO.md) runs these layouts with an independent software canvas, IBM Plex Sans Condensed and the same [simulated drive](../native/sport/simulation.h). Its [host renders](../docs/gallery/manager/README.md) show the typography differences. The separate [Live app](../docs/INSTALL.md) reads engine data and loads saved Manager settings. Use [offline replay](../docs/REPLAY.md) to reproduce its pixels on a Mac.
+The separate [SupraPro Demo module](../docs/SUPRAPRO.md) runs these layouts with an independent software canvas, IBM Plex Sans Condensed and the same [simulated drive](../native/sport/simulation.h). Its [host renders](../docs/gallery/manager/README.md) show the typography differences. [SupraPro](../docs/INSTALL.md) reads engine data and loads saved Manager settings. The Mac simulation does not subscribe to iDrive pedal changes. Use [offline replay](../docs/REPLAY.md) to reproduce its pixels on a Mac.
 
 ## Original layouts
 

@@ -13,6 +13,10 @@ if [[ $# != 1 || ! $1 =~ ^[1-9][0-9]*$ ]]; then
     exit 2
 fi
 seq=$1
+if [[ $kind == live && $seq -lt 9 ]]; then
+    echo "SupraPro with accelerator data requires build sequence 9 or later." >&2
+    exit 2
+fi
 python3 -B native/manager/test_package.py
 out=build/manager
 if [[ $kind == live ]]; then
@@ -73,8 +77,14 @@ else
 fi
 mkdir "$work/send"
 public="$work/send/SupraPro.pem"
-package="$work/send/SupraPro-$kind-$seq.nbt"
-args=("@native/manager/$descriptor.args" --version "$kind-$seq" --sequence "$seq"
+version="$kind-$seq"
+filename="SupraPro-$version.nbt"
+if [[ $kind == live ]]; then
+    version="build-$seq"
+    filename="SupraPro-$seq.nbt"
+fi
+package="$work/send/$filename"
+args=("@native/manager/$descriptor.args" --version "$version" --sequence "$seq"
       --assets "$work/assets" --icon "$PWD/$out/$icon" --output "$package" "$out/$binary")
 python3 -B native/manager/preflight.py "$kind" "$seq" "$work/tools/package.py" "${args[@]}"
 if [[ $mode == check ]]; then exit 0; fi

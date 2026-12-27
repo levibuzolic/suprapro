@@ -1,21 +1,23 @@
 --app
 suprapro-live
 --name
-SupraPro Live
+SupraPro
 --compat
 suprapro-live-evo-1
 --bridge
 1.8
 --bridge-uses
-show,controller,most
+show,controller,most,car-data
+--bridge-cds
+driving.acceleratorPedal
 --bridge-most
 rx:06.F0.050,tx:06.F0.050,ctl:06.F0
 --property
-Data|DME read only
+Data|Engine and accelerator
 --property
 Display|1280 x 480
 --text
-Parked test. Only engine readings via MOST. Close other diagnostic dashboards before starting.
+Parked test. Read-only engine data and pedal position. Close other diagnostic dashboards before starting.
 --text
 Turn for pages. Press on Session to reset counts. Back exits. Options apply on restart.
 --setting

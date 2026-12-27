@@ -7,6 +7,8 @@
 #include <unistd.h>
 #ifdef SUPRAPRO_MOST
 #include "most_reader.h"
+#include "nbt/app/car_data.hpp"
+#include "pedal.h"
 #include "../telemetry/diagnostic_lease.h"
 #endif
 
@@ -157,6 +159,9 @@ inline bool drawLive(uint32_t *pixels,const View &view,LivePage page=OverviewPag
 class Live {
 #ifdef SUPRAPRO_MOST
     MostReader diag;
+    nbt::app::CarData cds;
+    PedalFeed pedal;
+    bool haveCds=false;
 #else
     Diag diag;
 #endif
@@ -176,6 +181,7 @@ class Live {
         Schedule schedule;
         for(;;) {
             uint64_t sent=nbt::app::monotonic_ms();
+            unsigned pause=RequestGap;
             const scalar *r=schedule.next(sent);
             if(r) {
 #ifdef SUPRAPRO_MOST
@@ -193,6 +199,7 @@ class Live {
                 auto route=diag.last_via();
 #endif
                 uint64_t received=nbt::app::monotonic_ms();
+                if(reading.status==Diag::kOk) pause=replyPause(sent,received);
                 schedule.complete(r->channel,sent,received,reading);
                 pthread_mutex_lock(&mutex);
                 session.update(r->channel,sent,received,reading);
@@ -201,7 +208,7 @@ class Live {
                 if(reading.status==Diag::kCancelled || reading.status==Diag::kNoChannel ||
                    reading.status==Diag::kRefused) break;
             }
-            usleep(RequestGap*1000);
+            usleep(pause*1000);
             pthread_mutex_lock(&mutex);
             bool done=stop;
             pthread_mutex_unlock(&mutex);
@@ -221,6 +228,9 @@ public:
         pthread_mutex_destroy(&mutex);
     }
     void start() {
+#ifdef SUPRAPRO_MOST
+        haveCds=cds.init();
+#endif
         if(!diag.init()) data.problem="No diagnostics channel";
         else if(pthread_create(&thread,nullptr,worker,this)) data.problem="Worker unavailable";
         else running=true;
@@ -237,6 +247,18 @@ public:
         Session stats=session;
         View view=data.view(nbt::app::monotonic_ms());
         pthread_mutex_unlock(&mutex);
+#ifdef SUPRAPRO_MOST
+        // Read the latest Manager event at display cadence, independent of a
+        // pending MOST request. Keep the diagnostic rows and counters intact.
+        if(haveCds) {
+            char json[201];
+            uint64_t sequence;
+            if(cds.read("driving.acceleratorPedal",json,sizeof json,&sequence)) {
+                pedal.observe(view.s.time,sequence,json);
+                if(page==OverviewPage || page==SprintPage) pedal.apply(view.s);
+            }
+        }
+#endif
         return drawLive(pixels,view,page,options.units,stats);
     }
 };

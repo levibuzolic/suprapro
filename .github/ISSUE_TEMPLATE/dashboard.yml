@@ -1,5 +1,5 @@
 name: SupraPro issue
-description: Report a problem with the preview, demo or Live dashboard.
+description: Report a problem with the preview, SupraPro Demo or engine dashboard.
 body:
   - type: markdown
     attributes:
@@ -9,8 +9,8 @@ body:
     attributes:
       label: Where did this happen?
       options:
-        - SupraPro Live
-        - SupraPro demo
+        - SupraPro (engine data)
+        - SupraPro Demo
         - Mac preview
         - Offline replay or build
     validations:
@@ -24,6 +24,6 @@ body:
     id: problem
     attributes:
       label: What happened and what did you expect?
-      description: Include steps to reproduce. For a missing reading, include the state shown on Signals if available.
+      description: Include steps to reproduce. For missing data, include the state on Signals if available. For pedal lag, describe the bar and the MOST gap on Session separately.
     validations:
       required: true

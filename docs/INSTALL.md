@@ -15,12 +15,14 @@ SupraPro runs inside NBT Manager on NBT Evo iDrive 6 at 1280 × 480. The develop
 ## Install your package
 
 1. Visit [SupraPro Releases](https://github.com/levibuzolic/suprapro/releases). Read the release notes and expand **Assets**. If there are no published packages, use the Mac preview or [build and sign locally](SUPRAPRO.md#local-signing-and-updates).
-2. Save **SupraPro-demo-N.nbt** for the simulation or **SupraPro-live-N.nbt** for engine data. For a first install also save **SupraPro.pem**. Ignore GitHub’s source archives. There is no need to compile a published package or enable SSH.
+2. Save **SupraPro-N.nbt** for engine data or **SupraPro-demo-N.nbt** for the optional simulation. For example, **SupraPro-9.nbt** appears as **SupraPro** version **build-9**. For a first install also save **SupraPro.pem**. Ignore GitHub’s source archives. There is no need to compile a published package or enable SSH.
 3. Check the signer before adding trust. The release notes give the SHA-256 fingerprint of the public key in DER format. Manager shows its first 16 hex digits. The checksum of the PEM file in **SHA256SUMS** is different. If checking all three downloaded files on a Mac, run `shasum -a 256 -c SHA256SUMS` in their folder.
 
 **SupraPro release signer** · Compare **`aff6 58b9 6119 bed8`** against both screens. Stop on any difference. The [public key](../release/SupraPro.pem) has DER SHA-256 `aff658b96119bed8250e907e66f3bfb73bd4a6daa01876f4997f5d8775be4c36`. Self-built packages have their own signer.
 
 **Existing private builds** are bound to their original signing key. Adding another public key will not change that. Keep using your existing signer for updates unless you have planned a separate migration.
+
+**Upgrading from builds 1–7?** The old **SupraPro Live** is now **SupraPro** (ID `suprapro-live`). The original simulation is **SupraPro Demo** (ID `suprapro`). Both use the same icon. Confirm the app ID or version before removing anything. You can install the engine dashboard on its own.
 
 ### Review in Manager
 
@@ -30,18 +32,20 @@ SupraPro runs inside NBT Manager on NBT Evo iDrive 6 at 1280 × 480. The develop
 
 | Application | Expected access |
 | --- | --- |
-| SupraPro | Display, runner and controller. All readings simulated. |
-| SupraPro Live | Display, controller and MOST receive/transmit on `06.F0.050` with control registration `06.F0`. Manager permits transmission on this function. SupraPro restricts itself to eleven read-only engine queries. |
+| SupraPro Demo | Display, runner and controller. All readings simulated. |
+| SupraPro | Display, controller, read-only car data for `driving.acceleratorPedal` from build 9, and MOST receive/transmit on `06.F0.050` with control registration `06.F0`. Manager permits transmission on this function. SupraPro restricts itself to eleven read-only engine queries. |
 
 ## Open and use
 
-Open **Media/Radio → NBT App Manager**, highlight the app and briefly press the dial. Both apps launch here. Neither adds an entry under My Vehicle.
+Open **Media/Radio → NBT App Manager**, highlight the app and briefly press the dial. Both apps launch here. Neither adds an entry under My Vehicle. Once installed, SupraPro runs on the head unit without a phone.
+
+**For a direct launch** on Manager 0.43, highlight SupraPro, press **OPTION** and assign an unused **App shortcut**. The shortcut appears in Media/Radio and can be saved to a favourite button. Choose **Later** to keep testing without restarting iDrive. The assignment works immediately, but the displayed name changes only after applying it with a restart. See [Manager’s shortcut documentation](https://github.com/NBTFoundry/manager/blob/v0.43.0/plugin/README.md).
 
 - Turn to change pages. Press **Back** to exit. If an app stays running, hold the dial on its Manager icon to stop it.
-- **Demo** shows a simulation label. Press to pause or resume.
-- **Live** needs other diagnostic dashboards closed. Start with **Signals** to check freshness, then **Session** for missed readings. Press on Session to reset its counters. With Live stopped, press **OPTION** on its Manager entry to edit units and opening page. Relaunch to apply.
+- **SupraPro Demo** shows a simulation label. Press to pause or resume.
+- **SupraPro** needs other diagnostic dashboards closed. **Overview** and **Sprint** prefer iDrive’s accelerator position and fall back to the engine reading. **Signals** and **Session** report only the eleven MOST queries, so their accelerator timing can differ from the bar. Press on Session to reset its counters. With SupraPro stopped, press **OPTION** on its Manager entry to edit units and opening page. Relaunch to apply.
 - **If the app is missing**, check the installed app list and the result of the health check. If the display stays blank or input stops working, stop testing. Use Manager’s recovery controls.
 
 ## Update or remove
 
-Stop the app, then send a package with the same identity and signer and a higher sequence. Review it in iDrive again. Demo and Live update independently. Manager can roll back an update that fails its health check. Check the installed version before retrying. To uninstall, select only the relevant SupraPro app in the paired phone’s Apps list and confirm removal on the car. Removing a developer key is a separate action.
+Stop the app, then send a package with the same identity and signer and a higher sequence. Review it in iDrive again. SupraPro and SupraPro Demo update independently. Manager can roll back an update that fails its health check. Check the installed version before retrying. To uninstall, select only the relevant SupraPro app in the paired phone’s Apps list and confirm removal on the car. Removing a developer key is a separate action.

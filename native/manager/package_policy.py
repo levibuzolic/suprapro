@@ -10,10 +10,10 @@ class Profile(NamedTuple):
 
 
 PROFILES = {
-    "demo": Profile("suprapro", "SupraPro", "suprapro-evo-1", {
+    "demo": Profile("suprapro", "SupraPro Demo", "suprapro-evo-1", {
         "bridge": "1.7", "bridge-uses": "show,runner,controller", "bridge-optional": "",
     }),
-    "live": Profile("suprapro-live", "SupraPro Live", "suprapro-live-evo-1", {
+    "live": Profile("suprapro-live", "SupraPro", "suprapro-live-evo-1", {
         "bridge": "1.8", "bridge-uses": "show,controller,most", "bridge-optional": "",
         "bridge-most": "rx:06.F0.050,tx:06.F0.050,ctl:06.F0",
     }),
@@ -22,14 +22,18 @@ PROFILES = {
 
 def validate(fields, kind, sequence):
     profile = PROFILES[kind]
+    version = "build" if kind == "live" and int(sequence) >= 8 else kind
     if (fields["app"] != profile.app or fields["sequence"] != str(sequence)
-            or fields["version"] != f"{kind}-{sequence}"):
+            or fields["version"] != f"{version}-{sequence}"):
         raise ValueError("Unexpected application, sequence or version")
     grants = {k: v for k, v in fields.items() if k.startswith("bridge")}
     expected = profile.grants
     if kind == "live" and str(sequence) == "1":
         expected = {"bridge": "1.8", "bridge-uses": "show,controller,diag", "bridge-optional": "",
                     "bridge-diag": "12:read"}
+    if kind == "live" and int(sequence) >= 9:
+        expected = {**expected, "bridge-uses": "show,controller,most,car-data",
+                    "bridge-cds": "driving.acceleratorPedal"}
     if grants != expected:
         raise ValueError(f"Unexpected {kind} permissions")
     return profile
@@ -78,7 +82,7 @@ def check_inventory(data, kind, sequence, *, first_install=False):
     target = PROFILES[kind].app
     if first_install:
         if kind != "live" or target in apps:
-            raise ValueError("Expected a first SupraPro Live install")
+            raise ValueError("Expected a first SupraPro install")
     elif target not in apps or apps[target][0] >= sequence:
         raise ValueError("Expected an installed app and a newer build")
     for profile in PROFILES.values():

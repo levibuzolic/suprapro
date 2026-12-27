@@ -1,6 +1,6 @@
-# Offline SupraPro Live replay
+# Offline SupraPro replay
 
-Inspect recorded **decoded** samples at specific times without connecting to the car. This Mac tool uses the same telemetry history, expiry rules and software renderer as SupraPro Live. It does not capture data or start the worker. Each PNG carries an amber **REPLAY** label with the elapsed time.
+Inspect recorded **decoded** samples at specific times without connecting to the car. This Mac tool uses the same telemetry history, expiry rules and software renderer as SupraPro. It does not capture data or start the worker. Each PNG carries an amber **REPLAY** label with the elapsed time.
 
 Prepare the [Manager build dependencies](SUPRAPRO.md) once with `./tools/build-manager.sh --live`. Then, from the repo root, run the fully synthetic example offline.
 
@@ -22,7 +22,7 @@ sent_ms,received_ms,signal,value,route
 150,450,oil_c,94,most
 ```
 
-Use one row per completed request in chronological order. Times are non-negative elapsed milliseconds on the same clock. Requests cannot overlap. Samples become visible at receipt and age from request start. Preserve the live collector’s 50 ms minimum gap after a response for accurate peak history. Use `gateway` or `most` for the route.
+Use one row per completed request in chronological order. Times are non-negative elapsed milliseconds on the same clock. Requests cannot overlap. Samples become visible at receipt and age from request start. For build 8 and later, leave at least 50 ms between request starts and at least 20 ms after each response. The replay consumes the supplied timestamps without rescheduling. It models the engine pedal reading only. Build 9’s separate iDrive pedal subscription is outside this CSV format. Use `gateway` or `most` for the route.
 
 The signal column accepts `boost_psi`, `rpm`, `pedal_pct`, `afr`, `speed_kmh`, `oil_psi`, `oil_c`, `coolant_c`, `gearbox_c`, `intake_c` and `outside_c`. For a failed request use `invalid`, `out_of_range`, `bad_length`, `rejected`, `busy`, `no_match` or `timeout` in place of the numerical value. Missing signals remain unavailable. No interpolation fills gaps.
 

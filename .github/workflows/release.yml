@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       sequence:
-        description: Increasing Manager build number for both apps (6 or higher)
+        description: Increasing Manager build number for both apps (9 or higher)
         required: true
         type: string
       draft:
@@ -29,7 +29,7 @@ jobs:
     timeout-minutes: 25
     steps:
       - name: Validate sequence
-        run: '[[ $SEQUENCE =~ ^[1-9][0-9]{0,8}$ ]] && (( SEQUENCE >= 6 )) || exit 1'
+        run: '[[ $SEQUENCE =~ ^[1-9][0-9]{0,8}$ ]] && (( SEQUENCE >= 9 )) || exit 1'
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
@@ -135,7 +135,7 @@ jobs:
           For NBT Evo iDrive 6 at 1280 × 480. Parked testing only.
 
           - **SupraPro-demo-$SEQUENCE.nbt** plays a simulated drive.
-          - **SupraPro-live-$SEQUENCE.nbt** requests MOST access for eleven engine readings. Close other diagnostic dashboards first.
+          - **SupraPro-$SEQUENCE.nbt** requests MOST access for eleven engine readings and read-only accelerator position. Close other diagnostic dashboards first.
 
           [Installation and permissions](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/INSTALL.md)
           · [Source](https://github.com/$GITHUB_REPOSITORY/commit/$GITHUB_SHA)
@@ -146,4 +146,4 @@ jobs:
           NOTES
           gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --draft --prerelease --title "SupraPro build $SEQUENCE" --notes-file "$RUNNER_TEMP/notes" \
-            "SupraPro-demo-$SEQUENCE.nbt" "SupraPro-live-$SEQUENCE.nbt" SupraPro.pem SHA256SUMS
+            "SupraPro-demo-$SEQUENCE.nbt" "SupraPro-$SEQUENCE.nbt" SupraPro.pem SHA256SUMS
