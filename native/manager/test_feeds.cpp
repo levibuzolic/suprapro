@@ -1,0 +1,116 @@
+#include "feeds.h"
+#include <cassert>
+#include <cmath>
+#include <initializer_list>
+
+using namespace suprapro;
+
+static void scalars() {
+    Feeds f;
+    const char *pedal=feedNames[0],*rpm=feedNames[1],*speed=feedNames[2];
+    for(const char *name:feedNames) {
+        assert(!f.active(0,name) && !f.samples(name) && f.age(0,name)==UINT_MAX);
+    }
+    f.observe(0,4,nullptr,nullptr);
+    f.observe(0,5,"engine.other",R"({"RPMSpeed":999})");
+    assert(!f.samples(rpm) && !f.samples(nullptr) && !f.active(5,"unknown"));
+    f.observe(1000,1,pedal,R"({"acceleratorPedal":{"position":32,"ecoPosition":7}})");
+    f.observe(1000,1,rpm,R"({"RPMSpeed":2790})");
+    f.observe(1000,1,speed,R"({"speedActual":92})");
+    f.observe(1100,1,speed,R"({"speedActual":127})");
+    f.observe(1200,0,rpm,nullptr);
+    assert(f.samples(speed)==1 && f.latest(speed)==92 && f.latest(pedal)==32);
+    assert(f.age(1200,rpm)==200 && f.age(500,rpm)==UINT_MAX);
+    snapshot s={};
+    s.time=999;
+    f.apply(s);
+    assert(!s.valid);
+    s.time=1250;
+    f.apply(s);
+    assert(s.valid==(BIT(PEDAL)|BIT(RPM)|BIT(SPEED)));
+    assert(std::abs(s.value[SPEED]*1.609344-92)<1e-8);
+    assert(s.value[PEDAL]==32 && s.value[RPM]==2790);
+    s.time=1251;
+    put(&s,PEDAL,44);
+    put(&s,RPM,2000);
+    put(&s,SPEED,20);
+    f.apply(s);
+    assert(s.value[PEDAL]==44 && s.value[RPM]==2000 && s.value[SPEED]>50);
+    assert(f.active(2250,speed) && !f.active(2251,speed));
+    s.time=2251;
+    put(&s,SPEED,30);
+    f.apply(s);
+    assert(s.value[SPEED]==30);
+    f.observe(2300,2,rpm,R"({"RPMSpeed":0})");
+    f.observe(2300,2,speed,R"({"speedActual":0})");
+    s.time=2300;
+    f.apply(s);
+    assert(s.value[RPM]==0 && s.value[SPEED]==0);
+    f.observe(2301,3,rpm,R"({"RPMSpeed":65535})");
+    f.observe(2301,3,speed,R"({"speedActual":-1})");
+    assert(!f.active(2301,rpm) && !f.active(2301,speed));
+    assert(f.age(2301,rpm)==1 && f.samples(rpm)==2);
+    f.observe(2301,4,rpm,R"({"RPMSpeed":3.5})");
+    f.observe(2301,4,speed,R"({"speedActual":55,"error":0})");
+    assert(!f.active(2301,rpm) && !f.active(2301,speed));
+    f.observe(2302,5,rpm,nullptr);
+    f.observe(2302,5,speed,R"({"speedActual":500})");
+    assert(f.samples(rpm)==2 && f.samples(speed)==2);
+}
+
+static void acceleration() {
+    Feeds f;
+    const char *a=feedNames[3];
+    const char *pair=R"({"acceleration":{"lateral":-4.903325,"longitudinal":9.80665}})";
+    f.observe(100,1,a,pair);
+    f.observe(101,1,a,pair);
+    assert(!f.active(101,a) && !f.samples(a) && !f.trail.count);
+    f.observe(110,2,a,pair);
+    f.observe(210,2,a,pair);
+    double x=0,y=0;
+    assert(f.active(360,a) && f.samples(a)==1 && f.trail.count==1 && f.trail.fresh(360));
+    assert(f.lateral(360,x) && f.longitudinal(360,y));
+    assert(std::abs(x+.5)<1e-8 && std::abs(y-1)<1e-8);
+    assert(f.trail.at(0).x==x && f.trail.at(0).y==y);
+    assert(std::abs(f.latest(a)-std::sqrt(1.25))<1e-8);
+    assert(!f.active(361,a) && !f.lateral(361,x) && !f.trail.fresh(361));
+    f.observe(370,3,a,pair);
+    assert(f.trail.count==1 && f.samples(a)==2);
+    f.observe(420,4,a,R"({"acceleration":{"lateral":0,"longitudinal":65535}})");
+    assert(!f.active(420,a) && !f.trail.count && f.lateral(420,x) && x==0);
+    assert(!f.longitudinal(420,y) && f.samples(a)==2 && f.age(420,a)==50);
+    f.observe(430,5,a,R"({"acceleration":{"lateral":-66,"longitudinal":-9.80665}})");
+    assert(!f.lateral(430,x) && f.longitudinal(430,y) && y<0 && !f.trail.count);
+    f.observe(440,6,a,R"({"acceleration":{"lateral":0,"longitudinal":0}})");
+    assert(f.active(440,a) && f.samples(a)==3 && f.latest(a)==0);
+    f.observe(450,7,a,R"({"acceleration":{"lateral":0,"longitudinal":1,"lateral":0}})");
+    assert(!f.active(450,a) && !f.lateral(450,x) && !f.longitudinal(450,y) && !f.trail.count);
+}
+
+static void contact() {
+    Feeds f;
+    const char *b=feedNames[4];
+    assert(f.brake(0)==-1);
+    f.observe(1,1,b,R"({"brakeContact":0})");
+    assert(f.brake(1)==0 && f.samples(b)==1);
+    f.observe(2,2,b,R"({"brakeContact":1})");
+    assert(f.brake(2)==1 && f.samples(b)==2);
+    f.observe(3,3,b,R"({"brakeContact":47})");
+    assert(f.brake(1003)==1 && f.latest(b)==47 && f.brake(1004)==-1);
+    snapshot s={};
+    s.time=3;
+    f.apply(s);
+    assert(!(s.valid&BIT(BRAKE)));
+    unsigned seq=4;
+    for(const char *bad:{R"({"brakeContact":255})",R"({"brakeContact":0.3})",
+                          R"({"brakeContact":"1"})",R"({"brakeContact":1,"error":1})"}) {
+        f.observe(1005,seq++,b,bad);
+        assert(f.brake(1005)==-1 && f.samples(b)==3 && f.latest(b)==47);
+    }
+}
+
+int main() {
+    scalars();
+    acceleration();
+    contact();
+}

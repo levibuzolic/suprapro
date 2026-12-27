@@ -180,16 +180,23 @@ template<class Canvas> struct Frame {
             out.text(valid?buf:"–",x+175,y,27,heat,Right,true);
         }
     }
-    void pedals() {
+    void pedals(int contact=-1,uint64_t valid=~uint64_t(0)) {
         panel(836,294,422,116);
         for(int i=0;i<2;i++) {
             int y=329+i*46;
             double v=s.value[PEDAL+i];
             out.text(i?"BRAKE":"ACCEL",860,y,15,muted);
             const int start=932, width=1152-start;
-            const int fill=v>=100?width:v>0?int(v*width/100+.5):0;
+            if(i && !(valid&BIT(BRAKE))) {
+                if(contact==1) out.box(1118,y-6,12,12,red,6);
+                if(contact==0) out.arc(1124,y,6,0,360,2,muted);
+                out.text(contact<0?"–":contact?"ON":"OFF",1232,y,21,contact==1?red:ink,Right);
+                continue;
+            }
+            const bool available=valid&BIT(PEDAL+i);
+            const int fill=!available?0:v>=100?width:v>0?int(v*width/100+.5):0;
             out.bar(start,y-BarHeight/2,width,BarHeight,BarRadius,fill,track,i?red:ink);
-            out.text(num(v),1211,y,27,ink,Right,true); out.text("%",1216,y,16,muted);
+            out.text(available?num(v):"–",1211,y,27,ink,Right,true); out.text("%",1216,y,16,muted);
         }
     }
     void forces(int x) {

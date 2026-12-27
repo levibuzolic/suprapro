@@ -50,6 +50,12 @@ class PackageTest(unittest.TestCase):
         for wrong in (b"", pedal + pedal, pedal.replace(b"Pedal", b"Pedal,driving.speedActual")):
             with self.assertRaises(ValueError):
                 manifest_fields(nine + wrong + settings, "live", 9)
+        ten = nine.replace(b"build-9", b"build-10").replace(b"sequence=9", b"sequence=10")
+        events = b"bridge-cds=driving.acceleratorPedal,engine.RPMSpeed,driving.speedActual,driving.acceleration,driving.brakeContact\n"
+        manifest_fields(ten + events + settings, "live", 10)
+        for wrong in (pedal, events + events, events.replace(b"brakeContact", b"clutchPedal")):
+            with self.assertRaises(ValueError):
+                manifest_fields(ten + wrong + settings, "live", 10)
         for invalid in (b"", settings + settings, settings.replace(b"kmh", b"mph")):
             with self.assertRaises(ValueError):
                 manifest_fields(five + invalid, "live", 5)

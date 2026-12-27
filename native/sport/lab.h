@@ -16,17 +16,29 @@ template<class Canvas> struct LabFrame {
     Canvas &out;
     const snapshot &s;
     const Settings &opts;
-    explicit LabFrame(Frame<Canvas> &frame):f(frame),out(f.out),s(f.s),opts(f.opts) {}
+    // The simulator supplies a complete frame or an explicit global state.
+    // In the car, a missing signal must affect only the instrument using it.
+    const uint8_t *traceMask;
+    int brakeContact;
+    explicit LabFrame(Frame<Canvas> &frame,const uint8_t *mask=0,int contact=-1)
+        :f(frame),out(f.out),s(f.s),opts(f.opts),traceMask(mask),brakeContact(contact) {}
+    bool available(int ch) const { return !f.missing() && (!traceMask || (s.valid&BIT(ch))); }
+    const char *contactText() const { return brakeContact<0?"–":brakeContact?"ON":"OFF"; }
+    void contactLamp(int x,int y,int radius) {
+        if(brakeContact<0) return;
+        if(brakeContact) out.box(x-radius,y-radius,2*radius,2*radius,red,radius);
+        else out.arc(x,y,radius-1,0,360,2,dim);
+    }
 
     void speed(int x,int y,int size,int unitY) {
-        out.text(f.num(opts.velocity(s.value[SPEED])),x,y,size,ink,Centre,true);
+        out.text(available(SPEED)?f.num(opts.velocity(s.value[SPEED])):"–",x,y,size,ink,Centre,true);
         out.text(opts.speedUnit(),x,unitY,21,muted,Centre);
     }
     void temperature(int ch,const char *label,int x,int y) {
         int title=x+(ch==OIL?18:-5);
         out.icon(ch,title-13,y-26,muted);
         out.text(label,title+12,y-26,15,muted);
-        out.text(f.num(opts.degrees(s.value[ch])),x+49,y+19,46,f.engineColour(ch),Right,true);
+        out.text(available(ch)?f.num(opts.degrees(s.value[ch])):"–",x+49,y+19,46,available(ch)?f.engineColour(ch):dim,Right,true);
         out.text(opts.degreeUnit(),x+59,y+23,17,muted);
     }
     void peakBoost(int x,int y) {
@@ -51,7 +63,7 @@ template<class Canvas> struct LabFrame {
                 const char *corner[]={"FL","FR","RL","RR"};
                 out.text(corner[i],x,y-46,15,muted,Centre);
             }
-            out.text(f.press(s.value[ch],opts.tyres),x,y-10,large?40:34,ink,Centre,true);
+            out.text(available(ch)?f.press(s.value[ch],opts.tyres):"–",x,y-10,large?40:34,ink,Centre,true);
             char temp[16];
             snprintf(temp,sizeof temp,"%.0f°",opts.degrees(c));
             out.text(valid?temp:"–",x,y+(large?31:23),large?29:22,heat,Centre,true);
@@ -67,11 +79,14 @@ template<class Canvas> struct LabFrame {
 
     // Turn the earlier instrument sketch into a live hybrid page.
     void apex() {
+        bool saved=f.unavailable;
+        f.unavailable=!available(BOOST);
         f.dial(211);
+        f.unavailable=saved;
         f.panel(426,16,396,394);
         out.text("RPM",452,53,16,muted);
-        out.text(f.num(s.value[RPM]),796,53,30,ink,Right,true);
-        int n=f.missing()?0:int(s.value[RPM]*25/7000+.5);
+        out.text(available(RPM)?f.num(s.value[RPM]):"–",796,53,30,ink,Right,true);
+        int n=!available(RPM)?0:int(s.value[RPM]*25/7000+.5);
         for(int i=0;i<25;i++) {
             Color lit=i<19?ink:i<22?amber:red;
             out.box(451+i*14,81,10,12,i<n?lit:i<22?track:redZone,BarRadius);
@@ -84,7 +99,8 @@ template<class Canvas> struct LabFrame {
         f.panel(836,16,422,264);
         wheelHeader(860,47,374);
         wheels(1047,121,106,119,false);
-        f.pedals();
+        if(traceMask) f.pedals(brakeContact,s.valid);
+        else f.pedals();
     }
 
     // A single focal point for speed and RPM. The outer graduations
@@ -93,7 +109,7 @@ template<class Canvas> struct LabFrame {
         const int cx=640,cy=219;
         out.arc(cx,cy,181,135,405,10,track,Soft);
         out.arc(cx,cy,181,375,405,10,redZone,Soft);
-        if(!f.missing()) {
+        if(available(RPM)) {
             double a=135+270*s.value[RPM]/7000;
             if(a<135) a=135;
             if(a>405) a=405;
@@ -111,20 +127,20 @@ template<class Canvas> struct LabFrame {
         }
         out.text("× 1000",cx,122,15,dim,Centre,true);
         speed(cx,193,106,257);
-        out.text(f.num(s.value[RPM]),cx,323,38,ink,Centre,true);
+        out.text(available(RPM)?f.num(s.value[RPM]):"–",cx,323,38,ink,Centre,true);
         out.text("RPM",cx,361,16,muted,Centre);
     }
     void orbit() {
         tach();
         out.text("BOOST",48,57,17,muted);
         out.text(unit(opts.boost),375,57,17,muted,Right);
-        out.text(f.press(s.value[BOOST],opts.boost),211,133,82,ink,Centre,true);
+        out.text(available(BOOST)?f.press(s.value[BOOST],opts.boost):"–",211,133,82,ink,Centre,true);
         const BoostScale &scale=opts.scale;
         double zero=scale.angle(0);
         int start=48+int((zero-135)*328/270);
-        int end=48+int((scale.angle(s.value[BOOST])-135)*328/270);
+        int end=available(BOOST)?48+int((scale.angle(s.value[BOOST])-135)*328/270):start;
         out.box(48,190,328,10,track,BarRadius);
-        if(!f.missing() && start!=end) {
+        if(start!=end) {
             int w=end>start?end-start:start-end;
             out.box(end>start?start:end,190,w,10,end>start?blue:ink,w<6?w*.5:BarRadius);
         }
@@ -148,17 +164,22 @@ template<class Canvas> struct LabFrame {
         out.box(904,279,328,1,divider);
         for(int i=0;i<2;i++) {
             int y=319+51*i;
-            double v=s.value[PEDAL+i];
             out.text(i?"BRAKE":"ACCEL",904,y,15,muted);
+            if(i && traceMask) {
+                contactLamp(1137,y,8);
+                out.text(contactText(),1232,y,27,ink,Right);
+                continue;
+            }
+            double v=available(PEDAL+i)?s.value[PEDAL+i]:0;
             out.bar(974,y-5,172,10,BarRadius,int(172*v/100+.5),track,i?red:blue);
-            out.text(f.num(v),1211,y,27,ink,Right,true);
+            out.text(available(PEDAL+i)?f.num(v):"–",1211,y,27,ink,Right,true);
             out.text("%",1216,y,16,muted);
         }
     }
 
     void lights() {
         const int count=16;
-        int lit=f.missing()?0:int(s.value[RPM]*count/7000+.5);
+        int lit=!available(RPM)?0:int(s.value[RPM]*count/7000+.5);
         for(int i=0;i<count;i++) {
             int x=640+(2*i-count+1)*24;
             Color col=i<9?green:i<13?amber:red;
@@ -173,14 +194,20 @@ template<class Canvas> struct LabFrame {
         speed(640,211,188,326);
         for(int i=0;i<2;i++) {
             int x=i?871:409;
-            double v=s.value[i?PEDAL:BRAKE];
-            Color col=i?green:red;
             out.text(i?"ACCEL":"BRAKE",x,100,16,muted,Centre);
+            if(!i && traceMask) {
+                contactLamp(x,237,18);
+                out.text(contactText(),x,376,27,ink,Centre);
+                continue;
+            }
+            bool valid=available(i?PEDAL:BRAKE);
+            double v=valid?s.value[i?PEDAL:BRAKE]:0;
+            Color col=i?green:red;
             int fill=int(v*2.1+.5);
             out.verticalBar(x-13,132,26,210,5,fill,track,col);
             char percent[12];
             snprintf(percent,sizeof percent,"%.0f%%",v);
-            out.text(f.missing()?"–":percent,x,376,27,ink,Centre,true);
+            out.text(valid?percent:"–",x,376,27,ink,Centre,true);
         }
         const int channels[]={RPM,BOOST,OIL,COOLANT};
         const char *names[]={"RPM","BOOST","ENGINE OIL","COOLANT"};
@@ -189,20 +216,21 @@ template<class Canvas> struct LabFrame {
             f.panel(x-151,y-76,302,152);
             out.text(names[i],x-125,y-41,16,muted);
             if(i) out.text(i==1?unit(opts.boost):opts.degreeUnit(),x+125,y-41,16,muted,Right);
-            const char *value=i==0?f.num(s.value[ch]):i==1?f.press(s.value[ch],opts.boost):f.num(opts.degrees(s.value[ch]));
-            out.text(value,x,y+19,75,i<2?ink:f.engineColour(ch),Centre,true);
+            const char *value=!available(ch)?"–":i==0?f.num(s.value[ch]):i==1?f.press(s.value[ch],opts.boost):f.num(opts.degrees(s.value[ch]));
+            out.text(value,x,y+19,75,i<2?ink:!available(ch)?dim:f.engineColour(ch),Centre,true);
         }
     }
 
     double traceLevel(const InputTrace::Sample &point,int row) const {
         if(row==0) return (opts.scale.angle(point.boost)-135)/270;
+        if(row==2 && traceMask) return point.brake?.9:.1;
         return (row==1?point.pedal:point.brake)/100;
     }
     void trace(const InputTrace &history) {
         speed(153,134,114,200);
         out.text("RPM",45,49,16,muted);
-        out.text(f.num(s.value[RPM]),261,49,30,ink,Right,true);
-        int n=f.missing()?0:int(s.value[RPM]*18/7000+.5);
+        out.text(available(RPM)?f.num(s.value[RPM]):"–",261,49,30,ink,Right,true);
+        int n=!available(RPM)?0:int(s.value[RPM]*18/7000+.5);
         for(int i=0;i<18;i++) {
             Color lit=i<14?ink:i<16?amber:red;
             out.box(46+i*12,239,9,10,i<n?lit:track,BarRadius);
@@ -226,20 +254,39 @@ template<class Canvas> struct LabFrame {
                 if(opts.scale.highMark)
                     out.box(left,y+height*(405-opts.scale.angle(opts.scale.highMark))/270,width,1,red);
             }
-            out.text(names[row],1083,y+13,16,f.stale||f.missing()?muted:col);
-            out.text(row==0?unit(opts.boost):"%",1240,y+13,16,muted,Right);
-            const char *value=row==0?f.press(s.value[BOOST],opts.boost):f.num(s.value[PEDAL+row-1]);
-            out.text(value,1240,y+59,53,ink,Right,true);
-            if(f.stale || f.missing()) continue;
-            // Half-pixel centring gives a crisp three-pixel line at rest.
-            double py=y+.5+height*(1-traceLevel(history.samples[0],row));
-            for(int i=1;i<=InputTrace::Steps;i++) {
-                double x=left+double(i)*width/InputTrace::Steps;
-                double v=traceLevel(history.samples[i],row);
-                double next=y+.5+height*(1-v);
-                out.segment(x-double(width)/InputTrace::Steps,py,x,next,3,col,.35+.65*i/InputTrace::Steps);
-                py=next;
+            const bool binary=traceMask && row==2;
+            const int ch=row==0?BOOST:row==1?PEDAL:BRAKE;
+            const bool valid=binary?brakeContact>=0:available(ch);
+            out.text(binary?"BRAKE SWITCH":names[row],1083,y+13,16,f.stale||!valid?muted:col);
+            if(binary) {
+                contactLamp(1093,y+59,10);
+                out.text(contactText(),1240,y+59,30,ink,Right);
+            } else {
+                out.text(row==0?unit(opts.boost):"%",1240,y+13,16,muted,Right);
+                const char *value=!valid?"–":row==0?f.press(s.value[BOOST],opts.boost):f.num(s.value[ch]);
+                out.text(value,1240,y+59,53,ink,Right,true);
             }
+            if(f.stale || f.missing()) continue;
+            // Discontinuities are independent per row. Leave older readings
+            // on the graph when the current value expires, but hide NOW.
+            double py=0;
+            bool connected=false;
+            for(int i=0;i<=InputTrace::Steps;i++) {
+                if(traceMask && !(traceMask[i]&BIT(ch))) {
+                    connected=false;
+                    continue;
+                }
+                double x=left+double(i)*width/InputTrace::Steps;
+                double next=y+.5+height*(1-traceLevel(history.samples[i],row));
+                if(connected) {
+                    double alpha=.35+.65*i/InputTrace::Steps;
+                    out.segment(x-double(width)/InputTrace::Steps,py,x,binary?py:next,3,col,alpha);
+                    if(binary && py!=next) out.segment(x,py,x,next,3,col,alpha);
+                }
+                py=next;
+                connected=true;
+            }
+            if(!connected || !valid) continue;
             out.arc(right,py,5,0,360,4,col);
             out.box(right-3,py-3,6,6,ink,3);
         }
@@ -288,8 +335,7 @@ template<class Canvas> struct LabFrame {
         }
     }
 
-    void render(int page,const InputTrace &history) {
-        out.box(0,0,Width,Height,bg);
+    void instruments(int page,const InputTrace &history) {
         switch(page) {
         case Apex: apex(); break;
         case Orbit: orbit(); break;
@@ -297,6 +343,10 @@ template<class Canvas> struct LabFrame {
         case Trace: trace(history); break;
         case Vector: vector(); break;
         }
+    }
+    void render(int page,const InputTrace &history) {
+        out.box(0,0,Width,Height,bg);
+        instruments(page,history);
         f.footer(SportTabs+page,true);
     }
 };

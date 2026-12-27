@@ -285,42 +285,31 @@ static int member(const parser& p,int object,const char *name) {
     return NO_NODE;
 }
 
-inline bool position(const char *json,double &percent) {
-    if(!json) return false;
-    parser p={};
+inline int parse(parser &p,const char *json) {
+    p=parser();
+    if(!json) return NO_NODE;
     p.text=reinterpret_cast<const unsigned char *>(json);
     while(p.length<=MAX_BYTES && json[p.length]) ++p.length;
-    if(p.length>MAX_BYTES) return false;
+    if(p.length>MAX_BYTES) return NO_NODE;
     int root=value(&p,0);
     whitespace(&p);
-    if(root==NO_NODE || p.position!=p.length || member(p,root,"error")!=NO_NODE) return false;
+    if(root==NO_NODE || p.position!=p.length || member(p,root,"error")!=NO_NODE) return NO_NODE;
+    return root;
+}
+
+inline bool number(const parser &p,int object,const char *key,double lo,double hi,double &result) {
+    int field=member(p,object,key);
+    double value;
+    if(field==NO_NODE || !real_number(&p,&p.nodes[field],&value) || value<lo || value>hi) return false;
+    result=value;
+    return true;
+}
+
+inline bool position(const char *json,double &percent) {
+    parser p;
+    int root=parse(p,json);
     int pedal=member(p,root,"acceleratorPedal");
-    int field=member(p,pedal,"position");
-    return field!=NO_NODE && real_number(&p,&p.nodes[field],&percent)
-           && percent>=0 && percent<=100;
+    return number(p,pedal,"position",0,100,percent);
 }
 } // namespace pedal_json
-
-struct PedalFeed {
-    // Re-reading the same Manager file is not a new observation. A newer
-    // malformed value invalidates the override immediately, even at rest.
-    void observe(uint64_t now,uint64_t sequence,const char *json) {
-        if(seen && sequence<=lastSequence) return;
-        seen=true;
-        lastSequence=sequence;
-        received=now;
-        valid=pedal_json::position(json,percent);
-    }
-
-    bool apply(snapshot &s) const {
-        if(!valid || s.time<received || s.time-received>250) return false;
-        put(&s,PEDAL,percent);
-        return true;
-    }
-
-private:
-    uint64_t lastSequence=0,received=0;
-    bool seen=false,valid=false;
-    double percent=0;
-};
 } // namespace suprapro

@@ -24,6 +24,6 @@ body:
     id: problem
     attributes:
       label: What happened and what did you expect?
-      description: Include steps to reproduce. For missing data, include the state on Signals if available. For pedal lag, describe the bar and the MOST gap on Session separately.
+      description: Include steps to reproduce. For missing data, include the state on Signals if available. For input lag, include sample counts and ages from Feeds and the MOST gap on Session separately.
     validations:
       required: true

@@ -13,8 +13,8 @@ if [[ $# != 1 || ! $1 =~ ^[1-9][0-9]*$ ]]; then
     exit 2
 fi
 seq=$1
-if [[ $kind == live && $seq -lt 9 ]]; then
-    echo "SupraPro with accelerator data requires build sequence 9 or later." >&2
+if [[ $kind == live && $seq -lt 10 ]]; then
+    echo "SupraPro with five iDrive feeds requires build sequence 10 or later." >&2
     exit 2
 fi
 python3 -B native/manager/test_package.py

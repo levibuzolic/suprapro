@@ -1,0 +1,25 @@
+# Where the dashboard readings come from
+
+A property in [Manager 0.43’s car data catalogue](https://github.com/NBTFoundry/manager/blob/v0.43.0/docs/car-data-properties.tsv) describes a message format. Availability, units and update rates still need checking on each firmware. The table below separates the candidate feeds from what a dashboard can safely infer.
+
+| Reading | Candidate source | What to check |
+| --- | --- | --- |
+| RPM and speed | `engine.RPMSpeed` and `driving.speedActual` | Compare fresh events with the corresponding engine readings before switching display units. Fall back to fresh diagnostics when events expire. |
+| Accelerator | `driving.acceleratorPedal` → `acceleratorPedal.position` | Display percentage. A held pedal can produce no changes. Rereading the same sequence does not establish freshness. |
+| Brake | `driving.brakeContact` | Compare released, lightly pressed and firmly pressed while parked. Keep a contact indicator until the range and resolution are established. |
+| G-meter | `driving.acceleration` → `lateral`, `longitudinal` | Check each axis independently, reject the unavailable value 65535 and break the trail across gaps. Verify direction separately from magnitude. |
+| Tyres | Factory Vehicle service on MOST | `sensors.tirePressureWarning` gives a warning status only. Each wheel needs actual pressure and temperature data. |
+
+## What other dashboards do
+
+[SupraLink’s pedal subscriptions](https://github.com/kchan438/supralink/blob/948d32ef07e16903e1889323652a98a76102d06c/native/supralink/cds_pedals.h) request 50 ms change notifications and an initial sample. [BimmerGestalt’s CDS catalogue](https://bimmergestalt.github.io/BMWConnectedAnalysis/cds/) lists brake contact as a percentage, but [SupraLink flags its resolution as unverified](https://github.com/kchan438/supralink/blob/948d32ef07e16903e1889323652a98a76102d06c/native/supralink/README.md#L13-L19). Neither establishes hydraulic pressure. SupraLink [discards the initial acceleration notification](https://github.com/kchan438/supralink/blob/948d32ef07e16903e1889323652a98a76102d06c/native/supralink/cds_acceleration.h) because it can be cached. Its [decoder](https://github.com/kchan438/supralink/blob/948d32ef07e16903e1889323652a98a76102d06c/native/supralink/cds_percent.h) treats each axis as m/s² and divides by 9.80665 for g on T24081I.
+
+[iDriveDeck’s full-screen gauges](https://github.com/inotbarnacle/iDriveDeck/blob/0524df2431029d205ae686bb273a58102f708480/source/docs/MOST.md) prefer fresh diagnostic data and use Car Data Service (CDS) as a fallback. [BoostDeck’s worker](https://github.com/inotbarnacle/iDriveDeck/blob/0524df2431029d205ae686bb273a58102f708480/source/native/src/workers/boost_deck_worker.c) publishes individual MOST results as they arrive. For SupraPro, compare event timing against the independent diagnostic readings on Signals. Faster display updates alone cannot improve the sampling rate of boost, oil pressure or AFR.
+
+## Per-wheel data to investigate
+
+[SupraLink’s factory worker](https://github.com/kchan438/supralink/blob/948d32ef07e16903e1889323652a98a76102d06c/native/supralink/factory_tire_worker.c) requests four properties once per second on Vehicle `05.00`. [Its decoder](https://github.com/kchan438/supralink/blob/948d32ef07e16903e1889323652a98a76102d06c/native/supralink/factory_tires.h) requires valid units (`C1F`) and status (`C01`) before accepting pressure (`C02`) or temperature (`C09`). Values arrive in display units in front-left, front-right, rear-left, rear-right order. The worker expires reports after 3.5 seconds. A fresh report may still contain cached sensor values.
+
+A first experiment could request [Manager’s host-managed notifications](https://github.com/NBTFoundry/manager/blob/v0.43.0/docs/most-bridge.md#host-managed-subscriptions) for only those four functions. This requires separate signed receive and subscription permissions. It allows no additional app sends. Notifications may omit initial or unchanged readings, unlike SupraLink’s periodic requests. Measure delivery before choosing an expiry policy. Route reports through the [existing MOST reader](../native/manager/most_reader.h) so a second socket reader cannot steal engine replies. Test interleaved replies, missing units, invalid status, individual wheel errors and unit changes offline.
+
+[SupraLink’s other route](https://github.com/kchan438/supralink/blob/948d32ef07e16903e1889323652a98a76102d06c/native/supralink/README.md#L141-L144) uses Ethernet diagnostics (HSFZ) after verifying the stability controller identity. Its wheel records include position and reception counters. Its brake signal measures pedal **travel in millimetres**. Neither is part of SupraPro’s eleven engine queries. Keep that route separate from dashboard layout changes.

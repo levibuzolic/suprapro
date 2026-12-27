@@ -10,7 +10,7 @@ static bool render(const View &view, LivePage page,const Session &stats) {
     if(!drawLive(pixels,view,page,Settings(),stats)) return false;
     Canvas canvas(pixels);
     // Replace the in-car exit hint and make provenance explicit on every frame.
-    canvas.box(920,427,360,53,surface);
+    canvas.box(1040,427,240,53,surface);
     char stamp[48];
     snprintf(stamp,sizeof stamp,"REPLAY   %llu ms",(unsigned long long)view.s.time);
     canvas.text(stamp,1256,453,20,amber,Right);
@@ -28,7 +28,7 @@ int main() {
     while(std::cin>>action>>now) {
         if(action=="frame") {
             const View view=data.view(now);
-            for(int i=0;i<LivePages;i++) if(!render(view,LivePage(i),stats)) return 1;
+            for(auto page:{OverviewPage,SprintPage,SignalsPage,SessionPage}) if(!render(view,page,stats)) return 1;
             continue;
         }
         unsigned index;

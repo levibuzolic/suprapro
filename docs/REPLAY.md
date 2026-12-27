@@ -22,7 +22,7 @@ sent_ms,received_ms,signal,value,route
 150,450,oil_c,94,most
 ```
 
-Use one row per completed request in chronological order. Times are non-negative elapsed milliseconds on the same clock. Requests cannot overlap. Samples become visible at receipt and age from request start. For build 8 and later, leave at least 50 ms between request starts and at least 20 ms after each response. The replay consumes the supplied timestamps without rescheduling. It models the engine pedal reading only. Build 9’s separate iDrive pedal subscription is outside this CSV format. Use `gateway` or `most` for the route.
+Use one row per completed request in chronological order. Times are non-negative elapsed milliseconds on the same clock. Requests cannot overlap. Samples become visible at receipt and age from request start. For build 8 and later, leave at least 50 ms between request starts and at least 20 ms after each response. The replay consumes the supplied timestamps without rescheduling. It models the engine pedal reading only. The five iDrive feeds are outside this CSV format. Use `gateway` or `most` for the route.
 
 The signal column accepts `boost_psi`, `rpm`, `pedal_pct`, `afr`, `speed_kmh`, `oil_psi`, `oil_c`, `coolant_c`, `gearbox_c`, `intake_c` and `outside_c`. For a failed request use `invalid`, `out_of_range`, `bad_length`, `rejected`, `busy`, `no_match` or `timeout` in place of the numerical value. Missing signals remain unavailable. No interpolation fills gaps.
 

@@ -4,9 +4,25 @@
 #include <cstring>
 
 namespace suprapro {
-enum LivePage { OverviewPage, SprintPage, SignalsPage, SessionPage, LivePages };
-const char *const liveNames[]={"Overview","Sprint","Signals","Session"};
+enum LivePage { OverviewPage, SprintPage, GripPage, ApexPage, OrbitPage, ShiftPage, TracePage, VectorPage, FeedsPage, SignalsPage, SessionPage, LivePages };
+const char *const liveNames[]={"Overview","Sprint","Grip","Apex","Orbit","Shift","Trace","Vector","Feeds","Signals","Session"};
 static_assert(sizeof liveNames/sizeof liveNames[0]==LivePages,"Missing Live page");
+
+struct Navigation {
+    LivePage page, dashboard;
+    explicit Navigation(LivePage first):page(first),dashboard(first<FeedsPage?first:OverviewPage) {}
+    void turn(int steps) {
+        const int start=page<FeedsPage?0:FeedsPage;
+        const int count=page<FeedsPage?int(FeedsPage):LivePages-FeedsPage;
+        page=LivePage(start+(page-start+steps%count+count)%count);
+        if(page<FeedsPage) dashboard=page;
+    }
+    bool press() {
+        if(page==SessionPage) return true;
+        page=page<FeedsPage?FeedsPage:dashboard;
+        return false;
+    }
+};
 
 struct LiveOptions {
     sport::Settings units;

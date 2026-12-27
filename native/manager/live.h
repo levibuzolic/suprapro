@@ -2,13 +2,15 @@
 #include "live_options.h"
 #include "live_sprint.h"
 #include "session.h"
+#include "live_feeds.h"
+#include "live_lab.h"
 #include "telemetry.h"
 #include "nbt/app/clock.hpp"
 #include <unistd.h>
 #ifdef SUPRAPRO_MOST
 #include "most_reader.h"
 #include "nbt/app/car_data.hpp"
-#include "pedal.h"
+
 #include "../telemetry/diagnostic_lease.h"
 #endif
 
@@ -16,12 +18,16 @@ namespace suprapro {
 inline void liveFooter(Canvas &out,const View &v,LivePage page) {
     out.box(0,426,Width,54,surface);
     out.box(0,426,Width,1,divider);
-    out.box(360+140*page,427,140,53,selectedTab);
-    out.box(360+140*page,426,140,3,red);
-    for(int i=0;i<LivePages;i++)
-        out.text(liveNames[i],430+140*i,453,18,i==page?ink:muted,Centre);
-    out.text(v.status,24,453,20,v.s.valid?muted:amber);
-    out.text(page==SessionPage?"PRESS TO RESET":"BACK TO EXIT",1256,453,16,muted,Right);
+    const bool diagnostic=page>=FeedsPage;
+    const int first=diagnostic?FeedsPage:0;
+    const int count=diagnostic?LivePages-FeedsPage:int(FeedsPage);
+    const int w=diagnostic?150:TabWidth, left=(Width-count*w)/2;
+    out.box(left+w*(page-first),427,w,53,selectedTab);
+    out.box(left+w*(page-first),426,w,3,red);
+    for(int i=0;i<count;i++)
+        out.text(liveNames[i+first],left+w*i+w/2,453,18,i+first==page?ink:muted,Centre);
+    out.text(v.status,24,453,18,v.fresh?muted:amber);
+    out.text(page==SessionPage?"PRESS TO RESET":diagnostic?"PRESS FOR DASH":"PRESS FOR DATA",1256,453,16,muted,Right);
 }
 
 inline const char *issueName(Issue issue) {
@@ -120,15 +126,31 @@ inline void drawSignals(Canvas &out,const View &v) {
 }
 
 inline bool drawLive(uint32_t *pixels,const View &view,LivePage page=OverviewPage,
-                     const Settings &opts=Settings(),const Session &stats=Session()) {
+                     const Settings &opts=Settings(),const Session &stats=Session(),
+                     const Feeds &feeds=Feeds(),const LiveTrace &trace=LiveTrace()) {
     Canvas out(pixels);
     const snapshot &s=view.s;
-    Trail trail;
+    const Trail &trail=feeds.trail;
     Frame<Canvas> frame={out,s,opts,trail,false,false,view.peak,{}};
     out.box(0,0,Width,Height,bg);
     liveFooter(out,view,page);
     if(page!=OverviewPage) {
-        if(page==SprintPage) drawSprint(out,view,opts);
+        if(page==SprintPage) drawSprint(out,view,opts,trail);
+        if(page==GripPage) {
+            frame.unavailable=!(s.valid&BIT(RPM));
+            frame.header();
+            frame.unavailable=false;
+            frame.forces(213);
+            frame.motion(true);
+            frame.unavailable=true;
+            frame.tyres();
+            frame.unavailable=false;
+            frame.pedals(feeds.brake(s.time),s.valid);
+        }
+        if(page>=ApexPage && page<=VectorPage) {
+            drawLab(out,view,opts,trail,trace,LabPage(page-ApexPage),feeds.brake(s.time));
+        }
+        if(page==FeedsPage) drawFeeds(out,feeds,s.time);
         if(page==SignalsPage) drawSignals(out,view);
         if(page==SessionPage) drawSession(out,view,stats);
         return !out.missingGlyph;
@@ -160,7 +182,7 @@ class Live {
 #ifdef SUPRAPRO_MOST
     MostReader diag;
     nbt::app::CarData cds;
-    PedalFeed pedal;
+
     bool haveCds=false;
 #else
     Diag diag;
@@ -171,7 +193,9 @@ class Live {
     bool running=false,stop=false;
     Session session;
     const LiveOptions options=LiveOptions::load();
-    LivePage page=options.first;
+    Navigation nav{options.first};
+    Feeds feeds;
+    LiveTrace trace;
 
     static void *worker(void *context) {
         static_cast<Live *>(context)->poll();
@@ -235,9 +259,9 @@ public:
         else if(pthread_create(&thread,nullptr,worker,this)) data.problem="Worker unavailable";
         else running=true;
     }
-    void turn(int steps) { page=LivePage((page+steps%LivePages+LivePages)%LivePages); }
+    void turn(int steps) { nav.turn(steps); }
     void press() {
-        if(page!=SessionPage) return;
+        if(!nav.press()) return;
         pthread_mutex_lock(&mutex);
         session=Session{};
         pthread_mutex_unlock(&mutex);
@@ -253,13 +277,15 @@ public:
         if(haveCds) {
             char json[201];
             uint64_t sequence;
-            if(cds.read("driving.acceleratorPedal",json,sizeof json,&sequence)) {
-                pedal.observe(view.s.time,sequence,json);
-                if(page==OverviewPage || page==SprintPage) pedal.apply(view.s);
-            }
+            for(const char *name:feedNames)
+                if(cds.read(name,json,sizeof json,&sequence))
+                    feeds.observe(view.s.time,sequence,name,json);
         }
 #endif
-        return drawLive(pixels,view,page,options.units,stats);
+        View dashboard=view;
+        feeds.apply(dashboard.s);
+        trace.observe(dashboard.s,feeds.brake(view.s.time));
+        return drawLive(pixels,nav.page<FeedsPage?dashboard:view,nav.page,options.units,stats,feeds,trace);
     }
 };
 }

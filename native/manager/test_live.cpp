@@ -33,10 +33,12 @@ static Reading exchange(Diag &diag,unsigned ch,unsigned raw,int length=0,unsigne
 }
 
 static void capture(const char *path,const View &v,LivePage page=OverviewPage,
-                    const Settings &opts=Settings(),const Session &stats=Session()) {
-    assert(drawLive(pixels,v,page,opts,stats));
+                    const Settings &opts=Settings(),const Session &stats=Session(),
+                    const Feeds &feeds=Feeds(),const LiveTrace &trace=LiveTrace()) {
+    assert(drawLive(pixels,v,page,opts,stats,feeds,trace));
     Canvas canvas(pixels);
-    canvas.text("SIMULATED",936,453,18,amber);
+    canvas.box(1040,427,240,53,surface);
+    canvas.text("SIMULATED",1256,453,18,amber,Right);
     FILE *out=fopen(path,"wb");
     assert(out && fwrite(pixels,sizeof pixels,1,out)==1 && !fclose(out));
 }
@@ -137,13 +139,22 @@ int main() {
            defaults.units.scale.maximum==30);
     Live missing;
     missing.start();
-    for(int i=0;i<=LivePages;i++) {
-        assert(missing.draw(pixels) && pixels[427*Width+360+140*(i%LivePages)]==red);
+    for(int i=0;i<FeedsPage;i++) {
+        assert(missing.draw(pixels) && pixels[427*Width+TabLeft+TabWidth*i]==red);
         missing.turn(1);
     }
-    missing.turn(-2);
+    missing.turn(-1);
     missing.press();
-    assert(missing.draw(pixels) && pixels[427*Width+780]==red);
+    for(int i=0;i<3;i++) {
+        assert(missing.draw(pixels) && pixels[427*Width+415+150*i]==red);
+        missing.turn(1);
+    }
+    missing.press();
+    assert(missing.draw(pixels) && pixels[427*Width+TabLeft+TabWidth*7]==red);
+    Navigation navigation(SessionPage);
+    assert(navigation.press() && navigation.page==SessionPage);
+    navigation.turn(-1);
+    assert(!navigation.press() && navigation.page==OverviewPage);
     setenv("NBT_SETTING_FIRST","sprint",1);
     setenv("NBT_SETTING_SPEED","mph",1);
     setenv("NBT_SETTING_TEMPERATURE","fahrenheit",1);
@@ -183,7 +194,40 @@ int main() {
     assert(full.peak.valid && full.peak.psi>14.31 && full.peak.psi<14.32);
     assert(full.s.value[PEDAL]==55 && full.s.value[OUTSIDE]==24);
     capture("live.bgra",full);
-    capture("live-sprint.bgra",full,SprintPage);
+    Feeds feeds;
+    LiveTrace trace;
+    snapshot sample=full.s;
+    for(int i=0;i<=160;++i) {
+        sample.time=50*i;
+        sample.value[PEDAL]=55+36*std::sin(.1*(i-160));
+        sample.value[BOOST]=5+(full.s.value[BOOST]-5)*std::cos(.1*(i-160));
+        trace.observe(sample,i%60<10);
+        char event[128];
+        snprintf(event,sizeof event,R"({"acceleration":{"lateral":%.2f,"longitudinal":%.2f}})",
+                 5*std::sin(i*.06),4*std::cos(i*.11));
+        feeds.observe(sample.time,i+1,feedNames[3],event);
+    }
+    View driving=full;
+    driving.s.time=8000;
+    feeds.observe(8000,1,feedNames[0],R"({"acceleratorPedal":{"position":55}})");
+    feeds.observe(8000,1,feedNames[1],R"({"RPMSpeed":3085})");
+    feeds.observe(8000,1,feedNames[2],R"({"speedActual":108})");
+    feeds.observe(8000,1,feedNames[4],R"({"brakeContact":0})");
+    feeds.apply(driving.s);
+    trace.observe(driving.s,feeds.brake(8000));
+    const char *paths[]={"live-sprint","live-grip","live-apex","live-orbit","live-shift","live-trace","live-vector","live-feeds"};
+    for(int page=SprintPage;page<=FeedsPage;page++) {
+        char file[64];
+        snprintf(file,sizeof file,"%s.bgra",paths[page-1]);
+        capture(file,driving,LivePage(page),Settings(),Session(),feeds,trace);
+    }
+    sample.time=8200;
+    sample.valid=BIT(PEDAL);
+    trace.observe(sample);
+    assert(trace.mask[InputTrace::Steps]==BIT(PEDAL) && !trace.mask[InputTrace::Steps-1]);
+    sample.time=20000;
+    trace.observe(sample);
+    for(int i=0;i<InputTrace::Steps;++i) assert(!trace.mask[i]);
     capture("live-units.bgra",full,OverviewPage,prefs.units);
     for(auto top:{20,25,30,40}) for(auto boost:{Psi,Bar,KPa}) for(auto oil:{Psi,Bar,KPa}) {
         Settings opts=prefs.units;

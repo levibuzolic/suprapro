@@ -34,6 +34,8 @@ def validate(fields, kind, sequence):
     if kind == "live" and int(sequence) >= 9:
         expected = {**expected, "bridge-uses": "show,controller,most,car-data",
                     "bridge-cds": "driving.acceleratorPedal"}
+    if kind == "live" and int(sequence) >= 10:
+        expected["bridge-cds"] = "driving.acceleratorPedal,engine.RPMSpeed,driving.speedActual,driving.acceleration,driving.brakeContact"
     if grants != expected:
         raise ValueError(f"Unexpected {kind} permissions")
     return profile

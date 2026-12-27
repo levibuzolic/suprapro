@@ -1,46 +1,51 @@
-#include "pedal.h"
+#include "feeds.h"
 #include <cassert>
 #include <initializer_list>
 #include <string>
 
 using namespace suprapro;
 
-static void fallback(const PedalFeed &feed,uint64_t now) {
+static const char *const pedal=feedNames[0];
+
+static void fallback(const Feeds &feed,uint64_t now) {
     snapshot s={};
     s.time=now;
     put(&s,RPM,1240);
-    assert(!feed.apply(s) && s.valid==BIT(RPM));
+    feed.apply(s);
+    assert(!feed.active(now,pedal) && s.valid==BIT(RPM));
     put(&s,PEDAL,22);
-    assert(!feed.apply(s) && s.valid==(BIT(RPM)|BIT(PEDAL)));
+    feed.apply(s);
+    assert(s.valid==(BIT(RPM)|BIT(PEDAL)));
     assert(s.value[PEDAL]==22 && s.value[RPM]==1240);
 }
 
-static void sample(const PedalFeed &feed,uint64_t now,double percent) {
+static void sample(const Feeds &feed,uint64_t now,double percent) {
     snapshot s={};
     s.time=now;
     put(&s,RPM,1240);
-    assert(feed.apply(s) && s.valid==(BIT(RPM)|BIT(PEDAL)));
+    feed.apply(s);
+    assert(feed.active(now,pedal) && s.valid==(BIT(RPM)|BIT(PEDAL)));
     assert(s.value[PEDAL]==percent && s.value[RPM]==1240);
 }
 
 int main() {
     const char *zero=R"({"acceleratorPedal":{"position":0,"ecoPosition":56}})";
     const char *full=R"({"acceleratorPedal":{"ecoPosition":0,"position":100}})";
-    PedalFeed feed;
+    Feeds feed;
     fallback(feed,0);
-    feed.observe(1000,0,zero);
+    feed.observe(1000,0,pedal,zero);
     fallback(feed,999);
     sample(feed,1000,0);
-    feed.observe(1200,0,full);
+    feed.observe(1200,0,pedal,full);
     sample(feed,1250,0);
     fallback(feed,1251);
-    feed.observe(1300,3,full);
-    feed.observe(1400,2,zero);
+    feed.observe(1300,3,pedal,full);
+    feed.observe(1400,2,pedal,zero);
     sample(feed,1550,100);
     fallback(feed,1551);
-    feed.observe(1600,4,R"({"position":94,"acceleratorPedal":{"ecoPosition":99,"position":32.5}})");
+    feed.observe(1600,4,pedal,R"({"position":94,"acceleratorPedal":{"ecoPosition":99,"position":32.5}})");
     sample(feed,1600,32.5);
-    feed.observe(1700,5,R"( {"acceleratorPedal": { "position": 5e1 }} )");
+    feed.observe(1700,5,pedal,R"( {"acceleratorPedal": { "position": 5e1 }} )");
     sample(feed,1700,50);
 
     uint64_t seq=6;
@@ -58,19 +63,19 @@ int main() {
             R"({"acceleratorPedal":{"position":1},"error":0})",
             R"({"acceleratorPedal":{"position":1})",
             R"({"acceleratorPedal":{"position":1}}x)"}) {
-        feed.observe(1800,seq++,full);
+        feed.observe(1800,seq++,pedal,full);
         sample(feed,1800,100);
-        feed.observe(1801,seq,bad);
-        feed.observe(1802,seq++,zero);
+        feed.observe(1801,seq,pedal,bad);
+        feed.observe(1802,seq++,pedal,zero);
         fallback(feed,1802);
     }
-    feed.observe(1900,seq++,nullptr);
+    feed.observe(1900,seq++,pedal,nullptr);
     fallback(feed,1900);
     std::string max=zero;
     max.resize(200,' ');
-    feed.observe(2000,seq++,max.c_str());
+    feed.observe(2000,seq++,pedal,max.c_str());
     sample(feed,2000,0);
     max+=' ';
-    feed.observe(2001,seq++,max.c_str());
+    feed.observe(2001,seq++,pedal,max.c_str());
     fallback(feed,2001);
 }

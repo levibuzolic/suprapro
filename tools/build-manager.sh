@@ -39,8 +39,10 @@ if $live; then
     c++ -ffp-contract=off -Wall -Wextra -Werror -std=c++11 -O2 -Inative/sport -Inative/telemetry -Iassets/generated -I"$out" \
         -I"$sdk/include" native/manager/test_session.cpp -o "$out/test-session"
     "$out/test-session"
-    c++ -Wall -Wextra -Werror -std=c++11 -O2 -fno-exceptions -Inative/telemetry native/manager/test_pedal.cpp -o "$out/test-pedal"
+    c++ -Wall -Wextra -Werror -std=c++11 -O2 -fno-exceptions -Inative/sport -Inative/telemetry native/manager/test_pedal.cpp -o "$out/test-pedal"
     "$out/test-pedal"
+    c++ -Wall -Wextra -Werror -std=c++11 -O2 -fno-exceptions -Inative/sport -Inative/telemetry native/manager/test_feeds.cpp -o "$out/test-feeds"
+    "$out/test-feeds"
     cc -std=c11 -Wall -Wextra -Werror -O2 -c native/telemetry/most_proto.c -o "$out/most-host.o"
     c++ -ffp-contract=off -Wall -Wextra -Werror -std=c++11 -O2 -pthread -Inative/sport -Inative/telemetry -Iassets/generated -I"$out" \
         -I"$sdk/include" native/manager/test_most.cpp "$out/most-host.o" "$sdk/src/"{clock,readers/most_wire}.cpp -o "$out/test-most"
