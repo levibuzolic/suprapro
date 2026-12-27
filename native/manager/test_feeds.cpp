@@ -107,11 +107,15 @@ static void contact() {
     assert(f.brake(5)==1 && f.latest(b)==19);
     f.observe(6,6,b,R"({"brakeContact":23})");
     assert(f.brake(1006)==1 && f.brake(1007)==-1 && f.latest(b)==23);
-    unsigned seq=7;
+    f.observe(1010,7,b,R"({"brakeContact":0})");
+    assert(f.brake(1010)==0);
+    f.observe(1015,8,b,R"({"brakeContact":3})");
+    assert(f.brake(1015)==1 && f.latest(b)==3);
+    unsigned seq=9;
     for(const char *bad:{R"({"brakeContact":255})",R"({"brakeContact":0.3})",
                           R"({"brakeContact":"1"})",R"({"brakeContact":1,"error":1})"}) {
-        f.observe(1005,seq++,b,bad);
-        assert(f.brake(1005)==-1 && f.samples(b)==6 && f.latest(b)==23);
+        f.observe(1020,seq++,b,bad);
+        assert(f.brake(1020)==-1 && f.samples(b)==8 && f.latest(b)==3);
     }
 }
 

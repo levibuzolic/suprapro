@@ -101,7 +101,7 @@ public:
         // These are not percentages. Unknown encodings are unavailable.
         switch(int(slots[Contact].value)) {
         case 0: case 16: return 0;
-        case 1: case 19: case 23: return 1;
+        case 1: case 3: case 19: case 23: return 1;
         default: return -1;
         }
     }

@@ -151,13 +151,21 @@ static void brakeChecks() {
         assert(!unavailable.valid && unavailable.issue==Issue::OutOfRange);
         blocked(reader);
     }
+    MostReader refused;
+    identify(refused);
+    auto rejection=chassis(refused,0xdbf5,[](uint32_t id) {
+        result(id,NBT_MOST_SENT);
+        report({0xf0,0x63,0x71,1,15,11,0x29,0,3,0x7f,0x22,0x31});
+    });
+    assert(rejection.issue==Issue::Rejected && rejection.negativeCode==0x31);
+    blocked(refused);
     MostReader shortTravel;
     identify(shortTravel);
     auto invalid=chassis(shortTravel,0xdbf5,[](uint32_t id) {
         result(id,NBT_MOST_SENT);
         report({0xf0,0x63,0x71,1,15,11,0x29,0,5,0x62,0xdb,0xf5,0,0});
     });
-    assert(!invalid.valid && invalid.issue==Issue::BadLength);
+    assert(!invalid.valid && invalid.issue==Issue::BadLength && invalid.payloadBytes==2);
     blocked(shortTravel);
 }
 

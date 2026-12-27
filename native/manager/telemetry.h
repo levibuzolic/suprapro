@@ -43,6 +43,7 @@ struct Reading {
     double value;
     bool valid;
     Issue issue;
+    int negativeCode=-1, payloadBytes=-1;
     Reading(Diag::Status status=Diag::kMalformed,double value=0,bool valid=false,Issue issue=Issue::None)
         :status(status),value(value),valid(valid),issue(issue) {}
 };

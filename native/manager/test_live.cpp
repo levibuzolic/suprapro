@@ -219,6 +219,12 @@ int main() {
         Feeds contact;
         contact.observe(2150,1,feedNames[4],R"({"brakeContact":19})");
         capture("live-travel.bgra",parked.view(2150),TravelPage,Settings(),Session(),contact,LiveTrace(),t);
+        TravelTest denied=t;
+        Reading refusal{Diag::kOk,0,false,Issue::Rejected};
+        refusal.negativeCode=0x31;
+        denied.accept(parked,3120,3160,refusal);
+        assert(!denied.active && !strcmp(denied.reason,"Travel rejected (NRC 0x31)"));
+        capture("live-travel-error.bgra",parked.view(3160),TravelPage,Settings(),Session(),contact,LiveTrace(),denied);
         TravelTest cancelled=t;
         cancelled.press(parked,2200);
         cancelled.accept(parked,3120,3160,{Diag::kOk,16,true});

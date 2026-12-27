@@ -56,6 +56,7 @@ class MostReader {
         if(reply[0]==0x7f) {
             if(reply[1]!=0x22 || reply[2]==0x78) return false;
             value={Diag::kOk,0,false,Issue::Rejected};
+            value.negativeCode=reply[2];
             return true;
         }
         if(reply[0]!=0x62 || reply[1]!=uint8_t(r.id>>8) || reply[2]!=uint8_t(r.id)) return false;
@@ -66,6 +67,7 @@ class MostReader {
             else if(memcmp(reply,expected,sizeof expected)) value={Diag::kOk,0,false,Issue::Rejected};
             else value={Diag::kOk,0,false,Issue::None};
         } else value=decodeScalar(r,reply+3,size-3);
+        value.payloadBytes=int(size-3);
         return true;
     }
 

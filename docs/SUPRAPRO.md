@@ -72,7 +72,7 @@ Follow the [installation guide](INSTALL.md) to pair, install and launch. If test
 ./tools/build-manager.sh --live --check-gallery
 ```
 
-This builds **SupraPro** at `build/manager/suprapro-live`, an unsigned ARM QNX executable with eight dashboards and four diagnostics pages. Turn the dial to switch pages and press Back to exit. It runs the host tests with the real SDK diagnostics client and synthetic replies over a local Unix socket pair. [All sixteen fixture frames](gallery/manager/README.md#live-overview-fixtures) carry a host-only simulation label. The build does no signing, installation or vehicle I/O. The default packaging command still targets only the demo.
+This builds **SupraPro** at `build/manager/suprapro-live`, an unsigned ARM QNX executable with eight dashboards and four diagnostics pages. Turn the dial to switch pages and press Back to exit. It runs the host tests with the real SDK diagnostics client and synthetic replies over a local Unix socket pair. [All seventeen fixture frames](gallery/manager/README.md#live-overview-fixtures) carry a host-only simulation label. The build does no signing, installation or vehicle I/O. The default packaging command still targets only the demo.
 
 The [descriptor](../native/manager/live.args) retains the app ID `suprapro-live`. The first build used Manager’s diagnostics bridge with `12:read`. Since build 2, the [Manager MOST bridge](https://github.com/NBTFoundry/manager/blob/v0.43.0/docs/most-bridge.md) permits `rx:06.F0.050,tx:06.F0.050,ctl:06.F0`. Manager enforces the function boundary and its review includes command transmission. SupraPro limits requests to read-only engine data and the opt-in parked DSC test.
 
@@ -101,7 +101,7 @@ Manager stores choices for temperature (°C or °F), speed (km/h or mph), boost 
 
 With the vehicle parked, open Feeds and turn left to **Travel**. Press to start only with a fresh zero speed from the engine diagnostics. The test adds one request per second at most on the same worker. It checks the DSC identity once, then reads pedal travel in millimetres only on the exact known match. See [sources and limitations](telemetry-sources.md). Compare the minimum and maximum against the raw brake switch reading. No pedal calibration is stored.
 
-Press again or leave Travel to stop. Expired speed, nonzero speed, an unsuccessful check, a failed read or 30 seconds also end the test. Relaunch to repeat. No response can mean the MOST route cannot reach DSC. Engine telemetry continues independently of that result.
+Press again or leave Travel to stop. Expired speed, nonzero speed, an unsuccessful check, a failed read or 30 seconds also end the test. Relaunch to repeat. Build 12 reports the failure stage, including a rejection code or unexpected byte count when available. No response can mean the MOST route cannot reach DSC. Engine telemetry continues independently of that result.
 
 ### First dial turn
 

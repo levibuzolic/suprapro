@@ -12,6 +12,7 @@ struct TravelTest {
     uint64_t started=0,due=0,last=0;
     unsigned samples=0;
     double mm=0,low=0,high=0;
+    char reason[64]={};
     const char *status="Park first, then press to test";
 
     static bool stationary(const Telemetry &d,uint64_t now) {
@@ -38,8 +39,27 @@ struct TravelTest {
     void accept(const Telemetry &d,uint64_t sent,uint64_t now,const Reading &r) {
         if(!ready(d,now)) return;
         if(r.status!=Diag::kOk || r.issue!=Issue::None || r.valid!=verified) {
-            stop(r.status==Diag::kTimeout?"No response from DSC":
-                 verified?"Travel unavailable":"DSC identity not verified");
+            const char *phase=verified?"Travel":"Identity";
+            const char *why="Invalid reply";
+            switch(r.status) {
+            case Diag::kTimeout: why=r.issue==Issue::NoMatch?"No matching reply":"Timed out"; break;
+            case Diag::kBusy: why="Gateway busy"; break;
+            case Diag::kRefused: why="Access refused"; break;
+            case Diag::kNoRoute: why="No route"; break;
+            case Diag::kNoChannel: why="Channel unavailable"; break;
+            case Diag::kCancelled: why="Cancelled"; break;
+            case Diag::kMalformed: why="Malformed request"; break;
+            default:
+                if(r.issue==Issue::OutOfRange) why="Sensor unavailable";
+                if(r.issue==Issue::Rejected) why=verified?"Rejected":"DSC mismatch";
+                break;
+            }
+            if(r.negativeCode>=0)
+                snprintf(reason,sizeof reason,"%s rejected (NRC 0x%02X)",phase,unsigned(r.negativeCode));
+            else if(r.issue==Issue::BadLength)
+                snprintf(reason,sizeof reason,"%s received %d of %d bytes",phase,r.payloadBytes,verified?8:3);
+            else snprintf(reason,sizeof reason,"%s / %s",phase,why);
+            stop();
             return;
         }
         due=sent+Interval;
@@ -64,7 +84,7 @@ inline void drawTravel(Canvas &out,const TravelTest &t,const Feeds &feeds,uint64
     snprintf(buf,sizeof buf,"%.2f",t.mm);
     out.text(fresh?buf:"–",325,210,106,ink,Centre,true);
     out.text("mm",325,285,23,muted,Centre);
-    out.text(t.status,325,359,23,t.verified?green:amber,Centre);
+    out.text(t.reason[0]?t.reason:t.status,325,359,23,t.verified && !t.reason[0]?green:amber,Centre);
     const char *titles[]={"Raw brake contact","Minimum (mm)","Maximum (mm)","Samples"};
     for(int i=0;i<4;++i) {
         int y=113+62*i;
