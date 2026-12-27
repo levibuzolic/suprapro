@@ -86,6 +86,12 @@ Since build 3, the reader accepts outer routing and padding variations while che
 
 <a id="live-5-parked-checks"></a>
 
+### Recovery checks after build 15
+
+Run the [parked checklist](parked-test.md) with ignition on. A temporary MOST communication loss invalidates wheel data but retains the registered source for the next link-up. A detach forgets the source. Check the Tyres header and all four rows before and after any natural interruption. Do not force a restart.
+
+A busy gateway yields for 300 ms and preserves samples only until their normal expiry. Timeouts back off the affected identifier for five seconds without an extra two-second global pause. Channel errors allow two retries at least two seconds apart. Access refusal or cancellation still stops the engine worker immediately. If the Manager descriptor remains closed, exit and relaunch the app.
+
 ### Build 15 parked checks
 
 Use the [ignition off and on checklist](parked-test.md). Start with [direct tyre reads](supralink-comparison.md). Run `./tools/test-tyre-route.sh` after preparing the pinned Manager checkout to compare both permission policies offline. Check the [permissions](INSTALL.md#install-your-package) before approving an update. Keep the parking brake applied throughout testing.

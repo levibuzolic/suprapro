@@ -6,7 +6,12 @@
 namespace suprapro {
 inline void drawTyres(Canvas &out,const snapshot &s,const Settings &opts,const Tyres &tyres) {
     out.text("Tyre diagnostics",24,33,26,ink);
-    out.text("Factory reports   /   MOST 05.00",1256,34,19,muted,Right);
+    out.text(tyres.route,280,34,19,muted);
+    char summary[64];
+    snprintf(summary,sizeof summary,"Requests %u    Sent %u",tyres.requested,tyres.handedOff);
+    out.text(summary,546,34,19,muted);
+    snprintf(summary,sizeof summary,"Failed %u    Other source %u",tyres.failed,tyres.otherSource);
+    out.text(summary,1256,34,19,muted,Right);
 
     // Reuse the dashboard's four independent pressure and temperature pairs.
     const Trail trail;

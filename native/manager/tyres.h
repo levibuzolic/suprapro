@@ -13,6 +13,10 @@ class Tyres {
 public:
     enum { Units=0xc1f, Status=0xc01, Pressure=0xc02, Temperature=0xc09, MaxAgeMs=3500 };
 
+    // Transport counters describe requests, independent of valid sensor data.
+    unsigned requested=0,handedOff=0,failed=0,otherSource=0;
+    const char *route="Waiting for registry";
+
     // Counts and ages describe received reports, including unusable ones.
     unsigned count(unsigned fkt) const {
         const Slot *s=slot(fkt);

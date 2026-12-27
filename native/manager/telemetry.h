@@ -61,6 +61,14 @@ inline Reading decodeScalar(const scalar &r,const uint8_t *payload,size_t size) 
 // The last eleven reply times put a floor under the weighting on a slow
 // bridge, so the shortest-lived signals cannot crowd out the rest.
 struct Schedule {
+    unsigned channelFailures=0;
+    // A temporary lease/socket failure can resolve on a subsequent attempt.
+    // A permanently closed Manager descriptor requires a new app launch.
+    bool retry(Diag::Status status) {
+        if(status==Diag::kNoChannel) return ++channelFailures<3;
+        channelFailures=0;
+        return status!=Diag::kRefused && status!=Diag::kCancelled;
+    }
     unsigned cursor=0,slot=0;
     uint64_t due[CHANNELS]={},last[CHANNELS]={},seen=0;
     unsigned cost[InstrumentCount]={},roundTrip=0;
@@ -100,9 +108,13 @@ struct Schedule {
         // A correct lambda response outside the display range can recover on
         // the next sample. Retain the normal minimum interval in that case.
         bool transient=ch==AFR && status==Diag::kOk && result.issue==Issue::OutOfRange;
-        if(!result.valid && !transient) due[ch]=now+5000;
-        if(status!=Diag::kOk)
-            for(unsigned id:instruments) if(due[id]<now+2000) due[id]=now+2000;
+        if(!result.valid && !transient && status!=Diag::kBusy) due[ch]=now+5000;
+        // A timeout has already occupied the worker for the request deadline.
+        // Back off that identifier only. Yield briefly on shared lease contention.
+        if(status!=Diag::kOk && status!=Diag::kTimeout) {
+            const unsigned delay=status==Diag::kBusy?300:2000;
+            for(unsigned id:instruments) if(due[id]<now+delay) due[id]=now+delay;
+        }
     }
 };
 
@@ -150,6 +162,9 @@ struct Telemetry {
     void update(unsigned ch,uint64_t sent,uint64_t now,Reading result,Diag::Via via=Diag::kViaNone) {
         info.route=via;
         info.latency=now>=sent?unsigned(now-sent):0;
+        // A busy lease or relay means no new sample. Keep each existing
+        // sample only until its original deadline, without refreshing it.
+        if(result.status==Diag::kBusy) { problem="Gateway busy"; return; }
         current.valid&=~BIT(ch);
         info.issue[ch]=Issue::None;
         switch(result.status) {
@@ -160,7 +175,6 @@ struct Telemetry {
             problem="No response";
             return;
         case Diag::kNoRoute: problem="No gateway"; break;
-        case Diag::kBusy: problem="Gateway busy"; break;
         case Diag::kNoChannel: problem="No diagnostics channel"; break;
         case Diag::kRefused: problem="Access refused"; break;
         case Diag::kOk:

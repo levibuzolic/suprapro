@@ -253,8 +253,7 @@ class Live {
                     data.update(r->channel,sent,received,reading,route);
                 }
                 pthread_mutex_unlock(&mutex);
-                if(reading.status==Diag::kCancelled || (!testing &&
-                   (reading.status==Diag::kNoChannel || reading.status==Diag::kRefused))) break;
+                if(testing ? reading.status==Diag::kCancelled : !schedule.retry(reading.status)) break;
             }
             usleep(pause*1000);
             pthread_mutex_lock(&mutex);

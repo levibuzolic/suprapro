@@ -33,11 +33,11 @@ Build 14 has eight dashboards and a separate diagnostics group. Signals and Sess
 - [Mixed units](live-units.png) shows °F, mph, boost in bar on a 25 PSI scale and oil pressure in kPa.
 - [Partial readings](live-partial.png) shows expired or rejected signals as dashes while fresh temperatures and oil pressure remain visible.
 - [Manual](live-manual.png) shows a binary clutch switch and a stream of gear events with no usable gear. Code zero is unavailable, not neutral.
-- [Tyres](live-tyres.png) shows wheel readings, notification counts and ages. [Overview with tyres](live-overview-tyres.png) replaces the speed panel through Manager settings.
+- [Tyres](live-tyres.png) shows wheel readings, report ages, request totals, Manager handoffs, failures and unexpected sources. [Overview with tyres](live-overview-tyres.png) replaces the speed panel through Manager settings.
 - [Travel](live-travel.png) shows synthetic pedal travel and contact data for the opt-in parked test.
 - [Travel error](live-travel-error.png) illustrates a synthetic negative response. Build 12 distinguishes identity and measurement failures.
 - [Signal ages](live-signals.png) shows the same partial sample with seven fresh readings, three expired readings and an out-of-range RPM response.
 - [AFR unavailable](live-afr.png) shows an out-of-range lambda sample while the other ten signals remain fresh.
-- [Gateway busy](live-busy.png) shows the cleared display when another tester holds the gateway.
+- [Gateway busy](live-busy.png) keeps a recent boost sample until its normal expiry while the gateway is busy.
 
 Refresh with `./tools/build-manager.sh --live --gallery` and compare with `./tools/build-manager.sh --live --check-gallery`.

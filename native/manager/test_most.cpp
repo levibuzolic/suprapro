@@ -216,6 +216,7 @@ static void activeTyres() {
     s.time=nbt::app::monotonic_ms();
     reader.tyres.apply(s);
     assert(s.valid==WHEEL_BITS && s.value[FL_P]==32 && s.value[RR_T]==33);
+    assert(reader.tyres.requested==4 && reader.tyres.handedOff==4 && !reader.tyres.failed);
     assert(reader.tyres.count(Tyres::Pressure)==1 && reader.tyres.count(Tyres::Temperature)==1);
 
     // An error withdraws the affected reading even if it carries a plausible body.
@@ -228,7 +229,10 @@ static void activeTyres() {
     assert(travel(reader,100).valid);
     assert(!reader.tyres.fresh(nbt::app::monotonic_ms(),Tyres::Temperature));
 
-    announce();
+    // Manager keeps the same registry through transient communication loss.
+    const nbt_most_wire_state up={NBT_MOST_LINK_UP,0x402,0};
+    uint8_t wire[32];
+    sendRecord(wire,nbt_most_wire_encode_state(&up,wire,sizeof wire));
     // Tyre traffic alone cannot count as a diagnostic report or extend a deadline.
     auto timeout=chassis(reader,0xdbf5,[](uint32_t id) {
         result(id,NBT_MOST_SENT);
@@ -377,6 +381,13 @@ int main() {
     auto refused=exchange(reader,BOOST,[](uint32_t id) { result(id,NBT_MOST_NOT_ALLOWED); });
     assert(!refused.valid && refused.status==Diag::kRefused);
     activeTyres();
+    Schedule retry;
+    retry.complete(AFR,1000,3000,{Diag::kTimeout});
+    assert(retry.next(3050) && retry.due[AFR]==8000);
+    Telemetry data;
+    data.update(RPM,3000,3010,{Diag::kOk,1000,true});
+    data.update(BOOST,3060,3061,{Diag::kBusy});
+    assert(data.view(3061).fresh==1 && !data.view(4001).fresh);
     brakeChecks();
     afrRecovery(reader);
     auto start=std::chrono::steady_clock::now();

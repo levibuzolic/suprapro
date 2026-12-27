@@ -95,12 +95,18 @@ static void replay(unsigned latency) {
 }
 
 static void recovery() {
+    Schedule worker;
+    assert(worker.retry(Diag::kNoChannel) && worker.retry(Diag::kNoChannel));
+    assert(worker.retry(Diag::kOk));
+    assert(worker.retry(Diag::kNoChannel) && worker.retry(Diag::kNoChannel));
+    assert(!worker.retry(Diag::kNoChannel));
+    assert(!worker.retry(Diag::kRefused) && !worker.retry(Diag::kCancelled));
     Schedule schedule;
     schedule.complete(RPM,100,200,{Diag::kOk});
     schedule.complete(BOOST,250,500,{Diag::kBusy});
-    assert(!schedule.next(2499) && schedule.next(2500));
-    assert(schedule.due[RPM]==5200 && schedule.due[BOOST]==5500);
-    for(auto error:{Diag::kNoChannel,Diag::kNoRoute,Diag::kBusy,Diag::kRefused}) {
+    assert(schedule.due[RPM]==5200 && schedule.due[BOOST]==800);
+    assert(!schedule.next(799) && schedule.next(800));
+    for(auto error:{Diag::kNoChannel,Diag::kNoRoute,Diag::kRefused}) {
         Telemetry data;
         data.update(BOOST,1000,1050,{Diag::kOk,15,true},Diag::kViaGateway);
         assert(data.view(2000).peak.valid && !data.view(2001).peak.valid);
@@ -284,6 +290,8 @@ int main() {
     const uint8_t status[]={0,0,0x20,0,0};
     const uint8_t pressure[]={1,86,1,84,1,94,1,92};
     const uint8_t temp[]={0,72,0,74,0,81,0,84};
+    tyres.route="Sent";
+    tyres.requested=tyres.handedOff=32;
     tyres.observe(7300,Tyres::Units,units,sizeof units);
     tyres.observe(7460,Tyres::Status,status,sizeof status);
     tyres.observe(7850,Tyres::Pressure,pressure,sizeof pressure);
@@ -375,7 +383,7 @@ int main() {
     data.update(BOOST,30500,30501,exchange(diag,BOOST,12800));
     assert(data.view(30999).peak.psi==full.peak.psi && data.view(31000).peak.psi<0);
     data.update(RPM,31000,31000,exchange(diag,RPM,0,0,NBT_DIAG_BUSY));
-    assert(!data.view(31000).s.valid);
+    assert(data.view(31000).fresh==1 && !data.view(31501).s.valid);
     capture("live-busy.bgra",data.view(31000));
     // A pending request must not block Back or a Manager stop.
     {
