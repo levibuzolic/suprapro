@@ -16,6 +16,7 @@
 #ifdef SUPRAPRO_MOST
 #include "most_reader.h"
 #include "nbt/app/car_data.hpp"
+#include "vehicle_units.h"
 
 #include "../telemetry/diagnostic_lease.h"
 #endif
@@ -261,6 +262,7 @@ class Live {
     void poll() {
         Schedule schedule;
 #ifdef SUPRAPRO_MOST
+        VehicleUnits vehicleUnits;
         bool allowDetail=false;
         pthread_mutex_lock(&mutex);
         audit.worker=true;
@@ -269,27 +271,32 @@ class Live {
         for(;;) {
             uint64_t sent=nbt::app::monotonic_ms();
             unsigned pause=RequestGap;
-            bool testing=false;
+            bool testing=false,fast=false;
             const scalar *extra=nullptr;
 #ifdef SUPRAPRO_MOST
             pthread_mutex_lock(&mutex);
             const bool managed=audit.manager.active();
+            fast=managed && audit.manager.fast();
             testing=!stop && !managed && travel.ready(data,sent);
             if(!stop && !testing && allowDetail && (nav.page==CoolingPage || nav.page==FuelPage)
                && data.view(sent).fresh)
                 extra=aux.next(sent,nav.page==CoolingPage,nav.page==FuelPage);
             MostReader::Batch batch;
             pthread_mutex_unlock(&mutex);
+            if(haveCds) vehicleUnits.poll(cds,diag.tyres,sent);
 #endif
-            const scalar *r=testing?nullptr:extra?extra:schedule.next(sent);
+            const scalar *r=testing?nullptr:extra?extra:schedule.next(sent,fast);
+            if(fast && !r) pause=schedule.idlePause(sent);
             if(testing || r) {
 #ifdef SUPRAPRO_MOST
                 Reading reading;
                 auto route=Diag::kViaNone;
+                uint64_t managerStart=0;
                 if(managed) {
                     // Manager reserves the shared loopback lease. Wrapping the
                     // SDK request in reserve_gateway() would block our own host.
                     diag.serviceTyres();
+                    managerStart=nbt::app::monotonic_ms();
                     reading=readInstrument(manager,*r);
                     route=manager.last_via();
                 } else {
@@ -312,7 +319,7 @@ class Live {
                 pthread_mutex_lock(&mutex);
 #ifdef SUPRAPRO_MOST
                 wheels=diag.tyres;
-                if(managed) audit.manager.record(reading,route);
+                if(managed) pause=audit.manager.record(reading,route,r->channel,managerStart,received);
                 if(!managed && route==Diag::kViaNone) {
                     if(reading.status==Diag::kBusy) ++audit.busy;
                     else ++audit.leaseErrors;

@@ -10,7 +10,7 @@
 | Compatibility family | `suprapro-evo-1` | `suprapro-live-evo-1` |
 | Payload | Runner module | Standalone QNX executable |
 | Data | Simulated drive, eight layouts | Eleven dashboards, eleven core readings, nine extra engine identifiers on demand |
-| Bridge | Display, runner, controller | Display, controller, restricted MOST, seven read-only iDrive feeds, engine read access |
+| Bridge | Display, runner, controller | Display, controller, restricted MOST, eight read-only iDrive properties, engine read access |
 
 Both use [Manager’s app bridge](https://github.com/NBTFoundry/manager/blob/v0.43.0/docs/app-bridge.md). The default build produces the demo. Pass `--live` for SupraPro. Build 8 renamed SupraPro Live to SupraPro and the simulation to SupraPro Demo. The existing IDs stay unchanged for upgrades. Each app has its own update sequence. Neither replaces the original SupraLink plugin.
 
@@ -46,7 +46,7 @@ Keep the RSA-3072 private key outside the checkout at `~/.local/share/SupraPro/s
 # For an existing key, skip generation and run only the desired package command.
 # Examples for a new installation. Increase the sequence for each update.
 ./tools/package-manager.sh 17
-./tools/package-manager.sh --live 19
+./tools/package-manager.sh --live 20
 ```
 
 The command rebuilds, checks the gallery, runs the [0.43.0 packager](https://github.com/NBTFoundry/manager/blob/v0.43.0/tools/package.py), and verifies the signature, manifest, digests, exact executable and presentation assets. It prints the package SHA-256 and the first 16 hex digits of the public key fingerprint. Only `SupraPro.pem` (public) and `SupraPro-demo-<sequence>.nbt` belong in `build/manager/transfer-<sequence>/`. A rebuild can produce a new digest because each package has a fresh package ID.
@@ -55,12 +55,12 @@ The command rebuilds, checks the gallery, runs the [0.43.0 packager](https://git
 
 ```sh
 ./tools/package-manager.sh --check 17
-./tools/package-manager.sh --check --live 19
+./tools/package-manager.sh --check --live 20
 ```
 
 Both checks run the host tests, compare the gallery and build the ARM payload. The pinned packager assembles the assets and manifest in a temporary directory. The check examines the signature request and stops before signing. No developer key is needed and no transfer folder is created. Use `python3 -B native/manager/test_package.py` for just the identity, permission and inventory tests.
 
-Both apps use one SupraPro icon. `./tools/package-manager.sh --live 19` signs SupraPro version `build-19` with the local developer key and verifies the signed package. It writes `build/manager/transfer-live-19/SupraPro-19.nbt` and the public PEM. Check the exact app name, signer and permissions before any transfer. Packaging has no vehicle access.
+Both apps use one SupraPro icon. `./tools/package-manager.sh --live 20` signs SupraPro version `build-20` with the local developer key and verifies the signed package. It writes `build/manager/transfer-live-20/SupraPro-20.nbt` and the public PEM. Check the exact app name, signer and permissions before any transfer. Packaging has no vehicle access.
 
 ## Parked tests
 
@@ -92,9 +92,17 @@ Run the [parked checklist](parked-test.md) with ignition on. A temporary MOST co
 
 A busy gateway yields for 300 ms and preserves samples only until their normal expiry. Timeouts back off the affected identifier for five seconds without an extra two-second global pause. Channel errors allow two retries at least two seconds apart. Access refusal or cancellation still stops the engine worker immediately. If the Manager descriptor remains closed, exit and relaunch the app.
 
+### Build 20 Manager polling and tyres
+
+Manager is the default for new installs. Check **Engine connection** after updating because Manager retains saved settings. The host chooses Ethernet or MOST. With four valid gateway readings taking 30 ms or less, the worker can start a request every 25 ms, leaving at least 8 ms after each reply. Only one request is outstanding. Slower replies, transport errors and MOST restore standard pacing. An out-of-range AFR response alone cannot activate fast polling. Fast mode prioritises overdue channels while preserving individual intervals and expiry checks.
+
+With fixed 17 ms simulated replies the worker test measured 34.03 requests/s and 9.16 Hz boost versus 20 requests/s and 3.44 Hz previously. At 50 ms the schedules matched. In the car use [local reports](HEALTH.md) to compare actual sample gaps and timeouts.
+
+The additional read-only `vehicle.units` permission supplies iDrive configuration. Manager lists the same NewCurrentUnitsStatusExt service for [CDS](https://github.com/NBTFoundry/manager/blob/v0.57.1/docs/car-data-properties.tsv#L258) and [C1F](https://github.com/NBTFoundry/manager/blob/v0.57.1/docs/most-functions.tsv#L86). We infer the shared pressure and temperature codes from [SupraLink's decoding](https://github.com/kchan438/supralink/blob/v0.1.0-beta.9/native/supralink/factory_tires.h#L65-L79). Verify these against iDrive during the [parked test](parked-test.md). Fresh factory unit reports take priority. CDS settings persist between change events within a launch. Status and measurement reports still expire after 3.5 seconds. Display preferences only affect output conversion.
+
 ### Build 19 engine connection
 
-**Engine connection** defaults to direct MOST. Fallback hands engine reads to Manager if the direct channel is lost or after five unsuccessful core single requests with timeouts or routing failures. An engine rejection proves a reply arrived. The app never holds its direct diagnostic lease during a [Manager diagnostics request](https://github.com/NBTFoundry/manager/blob/v0.43.0/docs/diag-bridge.md). Manager owns that lease and chooses Ethernet or MOST. The switch lasts until exit. Select Manager to exercise this path immediately during the [parked comparison](parked-test.md).
+In build 19 **Engine connection** defaulted to direct MOST. Fallback hands engine reads to Manager if the direct channel is lost or after five unsuccessful core single requests with timeouts or routing failures. An engine rejection proves a reply arrived. The app never holds its direct diagnostic lease during a [Manager diagnostics request](https://github.com/NBTFoundry/manager/blob/v0.43.0/docs/diag-bridge.md). Manager owns that lease and chooses Ethernet or MOST. The switch lasts until exit. Select Manager to exercise this path immediately during the [parked comparison](parked-test.md).
 
 The new signed grant is `12:read`. SupraPro sends only service `22` for existing engine identifiers through this channel. Manager mode uses singles and disables the DSC travel test. Tyres continue through the independent Vehicle MOST route. No Ethernet wheel reads, ignition commands or keep-awake requests are added. The grant is required at install time even when direct MOST is selected.
 
@@ -140,7 +148,7 @@ Since build 4, Signals distinguishes the following outcomes. These are observati
 
 Compare the [synthetic AFR example](gallery/manager/live-afr.png) with the observed state. Keep engine state and the stock app comparison in the private vehicle notes. A simulated failure shows how the UI behaves, without identifying the cause of a real missing value.
 
-Only one request runs at a time. Since build 8, the earliest next request is `max(sent + 50 ms, received + 20 ms)`. This keeps request starts at least 50 ms apart and reserves at least 20 ms after a reply. Earlier builds waited 50 ms after every response. Each channel still respects its own minimum interval. It asks for each signal once, then prioritises the largest fraction of lifetime used. The total response time of the last eleven completed exchanges sets a lower bound on the scheduling weights so a slow route still gets to the temperatures. The display always uses the original expiry limits. A failed read delays that channel for five seconds, except for a correctly framed AFR reply outside the accepted range. Since build 4, SupraPro keeps that channel on its normal schedule (250 ms minimum between requests). See [recovery](#recovery-checks-after-build-15) for transport failures. The table below describes the core channels.
+Only one request runs at a time. At standard cadence the earliest next request is `max(sent + 50 ms, received + 20 ms)`. This keeps request starts at least 50 ms apart and reserves at least 20 ms after a reply. Earlier builds waited 50 ms after every response. Each channel still respects its own minimum interval. It asks for each signal once, then prioritises the largest fraction of lifetime used. The total response time of the last eleven completed exchanges sets a lower bound on the scheduling weights so a slow route still gets to the temperatures. The display always uses the original expiry limits. A failed read delays that channel for five seconds, except for a correctly framed AFR reply outside the accepted range. Since build 4, SupraPro keeps that channel on its normal schedule (250 ms minimum between requests). See [recovery](#recovery-checks-after-build-15) for transport failures. The table below describes the core channels.
 
 | Maximum age | Signals |
 | --- | --- |

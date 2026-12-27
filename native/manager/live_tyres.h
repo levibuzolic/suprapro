@@ -35,12 +35,14 @@ inline void drawTyres(Canvas &out,const snapshot &s,const Settings &opts,const T
     char buf[32];
     int y=151;
     for(const auto &row:rows) {
-        const unsigned count=tyres.count(row.id);
-        const uint64_t age=tyres.age(s.time,row.id);
-        const bool fresh=tyres.fresh(s.time,row.id);
-        snprintf(buf,sizeof buf,"%03X",row.id);
+        const bool config=row.id==Tyres::Units && tyres.usingCdsUnits(s.time);
+        const unsigned count=config?tyres.cdsUnitReports():tyres.count(row.id);
+        const uint64_t age=config?tyres.cdsUnitsAge(s.time):tyres.age(s.time,row.id);
+        const bool fresh=config || tyres.fresh(s.time,row.id);
+        if(config) snprintf(buf,sizeof buf,"CDS");
+        else snprintf(buf,sizeof buf,"%03X",row.id);
         out.text(buf,570,y,18,muted,Left,true);
-        out.text(row.name,633,y,21,ink);
+        out.text(config?"iDrive units":row.name,633,y,21,ink);
         snprintf(buf,sizeof buf,"%u",count);
         out.text(buf,910,y,22,ink,Right,true);
         snprintf(buf,sizeof buf,age>99999?"99999+":"%u",unsigned(age));
@@ -50,7 +52,7 @@ inline void drawTyres(Canvas &out,const snapshot &s,const Settings &opts,const T
             const int first=row.id==Tyres::Pressure?FL_P:FL_T;
             for(int wheel=0;wheel<4;wheel++) if(!(s.valid&BIT(first+wheel*2))) partial=true;
         }
-        const char *state=!count?"Waiting":age>Tyres::MaxAgeMs?"Expired":
+        const char *state=config?"Configured":!count?"Waiting":age>Tyres::MaxAgeMs?"Expired":
                           !fresh?"Unavailable":partial?"Partial":"Fresh";
         out.text(state,1234,y,20,!count?muted:fresh && !partial?green:amber,Right);
         y+=54;

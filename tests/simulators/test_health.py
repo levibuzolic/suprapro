@@ -41,6 +41,22 @@ class HealthTest(unittest.TestCase):
         metrics["diag.valid_gateway"] = 1
         self.assertIn("Ethernet gateway", " ".join(health.hints(metrics, {})))
 
+    def test_cds_tyre_units(self):
+        m = {"ended": 1, "tyres.pressure": 1, "tyres.cds_units": 0, "tyres.units": 0,
+             "most.vehicle_gateway": 1, "diag.gaps_under_50ms": 10}
+        def hints():
+            return " ".join(health.hints(m, {}))
+        self.assertIn("Fast gateway polling", hints())
+        self.assertIn("No unit reports", hints())
+        m["tyres.cds_units"] = 1
+        self.assertIn("unusable", hints())
+        m["tyres.cds_active"] = 1
+        self.assertIn("Using iDrive", hints())
+        self.assertIn("status unavailable", hints())
+        m["tyres.status_fresh"] = 1
+        self.assertNotIn("without Units", hints())
+        self.assertNotIn("status unavailable", hints())
+
     def test_vehicle_discovery(self):
         for key, message in (("missing", "Vehicle absent"), ("other_instance", "Another Vehicle"),
                              ("unusable", "no usable address")):

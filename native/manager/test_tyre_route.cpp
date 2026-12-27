@@ -154,9 +154,10 @@ static void gateway(const char *rules) {
     snapshot s={};
     for(unsigned round=0;round<3;++round) {
         now=1000+round*1000;
-        // Round one supplies pressure/temperature alone, then only units.
-        // Both prerequisites arrive before the final measurements.
-        if(round && TEST_GATEWAY_GET) report(properties[round-1]);
+        // Gateway never replies to C1F. iDrive supplies configuration on
+        // round two, then unsolicited C01 status unlocks fresh wheel data.
+        if(round==1) reader.tyres.observeCdsUnits(now,3,1);
+        if(round==2 && TEST_GATEWAY_GET) report(properties[1]);
         std::thread worker([&] {
             auto rpm=reader.read(*suprapro::instrument(RPM));
             assert(rpm.valid && rpm.value==3085);
@@ -202,6 +203,7 @@ static void gateway(const char *rules) {
         assert(reader.tyres.requested==(TEST_GATEWAY_GET?2*(round+1):2u));
         assert(reader.tyres.handedOff==(TEST_GATEWAY_GET?reader.tyres.requested:0u));
         assert(reader.tyres.failed==(TEST_GATEWAY_GET?0u:2u));
+        assert(!reader.tyres.count(Tyres::Units));
         s.time=now;
         reader.tyres.apply(s);
         assert((s.valid&WHEEL_BITS)==(TEST_GATEWAY_GET && round==2?WHEEL_BITS:0));

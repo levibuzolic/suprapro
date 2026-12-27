@@ -17,6 +17,33 @@ public:
     unsigned requested=0,handedOff=0,failed=0,otherSource=0;
     const char *route="Waiting for registry";
 
+    // Both vehicle.units and 05.00.C1F are NewCurrentUnitsStatusExt in
+    // Manager's CDS and MOST catalogues. Use the factory enum values, never
+    // the dashboard's preferred display units. CDS settings are change-only.
+    void observeCdsUnits(uint64_t now,unsigned airPressure,unsigned temperature) {
+        if(cds.reports && now<cds.at) return;
+        if(!airPressure || airPressure>3 || !temperature || temperature>2)
+            airPressure=temperature=0;
+        if(slots[P].viaCds && airPressure!=cdsPressure) slots[P].mask=0;
+        if(slots[T].viaCds && temperature!=cdsTemperature) slots[T].mask=0;
+        cdsPressure=airPressure;
+        cdsTemperature=temperature;
+        cds.at=now;
+        if(cds.reports<UINT_MAX) ++cds.reports;
+    }
+    unsigned cdsUnitReports() const { return cds.reports; }
+    uint64_t cdsUnitsAge(uint64_t now) const {
+        return cds.reports && now>=cds.at ? now-cds.at : UINT64_MAX;
+    }
+    bool usingCdsUnits(uint64_t now) const {
+        if(!cdsPressure || now<cds.at) return false;
+        // A recent direct report, including an explicit error, wins. An
+        // older CDS event cannot override a newer conflicting factory code.
+        if(age(now,Units)<=MaxAgeMs) return false;
+        return cds.at>slots[U].at || !slots[U].reports ||
+               (pressureUnit==cdsPressure && temperatureUnit==cdsTemperature);
+    }
+
     // Counts and ages describe received reports, including unusable ones.
     unsigned count(unsigned fkt) const {
         const Slot *s=slot(fkt);
@@ -29,7 +56,8 @@ public:
     bool fresh(uint64_t now,unsigned fkt) const {
         const Slot *s=slot(fkt);
         if(!s || !s->mask || age(now,fkt)>MaxAgeMs) return false;
-        return fkt==Units || fkt==Status || (fresh(now,Units) && fresh(now,Status));
+        if(fkt==Units || fkt==Status) return true;
+        return fresh(now,Status) && (s->viaCds ? usingCdsUnits(now) : fresh(now,Units));
     }
 
     void clear() {
@@ -60,7 +88,8 @@ public:
             }
         } else {
             s.mask=0;
-            if(length==8 && fresh(now,Status) && fresh(now,Units)) {
+            s.viaCds=usingCdsUnits(now);
+            if(length==8 && fresh(now,Status) && (s.viaCds || fresh(now,Units))) {
                 for(unsigned wheel=0;wheel<4;++wheel) {
                     unsigned raw=(unsigned(data[2*wheel])<<8)|data[2*wheel+1];
                     if(decode(i,raw,values[i][wheel])) s.mask|=1u<<wheel;
@@ -87,8 +116,10 @@ private:
     struct Slot {
         uint64_t at=0;
         unsigned reports=0,mask=0;
+        bool viaCds=false;
     };
-    Slot slots[Count];
+    Slot slots[Count],cds;
+    unsigned cdsPressure=0,cdsTemperature=0;
     double values[2][4]={};
     unsigned pressureUnit=0,temperatureUnit=0;
 
@@ -115,15 +146,17 @@ private:
     bool decode(unsigned i,unsigned raw,double &value) const {
         if(raw>=0xfffe) return false;
         if(i==P) {
-            if(!pressureUnit || raw==0xfffc) return false;
+            const unsigned unit=slots[P].viaCds ? cdsPressure : pressureUnit;
+            if(!unit || raw==0xfffc) return false;
             value=raw/10.0;
-            if(pressureUnit==1) value*=14.5037738;       // bar to PSI
-            else if(pressureUnit==2) value*=0.145037738; // kPa to PSI
+            if(unit==1) value*=14.5037738;       // bar to PSI
+            else if(unit==2) value*=0.145037738; // kPa to PSI
             return value<=100;
         }
-        if(!temperatureUnit) return false;
+        const unsigned unit=slots[T].viaCds ? cdsTemperature : temperatureUnit;
+        if(!unit) return false;
         value=double(raw)-40;
-        if(temperatureUnit==2) value=(value-32)/1.8;
+        if(unit==2) value=(value-32)/1.8;
         return value>=-60 && value<=200;
     }
 };

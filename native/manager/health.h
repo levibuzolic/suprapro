@@ -147,6 +147,9 @@ struct Health {
         metric("afr.out_of_range",afrRange);
         metric("tyres.units",t.count(Tyres::Units)); metric("tyres.status",t.count(Tyres::Status));
         metric("tyres.pressure",t.count(Tyres::Pressure)); metric("tyres.temperature",t.count(Tyres::Temperature));
+        metric("tyres.cds_units",t.cdsUnitReports());
+        metric("tyres.cds_active",t.usingCdsUnits(now));
+        metric("tyres.status_fresh",t.fresh(now,Tyres::Status));
         metric("tyres.requested",t.requested); metric("tyres.sent",t.handedOff);
         metric("tyres.failed",t.failed); metric("tyres.other_source",t.otherSource);
         metric("tyres.wheels_seen",summary(now,"").wheels);

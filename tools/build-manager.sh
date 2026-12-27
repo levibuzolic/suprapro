@@ -50,6 +50,9 @@ if $live; then
     "$out/test-feeds"
     c++ -Wall -Wextra -Werror -std=c++11 -O2 -fno-exceptions -Inative/telemetry native/manager/test_tyres.cpp -o "$out/test-tyres"
     "$out/test-tyres"
+    c++ -Wall -Wextra -Werror -std=c++11 -O2 -Inative/telemetry -I"$sdk/include" \
+        native/manager/test_vehicle_units.cpp "$sdk/src/"{car_data,readers/bridge_hold}.cpp -o "$out/test-vehicle-units"
+    "$out/test-vehicle-units"
     cc -std=c11 -Wall -Wextra -Werror -O2 -c native/telemetry/most_proto.c -o "$out/most-host.o"
     c++ -ffp-contract=off -Wall -Wextra -Werror -std=c++11 -O2 -pthread -Inative/sport -Inative/telemetry -Iassets/generated -I"$out" \
         -I"$sdk/include" native/manager/test_most.cpp "$out/most-host.o" "$sdk/src/"{clock,readers/most_wire}.cpp -o "$out/test-most"

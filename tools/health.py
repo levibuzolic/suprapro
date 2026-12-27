@@ -139,6 +139,8 @@ def hints(m, sensors):
             yield "Manager returned valid engine data via MOST. Ethernet is still unconfirmed."
         elif m.get("diag.requests"):
             yield "Manager returned no valid engine samples. Compare gateway, MOST and no-route counts."
+    if m.get("diag.gaps_under_50ms"):
+        yield "Fast gateway polling active during this session. Compare per-sensor Hz and maximum gaps."
     if m.get("group.fallback"):
         yield "Grouped reads fell back to singles. Compare Session gaps with singles selected."
     if m.get("lease.busy"):
@@ -173,6 +175,18 @@ def hints(m, sensors):
             yield "No tyre requests. Check the Vehicle route on Tyres while engine data is fresh."
     elif sent and all(m.get("tyres." + key) == 0 for key in WHEELS):
         yield "Tyre sends recorded with zero reports. Check Tyres after Signals recovers."
+    elif "tyres.cds_units" in m and (m.get("tyres.pressure") or m.get("tyres.temperature")):
+        if m.get("tyres.cds_active"):
+            yield "Using iDrive units. Compare all four pressures and temperatures with the factory display."
+        elif not m.get("tyres.units"):
+            if m["tyres.cds_units"]:
+                yield "iDrive units arrived but were unusable. Wheel values need verified units."
+            else:
+                yield "No unit reports from iDrive or MOST. Check vehicle.units access."
+        if not m.get("tyres.status_fresh"):
+            yield "Wheel status unavailable at capture. New pressure or temperature alone cannot refresh it."
+        elif m.get("tyres.wheels_seen", 8) < 8:
+            yield "Wheel data incomplete. Check Units, Pressure and Temperature on Tyres."
     elif (m.get("most.vehicle_gateway") and (m.get("tyres.pressure") or m.get("tyres.temperature"))
           and (m.get("tyres.units") == 0 or m.get("tyres.status") == 0)):
         yield "Wheel reports received without Units or Status. Gateway Gets cannot request this metadata."

@@ -4,16 +4,16 @@ For installation, see [Install with NBT Manager](INSTALL.md). This page is for m
 
 ## What a release includes
 
-A single GitHub prerelease contains two independent NBT Manager packages for ARM NBT Evo, one public key and a checksum file. Both packages use the same build number. Choose an unused number of at least 19, greater than all earlier public or test builds intended to receive this update. Keep the same release signer across versions. Changing the key breaks in-place updates.
+A single GitHub prerelease contains two independent NBT Manager packages for ARM NBT Evo, one public key and a checksum file. Both packages use the same build number. Choose an unused number of at least 20, greater than all earlier public or test builds intended to receive this update. Keep the same release signer across versions. Changing the key breaks in-place updates.
 
 | File | Purpose |
 | --- | --- |
 | `SupraPro-demo-N.nbt` | SupraPro Demo, simulated drive |
-| `SupraPro-N.nbt` | SupraPro, eleven core readings, nine additional engine identifiers on demand, seven read-only iDrive feeds, four explicit tyre reads and optional parked DSC brake travel checks |
+| `SupraPro-N.nbt` | SupraPro, eleven core readings, nine additional engine identifiers on demand, eight read-only iDrive properties, four explicit tyre reads and optional parked DSC brake travel checks |
 | `SupraPro.pem` | Public developer key for first-time setup |
 | `SHA256SUMS` | SHA-256 of those three files |
 
-Build 19 packages `SupraPro-19.nbt` as `build-19` under the existing `suprapro-live` ID and `SupraPro-demo-19.nbt` as `demo-19` under `suprapro`. Check that only the engine dashboard requests `car-data` for the seven feeds in the [installation guide](INSTALL.md#install-your-package). Check for exactly `12:read` on the engine dashboard and no diagnostic grant on Demo. Verify that the Vehicle transmit grant names only C1F, C01, C02 and C09 on 05.00. The app enforces read-only operations on these functions.
+Build 20 packages `SupraPro-20.nbt` as `build-20` under the existing `suprapro-live` ID and `SupraPro-demo-20.nbt` as `demo-20` under `suprapro`. Check that only the engine dashboard requests `car-data` for the eight properties in the [installation guide](INSTALL.md#install-your-package). Check for exactly `12:read` on the engine dashboard and no diagnostic grant on Demo. Verify that the Vehicle transmit grant names only C1F, C01, C02 and C09 on 05.00. The app enforces read-only operations on these functions.
 
 ## One-time setup
 
@@ -41,9 +41,9 @@ gh variable set SUPRAPRO_SIGNER_SHA256 --env release --body "$FINGERPRINT"
 From a clean checkout with the [build prerequisites](SUPRAPRO.md#build-on-apple-silicon), run the following commands. No signing credential is necessary. Staging refuses to overwrite an existing `build/stage/demo` or `build/stage/live` directory.
 
 ```sh
-./tools/package-manager.sh --stage 19
-./tools/package-manager.sh --stage --live 19
-./tools/test-release.sh 19
+./tools/package-manager.sh --stage 20
+./tools/package-manager.sh --stage --live 20
+./tools/test-release.sh 20
 ```
 
 ## Optional NBTFoundry catalogue

@@ -26,7 +26,100 @@ static void check(const Tyres &t,snapshot &s,uint64_t now,uint64_t expected) {
     assert(s.valid==(expected|BIT(RPM)) && s.value[RPM]==1500);
 }
 
+static void cdsUnits() {
+    Tyres t;
+    snapshot s={};
+    const unsigned p=Tyres::Pressure,temp=Tyres::Temperature;
+    auto update=[&](uint64_t now) {
+        t.observe(now,Tyres::Status,status,sizeof status);
+        t.observe(now,p,psi,sizeof psi);
+        t.observe(now,temp,fahrenheit,sizeof fahrenheit);
+    };
+    // Reproduce gateway reports without C1F. Late units never revive samples.
+    update(100);
+    check(t,s,100,0);
+    assert(!t.usingCdsUnits(100) && t.cdsUnitsAge(100)==UINT64_MAX);
+    t.observeCdsUnits(101,3,2);
+    assert(t.usingCdsUnits(101) && !t.usingCdsUnits(100));
+    check(t,s,101,0);
+    update(102);
+    check(t,s,102,WHEEL_BITS);
+    assert(s.value[FL_P]==34 && s.value[RL_T]==30);
+    assert(!t.count(Tyres::Units) && !t.fresh(102,Tyres::Units));
+    assert(t.cdsUnitReports()==1 && t.cdsUnitsAge(102)==1);
+
+    // Configuration events are change-only. Status and measurements still expire.
+    check(t,s,3603,0);
+    t.observe(4000,p,psi,sizeof psi);
+    t.observe(4001,Tyres::Status,status,sizeof status);
+    check(t,s,4001,0);
+    update(4002);
+    check(t,s,4002,WHEEL_BITS);
+    t.observe(4003,Tyres::Status,nullptr,0);
+    check(t,s,4003,0);
+    update(4004);
+    t.clear();
+    check(t,s,4005,0);
+    update(4006);
+    check(t,s,4006,WHEEL_BITS);
+
+    // A unit change withdraws the affected samples until new measurements arrive.
+    t.observeCdsUnits(4007,2,2);
+    check(t,s,4007,temperatures);
+    const uint8_t kpa[]={9,96,9,96,9,96,9,96};
+    t.observe(4008,p,kpa,sizeof kpa);
+    check(t,s,4008,WHEEL_BITS);
+    assert(std::fabs(s.value[FL_P]-34.809057)<0.001);
+    t.observeCdsUnits(4009,1,1);
+    check(t,s,4009,0);
+    const uint8_t bar[]={0,24,0,24,0,24,0,24};
+    t.observe(4010,p,bar,sizeof bar);
+    t.observe(4010,temp,fahrenheit,sizeof fahrenheit);
+    check(t,s,4010,WHEEL_BITS);
+    assert(std::fabs(s.value[FL_P]-34.809057)<0.001 && s.value[FL_T]==32);
+    t.observeCdsUnits(4008,3,2);
+    assert(t.cdsUnitReports()==3 && t.cdsUnitsAge(4010)==1);
+    check(t,s,4010,WHEEL_BITS);
+    t.observeCdsUnits(4011,0,0);
+    check(t,s,4011,0);
+    t.observeCdsUnits(4012,4,1);
+    update(4013);
+    check(t,s,4013,0);
+    t.observeCdsUnits(4014,3,3);
+    assert(!t.usingCdsUnits(4014));
+    update(4015);
+    check(t,s,4015,0);
+
+    // Direct units take priority. Never fall back to older conflicting settings.
+    t.observeCdsUnits(5000,1,1);
+    update(5001);
+    t.observe(5002,Tyres::Units,units,sizeof units);
+    assert(!t.usingCdsUnits(5002));
+    check(t,s,5002,0);
+    update(5003);
+    check(t,s,5003,WHEEL_BITS);
+    assert(s.value[FL_P]==34 && s.value[RL_T]==30);
+    update(9000);
+    check(t,s,9000,0);
+    t.observeCdsUnits(9001,3,2);
+    update(9002);
+    check(t,s,9002,WHEEL_BITS);
+    t.observe(9003,Tyres::Units,nullptr,0);
+    update(9004);
+    check(t,s,9004,0);
+    t.observeCdsUnits(9005,3,2);
+    assert(!t.usingCdsUnits(9005));
+    update(13000);
+    check(t,s,13000,WHEEL_BITS);
+    metadata(t,13001);
+    check(t,s,13001,0);
+    update(13002);
+    t.observeCdsUnits(13003,0,0);
+    check(t,s,13003,WHEEL_BITS);
+}
+
 int main() {
+    cdsUnits();
     Tyres t;
     snapshot s={};
     const unsigned p=Tyres::Pressure,temp=Tyres::Temperature;

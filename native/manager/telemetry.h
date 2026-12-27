@@ -12,7 +12,7 @@ using sport::BoostHistory;
 static const unsigned instruments[]={BOOST,RPM,OIL,PRESSURE,COOLANT,TRANS,INTAKE,AFR,SPEED,PEDAL,OUTSIDE};
 enum { InstrumentCount=sizeof instruments/sizeof instruments[0], RequestGap=50 };
 
-// At most 20 starts/second. Always yield the shared lease between replies.
+// Conservative cadence for MOST and unconfirmed gateways, at most 20 starts/s.
 // The frame clock, per-channel minimums and error backoffs are independent.
 inline unsigned replyPause(uint64_t sent,uint64_t received) {
     if(received<sent) return RequestGap;
@@ -75,7 +75,16 @@ struct Schedule {
     uint64_t due[CHANNELS]={},last[CHANNELS]={},seen=0;
     unsigned cost[InstrumentCount]={},roundTrip=0;
 
-    const scalar *next(uint64_t now) {
+    // Fast gateways can service every due channel before another is due.
+    // Sleep to the next deadline instead of adding an empty 50 ms turn.
+    unsigned idlePause(uint64_t now) const {
+        unsigned wait=RequestGap;
+        for(unsigned ch:instruments)
+            if(due[ch]>now && due[ch]-now<wait) wait=unsigned(due[ch]-now);
+        return wait;
+    }
+
+    const scalar *next(uint64_t now,bool fast=false) {
         const scalar *best=nullptr;
         unsigned winner=0;
         double score=0;
@@ -88,7 +97,9 @@ struct Schedule {
             if(!(seen&BIT(ch))) { best=r; winner=index; break; }
             unsigned weight=lifetime(ch);
             if(roundTrip>weight) weight=roundTrip;
-            double age=double(now-last[ch])/weight;
+            // On a quick gateway, compare time overdue. Long-interval
+            // temperatures no longer all get a head start on fast gauges.
+            double age=double(now-(fast?due[ch]:last[ch]))/weight;
             if(!best || age>score) { best=r; winner=index; score=age; }
         }
         if(best) {

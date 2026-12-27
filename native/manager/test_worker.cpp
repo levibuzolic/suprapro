@@ -172,8 +172,80 @@ static void manual() {
     }
 }
 
+// Deterministic 120-second comparison after a 10-second warmup. The older
+// path uses the same scheduler with the build 19 pause and priority rules.
+static void cadence(unsigned delay,bool adaptive,unsigned *counts) {
+    Schedule schedule;
+    ManagerPath path;
+    unsigned last[CHANNELS]={},worst[CHANNELS]={},starts=0;
+    for(unsigned now=0;now<130000;) {
+        const scalar *r=schedule.next(now,path.fast());
+        if(!r) {
+            now+=path.fast()?schedule.idlePause(now):RequestGap;
+            continue;
+        }
+        const unsigned ch=r->channel,done=now+delay;
+        if(now>=10000) {
+            const unsigned gap=now-last[ch];
+            assert(gap>=r->interval && gap<lifetime(ch));
+            if(gap>worst[ch]) worst[ch]=gap;
+            ++counts[ch];
+            ++starts;
+        }
+        last[ch]=now;
+        Reading v={Diag::kOk,0,ch!=AFR,ch==AFR?Issue::OutOfRange:Issue::None};
+        schedule.complete(ch,now,done,v);
+        unsigned pause=adaptive?path.record(v,Diag::kViaGateway,ch,now,done):replyPause(now,done);
+        assert(pause>=8 && delay+pause>=25);
+        now=done+pause;
+    }
+    for(unsigned ch:instruments) assert(counts[ch]>0);
+    if(adaptive && delay==17) assert(path.minimumGap==25 && path.shortGaps>0);
+    if(delay>30) assert(!path.fast() && !path.shortGaps);
+    printf("Synthetic %u ms %s: %.2f starts/s, Hz boost %.2f RPM %.2f pedal %.2f pressure %.2f, max boost gap %u ms\n",
+           delay,adaptive?"adaptive":"baseline",starts/120.,counts[BOOST]/120.,counts[RPM]/120.,
+           counts[PEDAL]/120.,counts[PRESSURE]/120.,worst[BOOST]);
+}
+
+static void gatewayPacing() {
+    for(unsigned delay:{17,30,50}) {
+        unsigned before[CHANNELS]={},after[CHANNELS]={};
+        cadence(delay,false,before);
+        cadence(delay,true,after);
+        if(delay==17) {
+            for(unsigned ch:{BOOST,RPM}) assert(after[ch]>2*before[ch]);
+            for(unsigned ch:{PEDAL,PRESSURE}) assert(after[ch]>before[ch]);
+        }
+        if(delay==50) for(unsigned ch:instruments) assert(before[ch]==after[ch]);
+    }
+    const Reading valid={Diag::kOk,1,true};
+    ManagerPath p;
+    unsigned now=0;
+    auto sample=[&](Reading r,Diag::Via via,unsigned delay) {
+        unsigned pause=p.record(r,via,BOOST,now,now+delay);
+        now+=delay+pause;
+        return pause;
+    };
+    auto accelerate=[&] {
+        for(unsigned i=0;i<3;++i) assert(sample(valid,Diag::kViaGateway,17)==33);
+        assert(sample(valid,Diag::kViaGateway,17)==8 && p.fast());
+    };
+    accelerate();
+    assert(sample(valid,Diag::kViaMost,17)==33 && !p.fast());
+    accelerate();
+    assert(sample(valid,Diag::kViaGateway,31)==20 && !p.fast());
+    accelerate();
+    assert(sample({Diag::kTimeout},Diag::kViaGateway,2000)==RequestGap && !p.fast());
+    accelerate();
+    assert(sample({Diag::kBusy},Diag::kViaNone,0)==RequestGap && !p.fast());
+    accelerate();
+    assert(sample({Diag::kOk,0,false,Issue::Rejected},Diag::kViaGateway,17)==33 && !p.fast());
+}
+
 static void routing() {
     ManagerPath path;
+    assert(path.active());
+    path.mode=EngineConnection::Most;
     assert(!path.active());
     path.mode=EngineConnection::Fallback;
     for(int i=0;i<10;++i) assert(!path.coreResult(Diag::kTimeout));
@@ -187,7 +259,7 @@ static void routing() {
     assert(path.coreResult(Diag::kTimeout) && path.active());
     assert(!path.coreResult(Diag::kOk) && path.active());
     assert(!setenv("NBT_SETTING_TRANSPORT","unexpected",1));
-    assert(LiveOptions::load().transport==EngineConnection::Most);
+    assert(LiveOptions::load().transport==EngineConnection::Manager);
 }
 
 enum class Scenario { ManagerOnly, Unroutable, NoChannel, Disconnected };
@@ -293,6 +365,8 @@ int main(int argc,char **argv) {
     alarm(20);
     unsetenv("NBT_CDS_DIR");
     unsetenv("NBT_SETTING_TRANSPORT");
+    assert(LiveOptions::load().transport==EngineConnection::Manager);
+    assert(!setenv("NBT_SETTING_TRANSPORT","most",1));
     unsetenv("NBT_DIAG_FD");
     unsetenv("NBT_SETTING_FIRST");
     unsetenv("NBT_SETTING_REQUESTS");
@@ -307,6 +381,7 @@ int main(int argc,char **argv) {
     assert(access(path,F_OK)==-1 && errno==ENOENT);
     unsetenv("NBT_SETTING_REQUESTS");
     unsetenv("NBT_SETTING_REPORTS");
+    gatewayPacing();
     routing();
     managed(Scenario::ManagerOnly);
     managed(Scenario::NoChannel);
@@ -314,6 +389,7 @@ int main(int argc,char **argv) {
     alarm(20);
     managed(Scenario::Unroutable);
     alarm(20);
+    assert(!setenv("NBT_SETTING_TRANSPORT","most",1));
     automatic();
     manual();
     puts("Passed Manager reads, direct MOST handoff, Live worker auto grouping, rejection fallback, single mode and page-gated detail reads");

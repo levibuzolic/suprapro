@@ -50,3 +50,9 @@ Compare the selected routes with `most.tyre_no_destination`, `most.tyre_sent` an
 Build 19 adds `diag.*` counters for Manager engine reads. `fallback_enabled` and `manager_only` identify the requested mode. `available` indicates SDK channel initialisation. `switched` records a handoff during fallback. Direct MOST remains the default.
 
 Compare `requests`, `gateway`, `most`, `no_route` and `busy` with `valid_gateway` and `valid_most`. A route alone can accompany a timeout or negative reply. Valid counts require a decoded sample before display-age checks. Gateway covers HSFZ and DoIP. The app cannot force one transport. Direct MOST request counters exclude Manager engine reads. Wheel reports always use the Vehicle service.
+
+## Build 20 comparison
+
+`diag.gaps_under_50ms` counts Manager request starts less than 50 ms apart. `diag.min_gap_ms` is the shortest observed interval between starts. Compare actual boost, RPM, pedal and pressure rates and gaps across similar sessions. A short minimum gap alone cannot establish a sustained sample rate.
+
+`tyres.units` still counts C1F reports. `tyres.cds_units` counts iDrive configuration events including invalid ones. `tyres.cds_active` and `tyres.status_fresh` reflect conditions at capture. `tyres.wheels_seen` counts distinct usable fields across the session. Confirm each corner against iDrive even if all eight appear.

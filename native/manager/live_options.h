@@ -28,12 +28,13 @@ struct Navigation {
 };
 
 enum class EngineConnection { Most, Fallback, Manager };
+constexpr EngineConnection DefaultEngineConnection=EngineConnection::Manager;
 
 struct LiveOptions {
-    EngineConnection transport=EngineConnection::Most;
+    EngineConnection transport=DefaultEngineConnection;
     sport::Settings units;
     LivePage first=OverviewPage;
-    bool overviewTyres=false,advanced=false,grouped=true,reports=true;
+    bool overviewTyres=false,advanced=false,grouped=false,reports=true;
 
     static bool selected(const char *key,const char *value) {
         const char *setting=std::getenv(key);
@@ -47,7 +48,7 @@ struct LiveOptions {
         o.reports=!selected("NBT_SETTING_REPORTS","off");
         o.advanced=selected("NBT_SETTING_DIAGNOSTICS","extended");
         if(selected("NBT_SETTING_TRANSPORT","fallback")) o.transport=EngineConnection::Fallback;
-        if(selected("NBT_SETTING_TRANSPORT","manager")) o.transport=EngineConnection::Manager;
+        if(selected("NBT_SETTING_TRANSPORT","most")) o.transport=EngineConnection::Most;
         o.grouped=o.transport!=EngineConnection::Manager && !selected("NBT_SETTING_REQUESTS","single");
         if(selected("NBT_SETTING_FIRST","cooling")) o.first=CoolingPage;
         if(selected("NBT_SETTING_FIRST","fuel")) o.first=FuelPage;

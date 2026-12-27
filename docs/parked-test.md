@@ -1,15 +1,15 @@
-# Build 19 parked checks
+# Build 20 parked checks
 
 Keep the parking brake applied, close other diagnostic dashboards and leave the engine off. No driving or gear changes are required. Stop on any battery warning. If iDrive is already awake with ignition off, optionally note the initial Signals count. Do the main checks with ignition on.
 
 Use **Overview** as the opening page, **Auto** for Engine requests and **Standard** for Diagnostics. If Manager consumes the first turn, follow the highlighted name. With **Health reports → Local**, no photos are needed for telemetry. Note any visual or controller problems separately. Keep any vehicle identifiers out of shared images.
 
-## Two launches for engine and tyre comparison
+## First launch
 
-1. In SupraPro settings select **Engine connection → Fallback** and **Engine requests → Single**. Launch and check Signals for 30 seconds, then Tyres for ten seconds. If direct MOST stays healthy, fallback may never activate. Leave with Back.
-2. Set **Engine connection → Manager**, relaunch under the same ignition conditions and repeat. Check Cooling and Fuel while readings are fresh. Verify Health shows a local save and exit with Back.
-3. Collect both reports before another launch. Compare `diag.switched`, `diag.valid_gateway`, `diag.valid_most`, engine gaps and the four tyre counts. Manager may choose MOST. Only valid gateway samples demonstrate decoded Ethernet data. Tyre readings use MOST on both launches.
-4. Restore **Engine connection → Most** and **Engine requests → Auto** for the remaining dashboard checks. The Session grouping fallback is independent of connection fallback.
+1. Keep **Engine connection → Manager**. Check this last setting after upgrading. Existing choices persist. Engine requests Auto or Single uses individual reads in Manager mode.
+2. Leave **Overview** open for 30 seconds after the readings appear. Press for Feeds, turn right twice to **Session** and compare boost and RPM gaps with the previous build.
+3. Return to Feeds and turn left once to **Tyres**. Check for **CDS · iDrive units · Configured** or a fresh C1F row. Compare all four wheels with the factory display in equivalent units. Missing or invalid status still suppresses readings.
+4. Exit with Back to finalise the report. Check gateway counts, minimum start gap, sample rates and tyre metadata. No need to switch routes unless investigating a failure.
 
 ## Tyre discovery
 
@@ -39,4 +39,4 @@ Press the dial from any dashboard to enter **Feeds**. Count the following turns 
 4. **Tyres**, left once. Wait ten seconds and check the header plus all four rows. Requests counts messages queued to Manager. Sent counts Manager handoffs, Failed indicates local or relay errors and Other source counts messages from a different address. Check whether counts increase after engine data returns.
 5. Press on Tyres to return to the dashboard. Confirm Drive peaks survived the Session reset. Exit with Back to finalise the [private report](HEALTH.md). Collect the latest and previous files before launching a third time.
 
-For a comparison, stop SupraPro, select **Engine requests → Single** in Manager and repeat the 30-second Session check under the same conditions. Restore Auto afterwards. Skip Manual and Travel this round.
+For an optional direct MOST comparison select **Engine connection → Most** and **Engine requests → Single**. Restore Manager afterwards. Skip Manual and Travel this round.

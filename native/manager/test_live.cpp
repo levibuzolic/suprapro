@@ -139,7 +139,7 @@ int main() {
     recovery();
     alarm(10);
     unsetenv("NBT_DIAG_FD");
-    for(auto key:{"NBT_SETTING_REPORTS","NBT_SETTING_REQUESTS","NBT_SETTING_DIAGNOSTICS","NBT_SETTING_FIRST","NBT_SETTING_SPEED","NBT_SETTING_TEMPERATURE",
+    for(auto key:{"NBT_SETTING_TRANSPORT","NBT_SETTING_REPORTS","NBT_SETTING_REQUESTS","NBT_SETTING_DIAGNOSTICS","NBT_SETTING_FIRST","NBT_SETTING_SPEED","NBT_SETTING_TEMPERATURE",
                   "NBT_SETTING_TYRES","NBT_SETTING_OVERVIEW","NBT_SETTING_OIL","NBT_SETTING_BOOST","NBT_SETTING_BOOST_MAX"}) unsetenv(key);
     auto defaults=LiveOptions::load();
     assert(defaults.first==OverviewPage && defaults.units.temperature==Celsius &&
@@ -167,12 +167,22 @@ int main() {
     assert(expert.page==TravelPage);
     expert.turn(-1);
     assert(expert.page==ManualPage);
-    assert(!defaults.advanced && defaults.grouped);
+    assert(!defaults.advanced && !defaults.grouped && defaults.transport==EngineConnection::Manager);
+    for(auto value:{"manager","unknown"}) {
+        setenv("NBT_SETTING_TRANSPORT",value,1);
+        auto opts=LiveOptions::load();
+        assert(opts.transport==EngineConnection::Manager && !opts.grouped);
+    }
+    setenv("NBT_SETTING_TRANSPORT","fallback",1);
+    assert(LiveOptions::load().transport==EngineConnection::Fallback && LiveOptions::load().grouped);
+    setenv("NBT_SETTING_TRANSPORT","most",1);
+    assert(LiveOptions::load().transport==EngineConnection::Most && LiveOptions::load().grouped);
     setenv("NBT_SETTING_DIAGNOSTICS","extended",1);
     setenv("NBT_SETTING_REQUESTS","single",1);
     assert(LiveOptions::load().advanced && !LiveOptions::load().grouped);
     unsetenv("NBT_SETTING_DIAGNOSTICS");
     unsetenv("NBT_SETTING_REQUESTS");
+    unsetenv("NBT_SETTING_TRANSPORT");
     Navigation navigation(SessionPage);
     assert(navigation.press() && navigation.page==SessionPage);
     navigation.turn(-1);
@@ -323,6 +333,16 @@ int main() {
     blocked.requested=blocked.failed=2;
     blocked.apply(driving.s);
     capture("live-tyres-gateway.bgra",driving,TyresPage,Settings(),Session(),feeds,trace,TravelTest(),blocked);
+    Tyres configured;
+    configured.route="Gateway sent";
+    configured.requested=configured.handedOff=16;
+    configured.observeCdsUnits(100,3,1);
+    configured.observe(7460,Tyres::Status,status,sizeof status);
+    configured.observe(7850,Tyres::Pressure,pressure,sizeof pressure);
+    configured.observe(7910,Tyres::Temperature,temp,sizeof temp);
+    configured.apply(driving.s);
+    assert((driving.s.valid&WHEEL_BITS)==WHEEL_BITS);
+    capture("live-tyres-cds.bgra",driving,TyresPage,Settings(),Session(),feeds,trace,TravelTest(),configured);
     tyres.route="Sent";
     tyres.requested=tyres.handedOff=32;
     tyres.observe(7300,Tyres::Units,units,sizeof units);

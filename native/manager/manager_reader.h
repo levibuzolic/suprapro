@@ -31,7 +31,7 @@ inline Reading readInstrument(Diag &diag,const scalar &r) {
 // One-way handoff for this launch. Manager may itself use MOST. Its lease
 // can persist between requests, so never issue direct diagnostics afterwards.
 struct ManagerPath {
-    EngineConnection mode=EngineConnection::Most;
+    EngineConnection mode=DefaultEngineConnection;
     bool available=false,switched=false;
     unsigned misses=0,requests=0,gateway=0,most=0,noRoute=0,validGateway=0,validMost=0,busy=0;
 
@@ -52,13 +52,39 @@ struct ManagerPath {
         return true;
     }
 
-    void record(const Reading &r,Diag::Via via) {
-        if(r.status==Diag::kCancelled) return;
+    // Count observed SDK start gaps, including time spent in the worker.
+    uint64_t lastStart=0,minimumGap=0;
+    unsigned quickReplies=0,shortGaps=0;
+    bool fast() const { return quickReplies==4; }
+
+    unsigned record(const Reading &r,Diag::Via via,unsigned ch,uint64_t sent,uint64_t received) {
+        if(r.status==Diag::kCancelled) return RequestGap;
+        if(requests && sent>=lastStart) {
+            const uint64_t gap=sent-lastStart;
+            if(requests==1 || gap<minimumGap) minimumGap=gap;
+            if(gap<RequestGap) ++shortGaps;
+        }
+        lastStart=sent;
         ++requests;
         if(via==Diag::kViaGateway) { ++gateway; if(r.valid) ++validGateway; }
         if(via==Diag::kViaMost) { ++most; if(r.valid) ++validMost; }
         if(r.status==Diag::kNoRoute) ++noRoute;
         if(r.status==Diag::kBusy) ++busy;
+
+        // Only a responsive gateway earns shorter gaps. The host can change
+        // transport per request. Slow replies, errors or MOST reset immediately.
+        // A matching out-of-range AFR reply confirms transport alone.
+        // It neither earns nor withdraws the shorter gap.
+        if(via!=Diag::kViaGateway || r.status!=Diag::kOk || received<sent || received-sent>30)
+            quickReplies=0;
+        else if(r.valid) {
+            if(!fast()) ++quickReplies;
+        } else if(ch!=AFR || r.issue!=Issue::OutOfRange) quickReplies=0;
+        if(r.status!=Diag::kOk) return RequestGap;
+        if(!fast()) return replyPause(sent,received);
+        // Minimum 25 ms between starts, with at least 8 ms after a reply.
+        const unsigned elapsed=unsigned(received-sent);
+        return elapsed>=17 ? 8 : 25-elapsed;
     }
 
     template<class Metric>
@@ -74,6 +100,8 @@ struct ManagerPath {
         metric("diag.valid_gateway",validGateway);
         metric("diag.valid_most",validMost);
         metric("diag.busy",busy);
+        metric("diag.gaps_under_50ms",shortGaps);
+        metric("diag.min_gap_ms",minimumGap);
     }
 };
 }

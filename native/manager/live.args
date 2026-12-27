@@ -11,7 +11,7 @@ show,controller,most,car-data,diag
 --bridge-diag
 12:read
 --bridge-cds
-driving.acceleratorPedal,engine.RPMSpeed,driving.speedActual,driving.acceleration,driving.brakeContact,driving.clutchPedal,driving.gear
+driving.acceleratorPedal,engine.RPMSpeed,driving.speedActual,driving.acceleration,driving.brakeContact,driving.clutchPedal,driving.gear,vehicle.units
 --bridge-most
 rx:06.F0.050,tx:06.F0.050,ctl:06.F0,ctl:05.00,rx:05.00.C1F,rx:05.00.C01,rx:05.00.C02,rx:05.00.C09,tx:05.00.C1F,tx:05.00.C01,tx:05.00.C02,tx:05.00.C09
 --property
@@ -21,7 +21,7 @@ Display|1280 x 480
 --text
 Engine, cooling, intake, fuel, motion and tyres. Optional parked DSC brake test. Close other dashboards first.
 --text
-Optional Manager engine reads. Local reports save counts and timing. Press for data. Back exits.
+Manager engine reads and iDrive units. Local reports save counts and timing. Press for data. Back exits.
 --setting
 temperature|Temperature|celsius|celsius,fahrenheit
 --setting
@@ -45,4 +45,4 @@ diagnostics|Diagnostics|standard|standard,extended
 --setting
 reports|Health reports|local|local,off
 --setting
-transport|Engine connection|most|most,fallback,manager
+transport|Engine connection|manager|most,fallback,manager

@@ -87,6 +87,15 @@ class PackageTest(unittest.TestCase):
         engine = engine.replace(b"most,car-data", b"most,car-data,diag")
         engine += b"bridge-diag=12:read\nsetting=transport|Engine connection|most|most,fallback,manager\n"
         manifest_fields(engine, "live", 19)
+        faster = engine.replace(b"build-19", b"build-20").replace(b"sequence=19", b"sequence=20")
+        faster = faster.replace(b"driving.gear", b"driving.gear,vehicle.units")
+        faster = faster.replace(b"|most|most,", b"|manager|most,")
+        manifest_fields(faster, "live", 20)
+        for bad in (b"", b",vehicle.*", b",vehicle.units,vehicle.units"):
+            with self.assertRaises(ValueError):
+                manifest_fields(faster.replace(b",vehicle.units", bad), "live", 20)
+        with self.assertRaises(ValueError):
+            manifest_fields(faster.replace(b"|manager|most,", b"|most|most,"), "live", 20)
         for bad in (b"", b"12:read,29:read", b"12:read+control"):
             with self.assertRaises(ValueError):
                 manifest_fields(engine.replace(b"12:read", bad), "live", 19)
