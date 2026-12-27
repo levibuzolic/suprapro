@@ -322,6 +322,12 @@ public:
     }
     void cancel() { stopped.store(true); }
 
+    // While Manager owns engine diagnostics, continue processing only the
+    // independent Vehicle service. No tunnel request or local lease here.
+    void serviceTyres() {
+        if(drain()==Diag::kOk) pollTyres();
+    }
+
     Reading read(const scalar &r) {
         if(instrument(r.channel)!=&r && auxiliaryInstrument(r.channel)!=&r) return error(Diag::kMalformed);
         return request(r);
@@ -388,19 +394,19 @@ private:
         return reading;
     }
 
-    Reading transact(const scalar &r,Batch *batch) {
-        if(stopped.load()) return error(Diag::kCancelled);
-        if(fd<0) return error(Diag::kNoChannel);
+    Diag::Status drain() {
+        if(stopped.load()) return Diag::kCancelled;
+        if(fd<0) return Diag::kNoChannel;
         uint8_t wire[NBT_MOST_WIRE_RECORD_MAX+1];
         // Reports have no request number. Never consume one queued before
         // this request as its response. Bound the drain under sustained load.
         for(unsigned i=0;;++i) {
-            if(stopped.load()) return error(Diag::kCancelled);
-            if(i==128) return error(Diag::kBusy);
+            if(stopped.load()) return Diag::kCancelled;
+            if(i==128) return Diag::kBusy;
             ssize_t n=recv(fd,wire,sizeof wire,MSG_DONTWAIT);
             if(n<0 && (errno==EAGAIN || errno==EWOULDBLOCK)) break;
             if(n<0 && errno==EINTR) continue;
-            if(n<=0) return error(Diag::kNoChannel);
+            if(n<=0) return Diag::kNoChannel;
             const int type=nbt_most_wire_type(wire,n);
             if(type==NBT_MOST_WIRE_MESSAGE) {
                 nbt_most_wire_message queued;
@@ -411,6 +417,13 @@ private:
             } else if(type==NBT_MOST_WIRE_REGISTRY) registry(wire,n);
             else if(type==NBT_MOST_WIRE_STATE) linkLost(wire,n);
         }
+        return Diag::kOk;
+    }
+
+    Reading transact(const scalar &r,Batch *batch) {
+        const auto status=drain();
+        if(status!=Diag::kOk) return error(status);
+        uint8_t wire[NBT_MOST_WIRE_RECORD_MAX+1];
         uint8_t uds[7]={0x22,uint8_t(r.id>>8),uint8_t(r.id)};
         unsigned size=3;
         if(batch) {

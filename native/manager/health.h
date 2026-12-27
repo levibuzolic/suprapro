@@ -1,5 +1,5 @@
 #pragma once
-#include "telemetry.h"
+#include "manager_reader.h"
 #include "tyres.h"
 #include "feeds.h"
 #include "live_options.h"
@@ -65,6 +65,7 @@ struct HealthRow {
 };
 
 struct Health {
+    ManagerPath manager;
     uint64_t start=0,pageSince=0,pageMs[LivePages]={},wheelMask=0;
     LivePage page=OverviewPage;
     HealthRow row[CHANNELS]={};
@@ -136,6 +137,7 @@ struct Health {
         auto metric=[&](const char *key,uint64_t count) {
             fprintf(f,"metric\t%s\t%llu\n",key,(unsigned long long)count);
         };
+        manager.write(metric);
         metric("elapsed_ms",now-start); metric("ended",ended);
         metric("worker_started",worker); metric("car_data_open",cds);
         metric("signals.lost",trips); metric("signals.recovered",recovered);

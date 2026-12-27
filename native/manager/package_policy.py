@@ -45,6 +45,9 @@ def validate(fields, kind, sequence):
                                     ",sub:05.00.C1F,sub:05.00.C01,sub:05.00.C02,sub:05.00.C09")
     if kind == "live" and int(sequence) >= 14:
         expected["bridge-cds"] += ",driving.clutchPedal,driving.gear"
+    if kind == "live" and int(sequence) >= 19:
+        expected["bridge-uses"] += ",diag"
+        expected["bridge-diag"] = "12:read"
     if grants != expected:
         raise ValueError(f"Unexpected {kind} permissions")
     return profile
@@ -87,6 +90,8 @@ def manifest_fields(manifest, kind, sequence):
         wanted = [s + ",cooling,fuel" if s.startswith("first|") else s for s in wanted] + DETAIL_SETTINGS
     if kind == "live" and int(sequence) >= 17:
         wanted = wanted + ["reports|Health reports|local|local,off"]
+    if kind == "live" and int(sequence) >= 19:
+        wanted = wanted + ["transport|Engine connection|most|most,fallback,manager"]
     if settings != wanted:
         raise ValueError("Unexpected app settings")
     profile = validate(fields, kind, sequence)

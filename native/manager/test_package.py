@@ -80,6 +80,18 @@ class PackageTest(unittest.TestCase):
         manifest_fields(health + b"setting=reports|Health reports|local|local,off\n", "live", 17)
         with self.assertRaises(ValueError):
             manifest_fields(health, "live", 17)
+        route = health.replace(b"build-17", b"build-18").replace(b"sequence=17", b"sequence=18")
+        route += b"setting=reports|Health reports|local|local,off\n"
+        manifest_fields(route, "live", 18)
+        engine = route.replace(b"build-18", b"build-19").replace(b"sequence=18", b"sequence=19")
+        engine = engine.replace(b"most,car-data", b"most,car-data,diag")
+        engine += b"bridge-diag=12:read\nsetting=transport|Engine connection|most|most,fallback,manager\n"
+        manifest_fields(engine, "live", 19)
+        for bad in (b"", b"12:read,29:read", b"12:read+control"):
+            with self.assertRaises(ValueError):
+                manifest_fields(engine.replace(b"12:read", bad), "live", 19)
+        with self.assertRaises(ValueError):
+            manifest_fields(engine.replace(b"|most|most,", b"|fallback|most,"), "live", 19)
         for wrong in (b"standard|standard", b"extended|standard,extended"):
             with self.assertRaises(ValueError):
                 manifest_fields(detail.replace(b"standard|standard,extended", wrong), "live", 16)

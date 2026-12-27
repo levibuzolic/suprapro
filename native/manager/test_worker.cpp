@@ -1,6 +1,7 @@
 // Host only. Exercise Live's real worker, gateway lease and page changes
 // through a synthetic local Manager socket. No car data, keys or hardware.
 #include "live.h"
+#include "nbt/diag_wire.h"
 #include <cassert>
 #include <cstdio>
 #include <cstdlib>
@@ -30,9 +31,9 @@ struct Manager {
     ~Manager() { close(peer); close(6); }
 
     // Each request must be either a single engine read or the exact triplet.
-    void next() {
+    void next(int wait=1500) {
         pollfd pending={peer,POLLIN,0};
-        assert(poll(&pending,1,1500)==1);
+        assert(poll(&pending,1,wait)==1);
         uint8_t wire[128];
         ssize_t n=recv(peer,wire,sizeof wire,0);
         nbt_most_wire_message msg={};
@@ -171,12 +172,128 @@ static void manual() {
     }
 }
 
+static void routing() {
+    ManagerPath path;
+    assert(!path.active());
+    path.mode=EngineConnection::Fallback;
+    for(int i=0;i<10;++i) assert(!path.coreResult(Diag::kTimeout));
+    path.available=true;
+    for(int i=0;i<4;++i) assert(!path.coreResult(Diag::kTimeout));
+    assert(!path.coreResult(Diag::kOk)); // includes inner negative replies
+    for(int i=0;i<4;++i) {
+        assert(!path.coreResult(Diag::kBusy));
+        assert(!path.coreResult(Diag::kNoRoute));
+    }
+    assert(path.coreResult(Diag::kTimeout) && path.active());
+    assert(!path.coreResult(Diag::kOk) && path.active());
+    assert(!setenv("NBT_SETTING_TRANSPORT","unexpected",1));
+    assert(LiveOptions::load().transport==EngineConnection::Most);
+}
+
+enum class Scenario { ManagerOnly, Unroutable, NoChannel, Disconnected };
+
+static void managed(Scenario scenario) {
+    bool fallback=scenario!=Scenario::ManagerOnly;
+    assert(!setenv("NBT_SETTING_TRANSPORT",fallback?"fallback":"manager",1));
+    assert(!setenv("NBT_DIAG_FD","10",1));
+    Manager host;
+    int pair[2];
+    assert(!socketpair(AF_UNIX,SOCK_DGRAM,0,pair));
+    int peer=pair[1]==10?dup(pair[1]):pair[1];
+    assert(peer>=0 && dup2(pair[0],10)==10);
+    if(pair[0]!=10) close(pair[0]);
+    uint8_t wire[128];
+    {
+        if(scenario==Scenario::NoChannel) unsetenv("NBT_MOST_FD");
+        if(scenario==Scenario::ManagerOnly) {
+            const nbt_most_wire_entry gateway={0x5000,0x0500};
+            long n=nbt_most_wire_encode_registry(&gateway,1,wire,sizeof wire);
+            assert(n>0 && send(host.peer,wire,n,0)==n);
+        }
+        Live app;
+        app.start();
+        if(scenario==Scenario::Disconnected) {
+            host.next();
+            assert(send(host.peer,wire,0,0)==0);
+        }
+        if(scenario==Scenario::Unroutable) {
+            for(int i=0;i<5;++i) {
+                host.next(3500); // no-route backoff on each core sample
+                assert(!host.grouped && !detail(host.did));
+                pollfd p={peer,POLLIN,0};
+                assert(!poll(&p,1,0));
+                nbt_most_wire_result result={host.request,NBT_MOST_NO_DESTINATION};
+                long n=nbt_most_wire_encode_result(&result,wire,sizeof wire);
+                assert(n>0 && send(host.peer,wire,n,0)==n);
+            }
+        }
+
+        // Manager owns the lease throughout the SDK leg. Capturing it here
+        // catches nested reserve_gateway() calls by the real worker.
+        int lock=-1;
+        unsigned count=0;
+        auto next=[&]() {
+            pollfd pending={peer,POLLIN,0};
+            assert(poll(&pending,1,3500)==1);
+            if(lock<0) { lock=reserve_gateway(); assert(lock>=0); }
+            if(!count && scenario==Scenario::ManagerOnly) {
+                // A separate Vehicle service remains available. Reject both
+                // gateway Gets as an older Manager would, without touching DME.
+                for(auto f:{Tyres::Pressure,Tyres::Temperature}) {
+                    ssize_t n=recv(host.peer,wire,sizeof wire,MSG_DONTWAIT);
+                    nbt_most_wire_message get={};
+                    assert(n==24 && !nbt_most_wire_decode_message(wire,n,&get));
+                    assert(get.dst==0x5000 && get.fblock==5 && !get.inst && get.fkt==f);
+                    assert(get.op==1 && !get.length);
+                    const nbt_most_wire_result denied={get.request,NBT_MOST_NO_DESTINATION};
+                    n=nbt_most_wire_encode_result(&denied,wire,sizeof wire);
+                    assert(n>0 && send(host.peer,wire,n,0)==n);
+                }
+            }
+            pollfd direct={host.peer,POLLIN,0};
+            assert(!poll(&direct,1,0));
+            ssize_t n=recv(peer,wire,sizeof wire,0);
+            nbt_diag_request req;
+            assert(n==9 && !nbt_diag_request_decode(wire,n,&req));
+            assert(req.id==++count && req.ecu==0x12 && req.size==3 && req.uds[0]==0x22);
+            return req;
+        };
+        unsigned seen=0;
+        do {
+            auto req=next();
+            if(scenario==Scenario::NoChannel || scenario==Scenario::Disconnected) break;
+            unsigned id=unsigned(req.uds[1])<<8|req.uds[2];
+            const unsigned extra=detail(id);
+            assert(req.timeout_ms==(extra?500:2000));
+            assert(!extra || (count>3 && (extra&0xf)));
+            seen|=extra;
+            if(count==3) app.turn(CoolingPage-OverviewPage);
+            const scalar *s=nullptr;
+            for(const auto &r:channels) if(r.target==0x12 && r.id==id) { s=&r; break; }
+            assert(s && s->bytes<=13);
+            uint8_t reply[16]={0x62,req.uds[1],req.uds[2],0x0f,0xa0};
+            if(s->bytes==1) reply[3]=100;
+            int n=nbt_diag_reply_encode(0x12,req.id,NBT_DIAG_OK,
+                count%2?NBT_DIAG_VIA_HSFZ:NBT_DIAG_VIA_MOST,reply,3+s->bytes,wire,sizeof wire);
+            assert(n>0 && send(peer,wire,n,0)==n);
+        } while(seen!=0x0f);
+        if(seen) next(); // destructor cancels this request without waiting for a reply
+        close(lock);
+    }
+    close(10);
+    close(peer);
+    unsetenv("NBT_SETTING_TRANSPORT");
+    unsetenv("NBT_DIAG_FD");
+}
+
 int main(int argc,char **argv) {
     assert(argc==2 && argv[1][0]=='/');
     assert(setenv("NBT_DATA_DIR",argv[1],1)==0);
     unsetenv("NBT_SETTING_REPORTS");
     alarm(20);
     unsetenv("NBT_CDS_DIR");
+    unsetenv("NBT_SETTING_TRANSPORT");
+    unsetenv("NBT_DIAG_FD");
     unsetenv("NBT_SETTING_FIRST");
     unsetenv("NBT_SETTING_REQUESTS");
     {
@@ -190,7 +307,14 @@ int main(int argc,char **argv) {
     assert(access(path,F_OK)==-1 && errno==ENOENT);
     unsetenv("NBT_SETTING_REQUESTS");
     unsetenv("NBT_SETTING_REPORTS");
+    routing();
+    managed(Scenario::ManagerOnly);
+    managed(Scenario::NoChannel);
+    managed(Scenario::Disconnected);
+    alarm(20);
+    managed(Scenario::Unroutable);
+    alarm(20);
     automatic();
     manual();
-    puts("Passed Live worker auto grouping, rejection fallback, single mode and page-gated detail reads");
+    puts("Passed Manager reads, direct MOST handoff, Live worker auto grouping, rejection fallback, single mode and page-gated detail reads");
 }

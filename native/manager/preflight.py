@@ -31,7 +31,7 @@ def main():
         if fields["sha256"] != hashlib.sha256(payload.read_bytes()).hexdigest():
             raise ValueError("Payload changed during packaging")
         print("Checked", fields["app"], fields["version"], fields["bridge-uses"],
-              fields.get("bridge-most", ""), "without signing")
+              fields.get("bridge-most", ""), fields.get("bridge-diag", ""), "without signing")
         raise Checked
 
     sys.path.insert(0, str(Path(tool).parent))

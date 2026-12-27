@@ -10,7 +10,7 @@
 | Compatibility family | `suprapro-evo-1` | `suprapro-live-evo-1` |
 | Payload | Runner module | Standalone QNX executable |
 | Data | Simulated drive, eight layouts | Eleven dashboards, eleven core readings, nine extra engine identifiers on demand |
-| Bridge | Display, runner, controller | Display, controller, restricted MOST, seven read-only iDrive feeds |
+| Bridge | Display, runner, controller | Display, controller, restricted MOST, seven read-only iDrive feeds, engine read access |
 
 Both use [Manager’s app bridge](https://github.com/NBTFoundry/manager/blob/v0.43.0/docs/app-bridge.md). The default build produces the demo. Pass `--live` for SupraPro. Build 8 renamed SupraPro Live to SupraPro and the simulation to SupraPro Demo. The existing IDs stay unchanged for upgrades. Each app has its own update sequence. Neither replaces the original SupraLink plugin.
 
@@ -46,7 +46,7 @@ Keep the RSA-3072 private key outside the checkout at `~/.local/share/SupraPro/s
 # For an existing key, skip generation and run only the desired package command.
 # Examples for a new installation. Increase the sequence for each update.
 ./tools/package-manager.sh 17
-./tools/package-manager.sh --live 18
+./tools/package-manager.sh --live 19
 ```
 
 The command rebuilds, checks the gallery, runs the [0.43.0 packager](https://github.com/NBTFoundry/manager/blob/v0.43.0/tools/package.py), and verifies the signature, manifest, digests, exact executable and presentation assets. It prints the package SHA-256 and the first 16 hex digits of the public key fingerprint. Only `SupraPro.pem` (public) and `SupraPro-demo-<sequence>.nbt` belong in `build/manager/transfer-<sequence>/`. A rebuild can produce a new digest because each package has a fresh package ID.
@@ -55,12 +55,12 @@ The command rebuilds, checks the gallery, runs the [0.43.0 packager](https://git
 
 ```sh
 ./tools/package-manager.sh --check 17
-./tools/package-manager.sh --check --live 18
+./tools/package-manager.sh --check --live 19
 ```
 
 Both checks run the host tests, compare the gallery and build the ARM payload. The pinned packager assembles the assets and manifest in a temporary directory. The check examines the signature request and stops before signing. No developer key is needed and no transfer folder is created. Use `python3 -B native/manager/test_package.py` for just the identity, permission and inventory tests.
 
-Both apps use one SupraPro icon. `./tools/package-manager.sh --live 18` signs SupraPro version `build-18` with the local developer key and verifies the signed package. It writes `build/manager/transfer-live-18/SupraPro-18.nbt` and the public PEM. Check the exact app name, signer and permissions before any transfer. Packaging has no vehicle access.
+Both apps use one SupraPro icon. `./tools/package-manager.sh --live 19` signs SupraPro version `build-19` with the local developer key and verifies the signed package. It writes `build/manager/transfer-live-19/SupraPro-19.nbt` and the public PEM. Check the exact app name, signer and permissions before any transfer. Packaging has no vehicle access.
 
 ## Parked tests
 
@@ -78,7 +78,7 @@ The [descriptor](../native/manager/live.args) retains the app ID `suprapro-live`
 
 Build 10 expands the read-only [car-data bridge](https://github.com/NBTFoundry/manager/blob/v0.43.0/docs/app-bridge.md#6-car-data-capability-car-data-bridge-16) from the accelerator in build 9 to [five iDrive feeds](telemetry-sources.md). Dashboards prefer accelerator and RPM events for 250 ms and road speed for 1,250 ms, then use fresh engine samples if available. Brake contact expires after one second and only indicates on or off. Build 13 also listens for four factory tyre reports through MOST. No additional engine requests are made.
 
-Feeds counts valid events seen by the display, so events between frames can be missed. Age starts when the app observes a new sequence. Held values remain visible for comparison on Feeds only. The first acceleration event may be cached and is ignored. The five-second G trail requires two valid axes and clears on gaps over 250 ms. Trace retains eight seconds of observations, including gaps. Changing pages keeps both histories running. **Signals and Session describe MOST only.**
+Feeds counts valid events seen by the display, so events between frames can be missed. Age starts when the app observes a new sequence. Held values remain visible for comparison on Feeds only. The first acceleration event may be cached and is ignored. The five-second G trail requires two valid axes and clears on gaps over 250 ms. Trace retains eight seconds of observations, including gaps. Changing pages keeps both histories running. Signals and Session describe diagnostic reads. The separate car-data events are counted on Feeds.
 
 The [reader](../native/manager/most_reader.h) reuses SupraLink’s [tunnel framing](../native/telemetry/most_proto.c) and [scalar decoders](../native/telemetry/dashboard.h). Normal polling uses eleven core DME identifiers, service `0x22` and ECU `0x12`. It acquires the same cooperative diagnostic lease as stock around each request. Use Back to exit fully before opening another dashboard. Health checks never start the reader. The live app never substitutes simulated data for missing signals.
 
@@ -91,6 +91,12 @@ Since build 3, the reader accepts outer routing and padding variations while che
 Run the [parked checklist](parked-test.md) with ignition on. A temporary MOST communication loss invalidates wheel data but retains the registered source for the next link-up. A detach forgets the source. Check the Tyres header and all four rows before and after any natural interruption. Do not force a restart.
 
 A busy gateway yields for 300 ms and preserves samples only until their normal expiry. Timeouts back off the affected identifier for five seconds without an extra two-second global pause. Channel errors allow two retries at least two seconds apart. Access refusal or cancellation still stops the engine worker immediately. If the Manager descriptor remains closed, exit and relaunch the app.
+
+### Build 19 engine connection
+
+**Engine connection** defaults to direct MOST. Fallback hands engine reads to Manager if the direct channel is lost or after five unsuccessful core single requests with timeouts or routing failures. An engine rejection proves a reply arrived. The app never holds its direct diagnostic lease during a [Manager diagnostics request](https://github.com/NBTFoundry/manager/blob/v0.43.0/docs/diag-bridge.md). Manager owns that lease and chooses Ethernet or MOST. The switch lasts until exit. Select Manager to exercise this path immediately during the [parked comparison](parked-test.md).
+
+The new signed grant is `12:read`. SupraPro sends only service `22` for existing engine identifiers through this channel. Manager mode uses singles and disables the DSC travel test. Tyres continue through the independent Vehicle MOST route. No Ethernet wheel reads, ignition commands or keep-awake requests are added. The grant is required at install time even when direct MOST is selected.
 
 ### Build 18 tyre discovery
 

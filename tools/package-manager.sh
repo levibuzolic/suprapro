@@ -13,8 +13,8 @@ if [[ $# != 1 || ! $1 =~ ^[1-9][0-9]*$ ]]; then
     exit 2
 fi
 seq=$1
-if [[ $kind == live && $seq -lt 17 ]]; then
-    echo "SupraPro with health reports requires build sequence 17 or later." >&2
+if [[ $kind == live && $seq -lt 19 ]]; then
+    echo "SupraPro with optional Manager engine reads requires build sequence 19 or later." >&2
     exit 2
 fi
 python3 -B native/manager/test_package.py

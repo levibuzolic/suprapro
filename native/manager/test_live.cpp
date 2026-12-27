@@ -199,6 +199,17 @@ int main() {
     assert(setenv("NBT_DIAG_FD","10",1)==0);
     Diag diag;
     assert(diag.init());
+    const scalar copy=*instrument(RPM);
+    assert(readInstrument(diag,copy).status==Diag::kMalformed);
+    // A truncated overlong response must never look like a 13-byte pump report.
+    {
+        const auto &r=*auxiliaryInstrument(TURBO_PUMP_ACTUAL);
+        uint8_t wire[64],reply[18]={0x62,uint8_t(r.id>>8),uint8_t(r.id)};
+        int n=nbt_diag_reply_encode(0x12,++sequence,0,NBT_DIAG_VIA_MOST,reply,sizeof reply,wire,sizeof wire);
+        assert(n>0 && send(peer,wire,n,0)==n);
+        assert(readInstrument(diag,r).issue==Issue::BadLength);
+        assert(diag.last_via()==Diag::kViaMost && recv(peer,wire,sizeof wire,0)==9);
+    }
     assert(!instrument(BRAKE) && !instrument(FL_P) && !instrument(CYL1));
     Schedule schedule;
     Telemetry data;
@@ -413,7 +424,7 @@ int main() {
     }
     assert(!exchange(diag,RPM,112,4).valid && !exchange(diag,RPM,112,6).valid);
     assert(!exchange(diag,BOOST,25600,0,0,true).valid);
-    assert(!exchange(diag,BOOST,25600,0,0,false,true).valid);
+    assert(exchange(diag,BOOST,25600,0,0,false,true).negativeCode==0x31);
     assert(!exchange(diag,RPM,65535).valid && !exchange(diag,TRANS,255).valid);
     assert(!exchange(diag,PEDAL,4001).valid);
     assert(!data.view(999).s.valid);

@@ -120,23 +120,6 @@ struct Schedule {
     }
 };
 
-// Diag::read strips the echoed identifier and can truncate an oversized
-// payload. Check the full positive response before using SupraLink's decoder.
-inline Reading readInstrument(Diag &diag,const scalar &r) {
-    Reading result={Diag::kMalformed,0,false};
-    if(instrument(r.channel)!=&r) return result;
-    const uint8_t uds[]={0x22,uint8_t(r.id>>8),uint8_t(r.id)};
-    uint8_t reply[16];
-    size_t n=0;
-    result.status=diag.request(r.target,uds,sizeof uds,reply,sizeof reply,&n);
-    if(result.status==Diag::kOk && n>=3) {
-        if(reply[0]==0x62 && reply[1]==uds[1] && reply[2]==uds[2])
-            return decodeScalar(r,reply+3,n-3);
-        if(reply[0]==0x7f && reply[1]==0x22) result.issue=Issue::Rejected;
-    }
-    return result;
-}
-
 struct Diagnostics {
     uint8_t nrc[CHANNELS]={};
     Issue issue[CHANNELS]={};

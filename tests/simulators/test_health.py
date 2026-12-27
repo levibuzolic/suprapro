@@ -31,6 +31,16 @@ def fixture(*rows):
 
 
 class HealthTest(unittest.TestCase):
+    def test_engine_transport(self):
+        metrics = {"ended": 1, "diag.fallback_enabled": 1, "diag.available": 1}
+        self.assertIn("did not activate", " ".join(health.hints(metrics, {})))
+        metrics.update({"diag.switched": 1, "diag.requests": 5, "diag.gateway": 2})
+        self.assertIn("no valid engine", " ".join(health.hints(metrics, {})))
+        metrics["diag.valid_most"] = 1
+        self.assertIn("still unconfirmed", " ".join(health.hints(metrics, {})))
+        metrics["diag.valid_gateway"] = 1
+        self.assertIn("Ethernet gateway", " ".join(health.hints(metrics, {})))
+
     def test_vehicle_discovery(self):
         for key, message in (("missing", "Vehicle absent"), ("other_instance", "Another Vehicle"),
                              ("unusable", "no usable address")):

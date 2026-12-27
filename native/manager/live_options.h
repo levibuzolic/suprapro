@@ -27,7 +27,10 @@ struct Navigation {
     }
 };
 
+enum class EngineConnection { Most, Fallback, Manager };
+
 struct LiveOptions {
+    EngineConnection transport=EngineConnection::Most;
     sport::Settings units;
     LivePage first=OverviewPage;
     bool overviewTyres=false,advanced=false,grouped=true,reports=true;
@@ -43,7 +46,9 @@ struct LiveOptions {
         LiveOptions o;
         o.reports=!selected("NBT_SETTING_REPORTS","off");
         o.advanced=selected("NBT_SETTING_DIAGNOSTICS","extended");
-        o.grouped=!selected("NBT_SETTING_REQUESTS","single");
+        if(selected("NBT_SETTING_TRANSPORT","fallback")) o.transport=EngineConnection::Fallback;
+        if(selected("NBT_SETTING_TRANSPORT","manager")) o.transport=EngineConnection::Manager;
+        o.grouped=o.transport!=EngineConnection::Manager && !selected("NBT_SETTING_REQUESTS","single");
         if(selected("NBT_SETTING_FIRST","cooling")) o.first=CoolingPage;
         if(selected("NBT_SETTING_FIRST","fuel")) o.first=FuelPage;
         if(selected("NBT_SETTING_TEMPERATURE","fahrenheit")) o.units.temperature=sport::Fahrenheit;

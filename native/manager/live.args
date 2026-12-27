@@ -7,7 +7,9 @@ suprapro-live-evo-1
 --bridge
 1.8
 --bridge-uses
-show,controller,most,car-data
+show,controller,most,car-data,diag
+--bridge-diag
+12:read
 --bridge-cds
 driving.acceleratorPedal,engine.RPMSpeed,driving.speedActual,driving.acceleration,driving.brakeContact,driving.clutchPedal,driving.gear
 --bridge-most
@@ -19,7 +21,7 @@ Display|1280 x 480
 --text
 Engine, cooling, intake, fuel, motion and tyres. Optional parked DSC brake test. Close other dashboards first.
 --text
-Local health reports save counts and timing. Turn for pages. Press for data. Back exits.
+Optional Manager engine reads. Local reports save counts and timing. Press for data. Back exits.
 --setting
 temperature|Temperature|celsius|celsius,fahrenheit
 --setting
@@ -42,3 +44,5 @@ requests|Engine requests|auto|auto,single
 diagnostics|Diagnostics|standard|standard,extended
 --setting
 reports|Health reports|local|local,off
+--setting
+transport|Engine connection|most|most,fallback,manager

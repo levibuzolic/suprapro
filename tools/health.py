@@ -128,6 +128,17 @@ def hints(m, sensors):
             yield f"Open {page.title()} for a parked check. No page time was recorded."
         elif any(not sensors.get(name, {}).get("attempts") for name in names):
             yield f"Coverage incomplete on {page.title()}. Wait there with engine signals fresh."
+    if m.get("diag.manager_only") or m.get("diag.fallback_enabled"):
+        if m.get("diag.available") == 0:
+            yield "Manager diagnostics unavailable. Check engine read access."
+        elif m.get("diag.fallback_enabled") and not m.get("diag.switched"):
+            yield "Fallback did not activate. Select Manager to test its route directly."
+        elif m.get("diag.valid_gateway"):
+            yield "Valid engine readings arrived over Manager’s Ethernet gateway."
+        elif m.get("diag.valid_most"):
+            yield "Manager returned valid engine data via MOST. Ethernet is still unconfirmed."
+        elif m.get("diag.requests"):
+            yield "Manager returned no valid engine samples. Compare gateway, MOST and no-route counts."
     if m.get("group.fallback"):
         yield "Grouped reads fell back to singles. Compare Session gaps with singles selected."
     if m.get("lease.busy"):
@@ -223,7 +234,7 @@ def render(report):
     yield ""
     ranked = sorted(total["misses"].items(), key=lambda p: -p[1])
     yield "Misses    " + (", ".join(f"{key} {n}" for key, n in ranked if n) or "none recorded")
-    for prefix in ("signals", "page", "group", "lease", "most", "tyres", "feed", "clutch", "gear", "afr"):
+    for prefix in ("signals", "page", "group", "lease", "most", "diag", "tyres", "feed", "clutch", "gear", "afr"):
         fields = [f"{k.split('.',1)[1]} {v}" for k, v in m.items()
                   if k.startswith(prefix + ".") and (prefix != "most" or v)]
         for i in range(0, len(fields), 4):

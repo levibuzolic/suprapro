@@ -207,6 +207,7 @@ inline bool drawLive(uint32_t *pixels,const View &view,LivePage page=OverviewPag
 class Live {
 #ifdef SUPRAPRO_MOST
     MostReader diag;
+    Diag manager;
     nbt::app::CarData cds;
 
     bool haveCds=false;
@@ -230,6 +231,13 @@ class Live {
     const char *fileState="Off";
 #ifdef SUPRAPRO_MOST
     ReportFile report;
+    void useManager() {
+        session.singles=true;
+        travel.stop();
+        travel.used=true;
+        travel.status="Requires direct MOST";
+        travel.reason[0]=0;
+    }
     // Only the polling thread writes during a launch. Take a short snapshot
     // under the display lock, then release it and the lease before file I/O.
     void checkpoint(bool ended) {
@@ -265,7 +273,8 @@ class Live {
             const scalar *extra=nullptr;
 #ifdef SUPRAPRO_MOST
             pthread_mutex_lock(&mutex);
-            testing=!stop && travel.ready(data,sent);
+            const bool managed=audit.manager.active();
+            testing=!stop && !managed && travel.ready(data,sent);
             if(!stop && !testing && allowDetail && (nav.page==CoolingPage || nav.page==FuelPage)
                && data.view(sent).fresh)
                 extra=aux.next(sent,nav.page==CoolingPage,nav.page==FuelPage);
@@ -275,17 +284,25 @@ class Live {
             const scalar *r=testing?nullptr:extra?extra:schedule.next(sent);
             if(testing || r) {
 #ifdef SUPRAPRO_MOST
-                // Same cooperative loopback lock as stock. Never read while another
-                // diagnostic client holds it. Release between individual samples.
-                int lease=reserve_gateway();
-                Reading reading={errno==EADDRINUSE?Diag::kBusy:Diag::kNoChannel,0,false};
-                if(lease>=0) {
-                    if(testing) reading=diag.readBrake();
-                    else if(extra || !options.grouped) reading=diag.read(*r);
-                    else reading=diag.readBatch(*r,batch);
-                    close(lease);
+                Reading reading;
+                auto route=Diag::kViaNone;
+                if(managed) {
+                    // Manager reserves the shared loopback lease. Wrapping the
+                    // SDK request in reserve_gateway() would block our own host.
+                    diag.serviceTyres();
+                    reading=readInstrument(manager,*r);
+                    route=manager.last_via();
+                } else {
+                    int lease=reserve_gateway();
+                    if(lease<0) reading={errno==EADDRINUSE?Diag::kBusy:Diag::kNoChannel};
+                    else {
+                        route=Diag::kViaMost;
+                        if(testing) reading=diag.readBrake();
+                        else if(extra || !options.grouped) reading=diag.read(*r);
+                        else reading=diag.readBatch(*r,batch);
+                        close(lease);
+                    }
                 }
-                auto route=lease>=0?Diag::kViaMost:Diag::kViaNone;
 #else
                 Reading reading=readInstrument(diag,*r);
                 auto route=diag.last_via();
@@ -295,10 +312,16 @@ class Live {
                 pthread_mutex_lock(&mutex);
 #ifdef SUPRAPRO_MOST
                 wheels=diag.tyres;
-                if(lease<0) {
+                if(managed) audit.manager.record(reading,route);
+                if(!managed && route==Diag::kViaNone) {
                     if(reading.status==Diag::kBusy) ++audit.busy;
                     else ++audit.leaseErrors;
                 } else if(!testing && reading.status!=Diag::kCancelled) {
+                    if(!managed && (reading.status==Diag::kNoChannel || (!extra && !batch.grouped)) &&
+                       audit.manager.coreResult(reading.status)) {
+                        useManager();
+                        schedule.channelFailures=0;
+                    }
                     if(batch.grouped) {
                         audit.fallback=batch.fallback;
                         if(!reading.valid) ++audit.misses;
@@ -362,6 +385,9 @@ public:
             stop=true;
             pthread_mutex_unlock(&mutex);
             diag.cancel();
+#ifdef SUPRAPRO_MOST
+            manager.cancel();
+#endif
             pthread_join(thread,nullptr);
         }
 #ifdef SUPRAPRO_MOST
@@ -376,12 +402,22 @@ public:
         audit.begin(now,nav.page,!options.grouped);
         session.singles=!options.grouped;
 #ifdef SUPRAPRO_MOST
+        audit.manager.mode=options.transport;
+        if(options.transport!=EngineConnection::Most) audit.manager.available=manager.init();
         haveCds=cds.init();
         audit.cds=haveCds;
         if(options.reports)
             fileState=report.init(getenv("NBT_DATA_DIR"),now)?"Waiting":"No data folder";
 #endif
-        if(!diag.init()) data.problem="No diagnostics channel";
+        bool ready=diag.init();
+#ifdef SUPRAPRO_MOST
+        if(!ready) audit.manager.coreResult(Diag::kNoChannel);
+        if(audit.manager.active()) {
+            useManager();
+            ready=audit.manager.available;
+        }
+#endif
+        if(!ready) data.problem="No diagnostics channel";
         else if(pthread_create(&thread,nullptr,worker,this)) data.problem="Worker unavailable";
         else running=true;
     }
@@ -403,7 +439,7 @@ public:
         if(nav.press()) {
             bool fallback=session.fallback;
             session=Session{};
-            session.singles=!options.grouped;
+            session.singles=!options.grouped || audit.manager.active();
             session.fallback=fallback;
         }
         audit.switchTo(nbt::app::monotonic_ms(),nav.page);

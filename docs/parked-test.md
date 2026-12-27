@@ -1,8 +1,15 @@
-# Build 18 parked checks
+# Build 19 parked checks
 
 Keep the parking brake applied, close other diagnostic dashboards and leave the engine off. No driving or gear changes are required. Stop on any battery warning. If iDrive is already awake with ignition off, optionally note the initial Signals count. Do the main checks with ignition on.
 
 Use **Overview** as the opening page, **Auto** for Engine requests and **Standard** for Diagnostics. If Manager consumes the first turn, follow the highlighted name. With **Health reports → Local**, no photos are needed for telemetry. Note any visual or controller problems separately. Keep any vehicle identifiers out of shared images.
+
+## Two launches for engine and tyre comparison
+
+1. In SupraPro settings select **Engine connection → Fallback** and **Engine requests → Single**. Launch and check Signals for 30 seconds, then Tyres for ten seconds. If direct MOST stays healthy, fallback may never activate. Leave with Back.
+2. Set **Engine connection → Manager**, relaunch under the same ignition conditions and repeat. Check Cooling and Fuel while readings are fresh. Verify Health shows a local save and exit with Back.
+3. Collect both reports before another launch. Compare `diag.switched`, `diag.valid_gateway`, `diag.valid_most`, engine gaps and the four tyre counts. Manager may choose MOST. Only valid gateway samples demonstrate decoded Ethernet data. Tyre readings use MOST on both launches.
+4. Restore **Engine connection → Most** and **Engine requests → Auto** for the remaining dashboard checks. The Session grouping fallback is independent of connection fallback.
 
 ## Tyre discovery
 

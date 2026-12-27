@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 umask 077
 seq=${1:-}
-[[ $seq =~ ^[1-9][0-9]{0,8}$ ]] && (( seq >= 17 )) || { echo 'Expected a sequence from 17 to 999999999' >&2; exit 2; }
+[[ $seq =~ ^[1-9][0-9]{0,8}$ ]] && (( seq >= 19 )) || { echo 'Expected a sequence from 19 to 999999999' >&2; exit 2; }
 [[ ! -e build/release ]] || { echo 'Release directory already exists' >&2; exit 1; }
 : "${SUPRAPRO_RELEASE_KEY:?Missing signing key path}"
 : "${SUPRAPRO_SIGNER_SHA256:?Missing expected public key fingerprint}"
