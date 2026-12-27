@@ -31,6 +31,17 @@ def fixture(*rows):
 
 
 class HealthTest(unittest.TestCase):
+    def test_vehicle_discovery(self):
+        for key, message in (("missing", "Vehicle absent"), ("other_instance", "Another Vehicle"),
+                             ("unusable", "no usable address")):
+            metrics = {"ended": 1, "most.vehicle_" + key: 1, "tyres.requested": 0}
+            self.assertIn(message, " ".join(health.hints(metrics, {})))
+        metrics = {"ended": 1, "most.vehicle_gateway": 1, "most.tyre_no_destination": 2}
+        self.assertIn("Manager 0.43", " ".join(health.hints(metrics, {})))
+        metrics = {"ended": 1, "most.vehicle_gateway": 1, "tyres.pressure": 2, "tyres.status": 0}
+        self.assertIn("without Units", " ".join(health.hints(metrics, {})))
+
+
     def test_reliability_and_active_interval(self):
         report = health.analyse(fixture(BASE, sensor("oil", attempts=1, valid=1),
                                         sensor("coolant"), "metric\tfuture.field\t42"))

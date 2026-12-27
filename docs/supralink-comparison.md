@@ -71,3 +71,19 @@ The [beta.9 page masks and scalar table](https://github.com/kchan438/supralink/b
 | Other pump probes | 3 | Target, actual and current definitions outside the standard cooling page mask |
 
 Start with session peaks for the temperatures already available. Then consider a dedicated cooling page and matched rail pressures on demand. Test grouped reads against individual reads before adding steady traffic. Keep optional probes outside the default polling loop.
+
+## Vehicle discovery
+
+SupraLink beta.9 [registers a controller](https://github.com/kchan438/supralink/blob/v0.1.0-beta.9/native/supralink/factory_tire_worker.c#L57-L96) and uses [target connection events](https://github.com/kchan438/supralink/blob/v0.1.0-beta.9/native/src/most/dsi_client.c#L312-L335). Its [wheel merge](https://github.com/kchan438/supralink/blob/v0.1.0-beta.9/native/supralink/factory_tires.h#L55-L99) keeps available Ethernet diagnostic fields and fills gaps from the factory service. The [Manager 0.43 tunnel](https://github.com/NBTFoundry/manager/blob/v0.43.0/src/most/service_tunnel.cpp#L137-L147) exposes a registry without those connection events. Automatic destination selection still requires a matching ring node on that host.
+
+In a synthetic registry containing only an off-ring Vehicle 05.00, build 17 skipped all requests. Build 18 keeps the ring path first and uses the [Manager 0.57.1 gateway exception](https://github.com/NBTFoundry/manager/blob/v0.57.1/src/most/gateway_get.cpp) for empty C02 and C09 Gets only. No destination is hardcoded. Replies must come from the selected source. The gateway exception excludes C1F and C01, so valid units and status must arrive independently. No new diagnostics or wake requests are issued.
+
+Run both in-memory tests after preparing the Manager build dependencies. The second checkout supplies host test code only.
+
+```sh
+./tools/test-tyre-route.sh
+git clone --depth 1 --branch v0.57.1 https://github.com/NBTFoundry/manager.git build/manager/latest
+MANAGER_SOURCE=build/manager/latest ./tools/test-tyre-route.sh
+```
+
+The 0.43 host refuses both gateway Gets and the app stops polling that route. The 0.57.1 host accepts both. Synthetic wheel values remain hidden until valid status and units arrive and subsequent measurements pass validation. This test does not establish the vehicle's registry contents or whether the factory service sends unsolicited metadata.

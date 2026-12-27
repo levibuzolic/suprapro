@@ -38,3 +38,9 @@ The [analyser](../tools/health.py) validates the version, record structure, timi
 ## Offline verification
 
 `./tools/build-manager.sh --live --check-gallery` runs the real polling worker with a synthetic Manager, verifies disabled reporting, file rotation, permissions and both files against the parser. `./tools/test-host.sh` checks malformed and incomplete inputs and diagnostic interpretations.
+
+## Vehicle discovery
+
+Build 18 classifies each decoded registry snapshot once. In priority order, the counters under `most.` are `vehicle_ring`, `vehicle_gateway`, `vehicle_unusable` (zero or broadcast), `vehicle_other_instance` and `vehicle_missing`. They count snapshots over a launch, so several categories can appear. No addresses are recorded. Zero registry updates means discovery was never observed. Older reports cannot distinguish these cases.
+
+Compare the selected routes with `most.tyre_no_destination`, `most.tyre_sent` and the four `tyres.` report counts. A gateway send can succeed while Units or Status never arrive. Counts include unusable replies. Even a decoded wheel reading may be cached by the car.

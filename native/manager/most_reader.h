@@ -56,6 +56,7 @@ private:
         int link=-1;
         unsigned transitions=0,states[NBT_MOST_LINK_UP+1]={};
         unsigned dropped=0,registries=0,routes=0,reports=0,errors=0;
+        unsigned ring=0,gateway=0,otherInstance=0,unusable=0,missing=0;
         unsigned ackTimeout=0,replyTimeout=0,noMatch=0,rejected=0,invalid=0,valid=0;
     } health;
     std::atomic<bool> stopped{false};
@@ -71,34 +72,62 @@ private:
     bool paused=false;
     uint64_t nextPoll=0;
     uint32_t tyreSequence=0;
+    bool gatewayBlocked=false;
+    uint32_t gatewayRequest[2]={};
+    const char *discovery="Waiting for registry";
+    static bool ring(uint16_t address) { return address>=0x100 && address<=0x4fff; }
+    bool gateway() const { return vehicle && !ring(vehicle); }
     void route(uint16_t address) {
         if(vehicle!=address) {
             ++health.routes;
+            gatewayBlocked=false;
+            gatewayRequest[0]=gatewayRequest[1]=0;
             tyres.clear();
         }
         vehicle=address;
-        tyres.route=paused?"Link down":vehicle?"Vehicle found":"No Vehicle route";
+        tyres.route=paused?"Link down":discovery;
     }
     void registry(const uint8_t *wire,size_t n) {
         nbt_most_wire_entry entries[NBT_MOST_WIRE_REGISTRY_MAX];
         long count=nbt_most_wire_decode_registry(wire,n,entries,NBT_MOST_WIRE_REGISTRY_MAX);
-        if(count>=0) ++health.registries;
+        if(count<0) {
+            discovery="Invalid registry";
+            route(0);
+            return;
+        }
+        ++health.registries;
+        uint16_t node=0,local=0;
+        bool other=false,exact=false;
         for(long i=0;i<count && i<long(NBT_MOST_WIRE_REGISTRY_MAX);++i) {
             const auto &e=entries[i];
-            if(e.key==0x0500 && e.address>=0x100 && e.address<=0x4fff) {
-                route(e.address);
-                return;
+            if(e.key!=0x0500) {
+                if((e.key>>8)==5) other=true;
+                continue;
             }
+            exact=true;
+            if(!e.address || e.address==0xffff) continue;
+            if(ring(e.address)) {
+                if(!node) node=e.address;
+            } else if(!local) local=e.address;
         }
-        route(0);
+        // Count registry outcomes only. Never persist addresses or guess an instance.
+        if(node) { ++health.ring; discovery="Vehicle found"; }
+        else if(local) { ++health.gateway; discovery="Gateway found"; }
+        else if(exact) { ++health.unusable; discovery="No usable address"; }
+        else if(other) { ++health.otherInstance; discovery="Other instance"; }
+        else { ++health.missing; discovery="Vehicle absent"; }
+        route(node?node:local);
+        if(!paused && gatewayBlocked) tyres.route="Gateway unavailable";
     }
     // Manager restricts functions. Keep the operation and empty body fixed here.
     void pollTyres() {
         const uint64_t now=nbt::app::monotonic_ms();
-        if(paused || !vehicle || now<nextPoll) return;
+        if(paused || !vehicle || gatewayBlocked || now<nextPoll) return;
         nextPoll=now+1000;
         const uint16_t ids[]={Tyres::Units,Tyres::Status,Tyres::Pressure,Tyres::Temperature};
         for(auto id:ids) {
+            // Manager's off-ring exception only permits these two empty Gets.
+            if(gateway() && id!=Tyres::Pressure && id!=Tyres::Temperature) continue;
             if(stopped.load()) return;
             nbt_most_wire_message get={};
             get.dst=vehicle;
@@ -108,6 +137,7 @@ private:
             get.request=0x80000000u | (++tyreSequence & 0x7fffffffu);
             uint8_t wire[32];
             const long n=nbt_most_wire_encode_message(NBT_MOST_WIRE_SEND,&get,wire,sizeof wire);
+            if(gateway()) gatewayRequest[id==Tyres::Temperature]=get.request;
             ++health.tyre.requests;
             if(n<=0 || send(fd,wire,n,MSG_DONTWAIT)!=n) {
                 ++health.tyre.localError;
@@ -128,8 +158,15 @@ private:
         if(result.code==NBT_MOST_SENT) ++tyres.handedOff;
         else ++tyres.failed;
         if(!paused && vehicle) {
+            if(gateway()) {
+                if(result.request!=gatewayRequest[0] && result.request!=gatewayRequest[1]) return false;
+                // Older hosts reject off-ring sends. Stop until the route changes.
+                if(result.code==NBT_MOST_NO_DESTINATION || result.code==NBT_MOST_NOT_ALLOWED)
+                    gatewayBlocked=true;
+                if(gatewayBlocked) { tyres.route="Gateway unavailable"; return false; }
+            }
             switch(result.code) {
-            case NBT_MOST_SENT: tyres.route="Sent"; break;
+            case NBT_MOST_SENT: tyres.route=gateway()?"Gateway sent":"Sent"; break;
             case NBT_MOST_BUSY: tyres.route="Busy"; break;
             case NBT_MOST_NOT_ALLOWED: tyres.route="Refused"; break;
             case NBT_MOST_NO_DESTINATION: tyres.route="No destination"; break;
@@ -169,7 +206,7 @@ private:
         }
         paused=state.link!=NBT_MOST_LINK_UP;
         if(!paused) {
-            tyres.route=vehicle?"Vehicle found":"Waiting for registry";
+            tyres.route=gatewayBlocked?"Gateway unavailable":discovery;
             return false;
         }
         tyres.route="Link down";
@@ -177,7 +214,10 @@ private:
         // Forget measurements on every interruption, but retain the source
         // through COMM_LOST so UP can resume without a new registry.
         tyres.clear();
-        if(state.link!=NBT_MOST_LINK_COMM_LOST) route(0);
+        if(state.link!=NBT_MOST_LINK_COMM_LOST) {
+            discovery="Waiting for registry";
+            route(0);
+        }
         return true;
     }
 
@@ -256,6 +296,11 @@ public:
         metric("link_comm_lost",health.states[NBT_MOST_LINK_COMM_LOST]);
         metric("host_dropped",health.dropped);
         metric("registry_updates",health.registries);
+        metric("vehicle_ring",health.ring);
+        metric("vehicle_gateway",health.gateway);
+        metric("vehicle_other_instance",health.otherInstance);
+        metric("vehicle_unusable",health.unusable);
+        metric("vehicle_missing",health.missing);
         metric("tyre_route_changes",health.routes);
         metric("tyre_other_source",tyres.otherSource);
         metric("tyre_reports",health.reports);

@@ -142,15 +142,29 @@ def hints(m, sensors):
         yield "Engine send acknowledgement missing. Check Manager transport first."
     if m.get("most.engine_reply_timeout"):
         yield "Engine reply timeout. Check Signals after the MOST connection settles."
-    if m.get("most.tyre_not_allowed") or m.get("most.tyre_no_destination"):
+    if m.get("most.vehicle_gateway") and m.get("most.tyre_no_destination"):
+        yield "Vehicle gateway listed but a destination was refused. Manager 0.43 lacks gateway tyre Gets."
+    elif m.get("most.tyre_not_allowed") or m.get("most.tyre_no_destination"):
         yield "Review tyre permissions and the Vehicle route on Tyres."
     if m.get("tyres.other_source") or m.get("most.tyre_other_source"):
         yield "Tyre traffic from another source was ignored. Check the registered Vehicle address."
     sent = m.get("tyres.sent", m.get("most.tyre_sent"))
     if m.get("tyres.requested", m.get("most.tyre_requests")) == 0:
-        yield "No tyre requests. Check the Vehicle route on Tyres while engine data is fresh."
+        if m.get("most.registry_updates") == 0:
+            yield "No tyre requests. No MOST registry received."
+        elif m.get("most.vehicle_unusable"):
+            yield "No tyre requests. Vehicle 05.00 listed with no usable address."
+        elif m.get("most.vehicle_other_instance"):
+            yield "No tyre requests. Another Vehicle instance was listed without 05.00."
+        elif m.get("most.vehicle_missing"):
+            yield "No tyre requests. Vehicle absent from a MOST registry snapshot."
+        else:
+            yield "No tyre requests. Check the Vehicle route on Tyres while engine data is fresh."
     elif sent and all(m.get("tyres." + key) == 0 for key in WHEELS):
         yield "Tyre sends recorded with zero reports. Check Tyres after Signals recovers."
+    elif (m.get("most.vehicle_gateway") and (m.get("tyres.pressure") or m.get("tyres.temperature"))
+          and (m.get("tyres.units") == 0 or m.get("tyres.status") == 0)):
+        yield "Wheel reports received without Units or Status. Gateway Gets cannot request this metadata."
     elif m.get("tyres.wheels_seen", 8) < 8:
         yield "Wheel data incomplete. Compare Units, Status, Pressure and Temperature on Tyres."
     if m.get("afr.out_of_range"):

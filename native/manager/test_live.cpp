@@ -307,6 +307,11 @@ int main() {
     const uint8_t status[]={0,0,0x20,0,0};
     const uint8_t pressure[]={1,86,1,84,1,94,1,92};
     const uint8_t temp[]={0,72,0,74,0,81,0,84};
+    Tyres blocked;
+    blocked.route="Gateway unavailable";
+    blocked.requested=blocked.failed=2;
+    blocked.apply(driving.s);
+    capture("live-tyres-gateway.bgra",driving,TyresPage,Settings(),Session(),feeds,trace,TravelTest(),blocked);
     tyres.route="Sent";
     tyres.requested=tyres.handedOff=32;
     tyres.observe(7300,Tyres::Units,units,sizeof units);

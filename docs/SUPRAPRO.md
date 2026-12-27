@@ -46,7 +46,7 @@ Keep the RSA-3072 private key outside the checkout at `~/.local/share/SupraPro/s
 # For an existing key, skip generation and run only the desired package command.
 # Examples for a new installation. Increase the sequence for each update.
 ./tools/package-manager.sh 17
-./tools/package-manager.sh --live 17
+./tools/package-manager.sh --live 18
 ```
 
 The command rebuilds, checks the gallery, runs the [0.43.0 packager](https://github.com/NBTFoundry/manager/blob/v0.43.0/tools/package.py), and verifies the signature, manifest, digests, exact executable and presentation assets. It prints the package SHA-256 and the first 16 hex digits of the public key fingerprint. Only `SupraPro.pem` (public) and `SupraPro-demo-<sequence>.nbt` belong in `build/manager/transfer-<sequence>/`. A rebuild can produce a new digest because each package has a fresh package ID.
@@ -55,12 +55,12 @@ The command rebuilds, checks the gallery, runs the [0.43.0 packager](https://git
 
 ```sh
 ./tools/package-manager.sh --check 17
-./tools/package-manager.sh --check --live 17
+./tools/package-manager.sh --check --live 18
 ```
 
 Both checks run the host tests, compare the gallery and build the ARM payload. The pinned packager assembles the assets and manifest in a temporary directory. The check examines the signature request and stops before signing. No developer key is needed and no transfer folder is created. Use `python3 -B native/manager/test_package.py` for just the identity, permission and inventory tests.
 
-Both apps use one SupraPro icon. `./tools/package-manager.sh --live 17` signs SupraPro version `build-17` with the local developer key and verifies the signed package. It writes `build/manager/transfer-live-17/SupraPro-17.nbt` and the public PEM. Check the exact app name, signer and permissions before any transfer. Packaging has no vehicle access.
+Both apps use one SupraPro icon. `./tools/package-manager.sh --live 18` signs SupraPro version `build-18` with the local developer key and verifies the signed package. It writes `build/manager/transfer-live-18/SupraPro-18.nbt` and the public PEM. Check the exact app name, signer and permissions before any transfer. Packaging has no vehicle access.
 
 ## Parked tests
 
@@ -91,6 +91,10 @@ Since build 3, the reader accepts outer routing and padding variations while che
 Run the [parked checklist](parked-test.md) with ignition on. A temporary MOST communication loss invalidates wheel data but retains the registered source for the next link-up. A detach forgets the source. Check the Tyres header and all four rows before and after any natural interruption. Do not force a restart.
 
 A busy gateway yields for 300 ms and preserves samples only until their normal expiry. Timeouts back off the affected identifier for five seconds without an extra two-second global pause. Channel errors allow two retries at least two seconds apart. Access refusal or cancellation still stops the engine worker immediately. If the Manager descriptor remains closed, exit and relaunch the app.
+
+### Build 18 tyre discovery
+
+The [combined checklist](parked-test.md) adds an accessory-mode comparison. Permissions and signing identity are unchanged. Ring routes still request all four properties. For a registered off-ring Vehicle service, only pressure and temperature are requested, at most once per second each. A destination or permission refusal stops those requests until the route changes or the app restarts. See [source comparison and regression tests](supralink-comparison.md#vehicle-discovery) and [report interpretation](HEALTH.md#vehicle-discovery). Verify the actual registry outcome and delivery of all four properties before judging wheel support.
 
 ### Build 17 parked checks
 

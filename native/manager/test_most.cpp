@@ -323,6 +323,7 @@ static void healthChecks() {
     MostReader reader;
     Metrics expected;
     for(auto key:{"link_changes","link_up","link_detached","link_registering","link_refused",
+                  "vehicle_ring","vehicle_gateway","vehicle_other_instance","vehicle_unusable","vehicle_missing",
                   "link_comm_lost","host_dropped","registry_updates","tyre_route_changes",
                   "tyre_other_source","tyre_reports","tyre_errors","engine_reply_timeout",
                   "engine_ack_timeout","engine_no_match","engine_rejected","engine_invalid","engine_valid"})
@@ -357,7 +358,7 @@ static void healthChecks() {
     expected["link_detached"]=expected["link_up"]=expected["link_refused"]=1;
     expected["link_registering"]=2;
     expected["host_dropped"]=8;
-    expected["registry_updates"]=expected["tyre_route_changes"]=1;
+    expected["vehicle_ring"]=expected["registry_updates"]=expected["tyre_route_changes"]=1;
     expected["tyre_requests"]=4;
     expected["tyre_failures"]=3;
     expected["tyre_not_up"]=expected["tyre_sent"]=expected["tyre_no_destination"]=expected["tyre_busy"]=1;
@@ -372,6 +373,7 @@ static void healthChecks() {
     auto timeout=exchangeRequest(0x12,0x5890,[&]{return reader.read(*auxiliaryInstrument(RADIATOR));},
                                  [](uint32_t){});
     assert(timeout.status==Diag::kTimeout);
+    expected["vehicle_missing"]=1;
     expected["registry_updates"]=expected["tyre_route_changes"]=2;
     expected["engine_requests"]=8;
     expected["engine_failures"]=7;
@@ -387,11 +389,32 @@ static void linkDown() {
     sendRecord(wire,nbt_most_wire_encode_state(&state,wire,sizeof wire));
 }
 
+static void vehicleDiscovery() {
+    MostReader reader;
+    assert(reader.init());
+    auto check=[&](std::initializer_list<nbt_most_wire_entry> entries,const char *label) {
+        uint8_t wire[64];
+        sendRecord(wire,nbt_most_wire_encode_registry(entries.begin(),entries.size(),wire,sizeof wire));
+        exchange(reader,RPM,[](uint32_t id) {
+            noRequest();
+            result(id,NBT_MOST_SENT);
+            report({0xf0,0x63,0x71,1,15,11,0x12,0,5,0x62,0x48,7,0x18,0x1a});
+        });
+        assert(!strcmp(reader.tyres.route,label));
+    };
+    check({{0x401,0x0600}},"Vehicle absent");
+    check({{0x401,0x0501}},"Other instance");
+    check({{0,0x0500},{0xffff,0x0500}},"No usable address");
+    auto m=health(reader);
+    assert(m["vehicle_missing"]==1 && m["vehicle_other_instance"]==1 && m["vehicle_unusable"]==1);
+    assert(!m["tyre_requests"]);
+}
+
 static void activeTyres() {
     MostReader reader;
     assert(reader.init());
     auto announce=[] {
-        const nbt_most_wire_entry entries[]={{0x400,0x0600},{0x401,0x0500}};
+        const nbt_most_wire_entry entries[]={{0x5000,0x0500},{0x401,0x0500}};
         uint8_t wire[64];
         sendRecord(wire,nbt_most_wire_encode_registry(entries,2,wire,sizeof wire));
     };
@@ -598,6 +621,7 @@ int main() {
     assert(!refused.valid && refused.status==Diag::kRefused);
     auxiliaryChecks();
     batchChecks();
+    vehicleDiscovery();
     activeTyres();
     healthChecks();
     Schedule retry;
