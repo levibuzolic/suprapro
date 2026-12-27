@@ -63,7 +63,8 @@ template<class Canvas> struct LabFrame {
                 const char *corner[]={"FL","FR","RL","RR"};
                 out.text(corner[i],x,y-46,15,muted,Centre);
             }
-            out.text(available(ch)?f.press(s.value[ch],opts.tyres):"–",x,y-10,large?40:34,ink,Centre,true);
+            bool pressureValid=!f.missing() && (s.valid&BIT(ch));
+            out.text(pressureValid?f.press(s.value[ch],opts.tyres):"–",x,y-10,large?40:34,ink,Centre,true);
             char temp[16];
             snprintf(temp,sizeof temp,"%.0f°",opts.degrees(c));
             out.text(valid?temp:"–",x,y+(large?31:23),large?29:22,heat,Centre,true);

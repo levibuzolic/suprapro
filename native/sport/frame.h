@@ -157,7 +157,7 @@ template<class Canvas> struct Frame {
             if(i<5) out.text(i<4?opts.degreeUnit():unit(opts.oil),756,y,16,muted);
         }
     }
-    void tyres() {
+    void tyres(uint64_t validMask=~uint64_t(0)) {
         panel(836,48,422,232);
         out.text("TYRES",860,73,15,muted);
         snprintf(buf,sizeof buf,"Pressure (%s)     Temp (%s)",unit(opts.tyres),opts.degreeUnit());
@@ -175,7 +175,7 @@ template<class Canvas> struct Frame {
             if(stale) heat=dim;
             out.box(x,y-20,5,40,heat,MarkerRadius);
             out.text(label[i],x+16,y,16,muted);
-            out.text(press(s.value[ch],opts.tyres),x+110,y,32,ink,Right,true);
+            out.text(validMask&BIT(ch)?press(s.value[ch],opts.tyres):"–",x+110,y,32,ink,Right,true);
             if(valid) snprintf(buf,sizeof buf,"%.0f°",opts.degrees(celsius));
             out.text(valid?buf:"–",x+175,y,27,heat,Right,true);
         }

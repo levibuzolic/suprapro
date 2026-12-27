@@ -36,6 +36,8 @@ def validate(fields, kind, sequence):
                     "bridge-cds": "driving.acceleratorPedal"}
     if kind == "live" and int(sequence) >= 10:
         expected["bridge-cds"] = "driving.acceleratorPedal,engine.RPMSpeed,driving.speedActual,driving.acceleration,driving.brakeContact"
+    if kind == "live" and int(sequence) >= 13:
+        expected["bridge-most"] += ",rx:05.00.C1F,rx:05.00.C01,rx:05.00.C02,rx:05.00.C09,sub:05.00.C1F,sub:05.00.C01,sub:05.00.C02,sub:05.00.C09"
     if grants != expected:
         raise ValueError(f"Unexpected {kind} permissions")
     return profile
@@ -51,6 +53,9 @@ LIVE_SETTINGS = [
 ]
 
 
+TYRE_SETTINGS = ['tyres|Tyre pressure|psi|psi,bar,kpa', 'overview|Overview panel|speed|speed,tyres']
+
+
 def manifest_fields(manifest, kind, sequence):
     fields = {}
     settings = []
@@ -62,7 +67,10 @@ def manifest_fields(manifest, kind, sequence):
         if key in fields and key not in ("property", "text"):
             raise ValueError(f"Repeated {key}")
         fields[key] = value
-    if settings != (LIVE_SETTINGS if kind == "live" and int(sequence) >= 5 else []):
+    wanted = LIVE_SETTINGS if kind == "live" and int(sequence) >= 5 else []
+    if kind == "live" and int(sequence) >= 13:
+        wanted = wanted + TYRE_SETTINGS
+    if settings != wanted:
         raise ValueError("Unexpected app settings")
     profile = validate(fields, kind, sequence)
     if fields["compat"] != profile.compat or fields["platform"] != "qnx6.5-armv7le":

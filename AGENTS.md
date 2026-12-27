@@ -15,7 +15,10 @@
 
 ## SupraPro and the vehicle
 
-- Read [the Manager build notes](docs/SUPRAPRO.md). SupraPro is the independent NBT Manager app `suprapro`. Stock SupraLink uses NBTApps. Preserve the upstream package, plugin identity, connector, files and preferences. The original Windows and NBTApps installers do not install SupraPro.
+- Batch compatible changes into one parked test build. Validate each feature offline, update the combined checklist in `docs/SUPRAPRO.md` and list new permissions and outstanding hardware checks together. Avoid an install for each individual reading.
+- For the engine dashboard, refresh fixtures with `./tools/build-manager.sh --live --gallery`, update `docs/gallery/manager/README.md` and run `./tools/build-manager.sh --live --check-gallery`. Commit the synthetic frames alongside the change.
+
+- Read [the Manager build notes](docs/SUPRAPRO.md). SupraPro uses the stable NBT Manager ID `suprapro-live`. The optional simulation is `suprapro`. Stock SupraLink uses NBTApps. Preserve the upstream package, plugin identity, connector, files and preferences. The original Windows and NBTApps installers do not install SupraPro.
 - Keep signing keys outside this public checkout. Never commit transfer files, keys, pairing information or vehicle logs. Build and signing are local steps. Treat developer-key enrolment and vehicle installation as separate decisions in the private Supra project.
 - Shared dashboard changes also affect the Manager software canvas. Run `./tools/build-manager.sh --gallery`, inspect the eight simulated frames under `docs/gallery/manager`, commit them with the change, then run `./tools/build-manager.sh --check-gallery`. Keep the visible simulation indicator and avoid adding live readings to the simulated build.
 

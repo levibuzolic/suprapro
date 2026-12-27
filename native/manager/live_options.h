@@ -4,8 +4,8 @@
 #include <cstring>
 
 namespace suprapro {
-enum LivePage { OverviewPage, SprintPage, GripPage, ApexPage, OrbitPage, ShiftPage, TracePage, VectorPage, FeedsPage, SignalsPage, SessionPage, TravelPage, LivePages };
-const char *const liveNames[]={"Overview","Sprint","Grip","Apex","Orbit","Shift","Trace","Vector","Feeds","Signals","Session","Travel"};
+enum LivePage { OverviewPage, SprintPage, GripPage, ApexPage, OrbitPage, ShiftPage, TracePage, VectorPage, FeedsPage, SignalsPage, SessionPage, TyresPage, TravelPage, LivePages };
+const char *const liveNames[]={"Overview","Sprint","Grip","Apex","Orbit","Shift","Trace","Vector","Feeds","Signals","Session","Tyres","Travel"};
 static_assert(sizeof liveNames/sizeof liveNames[0]==LivePages,"Missing Live page");
 
 struct Navigation {
@@ -27,6 +27,7 @@ struct Navigation {
 struct LiveOptions {
     sport::Settings units;
     LivePage first=OverviewPage;
+    bool overviewTyres=false;
 
     static bool selected(const char *key,const char *value) {
         const char *setting=std::getenv(key);
@@ -40,6 +41,8 @@ struct LiveOptions {
         if(selected("NBT_SETTING_TEMPERATURE","fahrenheit")) o.units.temperature=sport::Fahrenheit;
         if(selected("NBT_SETTING_SPEED","mph")) o.units.speed=sport::Mph;
         o.units.boost=pressureChoice("NBT_SETTING_BOOST");
+        o.units.tyres=pressureChoice("NBT_SETTING_TYRES");
+        o.overviewTyres=selected("NBT_SETTING_OVERVIEW","tyres");
         o.units.oil=pressureChoice("NBT_SETTING_OIL");
         if(selected("NBT_SETTING_BOOST_MAX","20")) o.units.scale.set(20,0);
         if(selected("NBT_SETTING_BOOST_MAX","25")) o.units.scale.set(25,0);

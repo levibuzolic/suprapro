@@ -20,11 +20,11 @@ Run `./tools/build-manager.sh --gallery` after a shared design change and review
 
 ## Live overview fixtures
 
-Build 11 has eight dashboards and a separate diagnostics group. Signals and Session always describe the eleven MOST queries. These fixtures use the native telemetry renderer and **synthetic** DME replies from host tests. The host test adds the amber simulation label. The live executable contains no fixture data.
+Build 13 has eight dashboards and a separate diagnostics group. Signals and Session always describe the eleven MOST queries. These fixtures use the native telemetry renderer and **synthetic** DME replies from host tests. The host test adds the amber simulation label. The live executable contains no fixture data.
 
 - [All eleven channels available](live.png) shows the sampled boost peak, RPM, engine data, speed and pedal.
 - [Sprint](live-sprint.png) uses the same readings with a tachometer, central speed and five-second G trail.
-- [Grip](live-grip.png) shows the two axes and brake contact. Tyre readings are unavailable.
+- [Grip](live-grip.png) shows the two axes and brake contact. The tyre panel uses simulated factory reports.
 - [Apex](live-apex.png), [Orbit](live-orbit.png) and [Shift](live-shift.png) offer alternative speed and RPM displays.
 - [Trace](live-trace.png) plots eight seconds of boost, accelerator and brake switch history.
 - [Vector](live-vector.png) focuses on G forces.
@@ -32,6 +32,7 @@ Build 11 has eight dashboards and a separate diagnostics group. Signals and Sess
 - [Session](live-session.png) shows a 30-second synthetic run where AFR recovers in the final six seconds.
 - [Mixed units](live-units.png) shows °F, mph, boost in bar on a 25 PSI scale and oil pressure in kPa.
 - [Partial readings](live-partial.png) shows expired or rejected signals as dashes while fresh temperatures and oil pressure remain visible.
+- [Tyres](live-tyres.png) shows wheel readings, notification counts and ages. [Overview with tyres](live-overview-tyres.png) replaces the speed panel through Manager settings.
 - [Travel](live-travel.png) shows synthetic pedal travel and contact data for the opt-in parked test.
 - [Travel error](live-travel-error.png) illustrates a synthetic negative response. Build 12 distinguishes identity and measurement failures.
 - [Signal ages](live-signals.png) shows the same partial sample with seven fresh readings, three expired readings and an out-of-range RPM response.

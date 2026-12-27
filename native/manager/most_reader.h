@@ -1,5 +1,6 @@
 #pragma once
 #include "telemetry.h"
+#include "tyres.h"
 #include "nbt/app/clock.hpp"
 #include "nbt/most_wire.h"
 #include <atomic>
@@ -35,11 +36,28 @@ class MostReader {
 
     static Reading error(Diag::Status status) { return {status,0,false}; }
 
+    // The same Manager socket carries unsolicited Vehicle notifications,
+    // including while waiting for the send acknowledgement after a reply.
+    // Only tunnel reports participate in diagnostic matching and timeouts.
+    bool diagnostic(const uint8_t *wire,size_t n,nbt_most_wire_message &msg) {
+        if(nbt_most_wire_decode_message(wire,n,&msg)) return false;
+        if(msg.fblock==5 && msg.inst==0) {
+            if(msg.op==0x0c) tyres.observe(nbt::app::monotonic_ms(),msg.fkt,msg.data,msg.length);
+            else if(msg.op==0x0f) tyres.observe(nbt::app::monotonic_ms(),msg.fkt,nullptr,0);
+        }
+        return msg.fblock==Block && msg.inst==Instance && msg.fkt==Function;
+    }
+    bool linkLost(const uint8_t *wire,size_t n) {
+        nbt_most_wire_state state;
+        if(nbt_most_wire_decode_state(wire,n,&state) || state.link==NBT_MOST_LINK_UP) return false;
+        tyres.clear();
+        return true;
+    }
+
     // Only complete a request on a matching reply. Pending responses and
     // unrelated traffic leave the original deadline unchanged.
     static bool answer(const nbt_most_wire_message &msg,const scalar &r,Reading &value) {
-        if(msg.fblock!=Block || msg.inst!=Instance || msg.fkt!=Function || msg.op==15 ||
-           msg.length<5) return false;
+        if(msg.op==15 || msg.length<5) return false;
         // Match SupraLink h_report: the two routing bytes and outer padding
         // are transport details. Require the full matching inner UDS response.
         const uint8_t *p=msg.data+2;
@@ -72,6 +90,7 @@ class MostReader {
     }
 
 public:
+    Tyres tyres; // Updated on the request worker only.
     bool init() {
         const char *s=getenv("NBT_MOST_FD");
         fd=s && !strcmp(s,"6")?6:-1;
@@ -112,6 +131,11 @@ private:
             if(n<0 && (errno==EAGAIN || errno==EWOULDBLOCK)) break;
             if(n<0 && errno==EINTR) continue;
             if(n<=0) return error(Diag::kNoChannel);
+            const int type=nbt_most_wire_type(wire,n);
+            if(type==NBT_MOST_WIRE_MESSAGE) {
+                nbt_most_wire_message queued;
+                diagnostic(wire,n,queued); // Preserve tyres, discard old diagnostic replies.
+            } else if(type==NBT_MOST_WIRE_STATE) linkLost(wire,n);
         }
         const uint8_t uds[]={0x22,uint8_t(r.id>>8),uint8_t(r.id)};
         uint8_t frame[12];
@@ -159,17 +183,15 @@ private:
                 case NBT_MOST_BAD_REQUEST: return error(Diag::kMalformed);
                 default: return error(Diag::kNoRoute);
                 }
-            } else if(type==NBT_MOST_WIRE_MESSAGE && !received) {
+            } else if(type==NBT_MOST_WIRE_MESSAGE) {
                 nbt_most_wire_message response;
-                if(!nbt_most_wire_decode_message(wire,n,&response)) {
+                if(diagnostic(wire,n,response) && !received) {
                     ++reports;
                     op=response.op;
                     received=answer(response,r,value);
                 }
-            } else if(type==NBT_MOST_WIRE_STATE) {
-                nbt_most_wire_state state;
-                if(!nbt_most_wire_decode_state(wire,n,&state) && state.link!=NBT_MOST_LINK_UP)
-                    return error(Diag::kNoRoute);
+            } else if(type==NBT_MOST_WIRE_STATE && linkLost(wire,n)) {
+                return error(Diag::kNoRoute);
             }
             if(sent && received) {
                 summary(code,reports,op,true,value.valid);

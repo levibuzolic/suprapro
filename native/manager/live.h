@@ -4,6 +4,7 @@
 #include "session.h"
 #include "live_feeds.h"
 #include "travel.h"
+#include "live_tyres.h"
 #include "live_lab.h"
 #include "telemetry.h"
 #include "nbt/app/clock.hpp"
@@ -130,7 +131,8 @@ inline void drawSignals(Canvas &out,const View &v) {
 inline bool drawLive(uint32_t *pixels,const View &view,LivePage page=OverviewPage,
                      const Settings &opts=Settings(),const Session &stats=Session(),
                      const Feeds &feeds=Feeds(),const LiveTrace &trace=LiveTrace(),
-                     const TravelTest &test=TravelTest()) {
+                     const TravelTest &test=TravelTest(),const Tyres &tyres=Tyres(),
+                     bool overviewTyres=false) {
     Canvas out(pixels);
     const snapshot &s=view.s;
     const Trail &trail=feeds.trail;
@@ -145,14 +147,13 @@ inline bool drawLive(uint32_t *pixels,const View &view,LivePage page=OverviewPag
             frame.unavailable=false;
             frame.forces(213);
             frame.motion(true);
-            frame.unavailable=true;
-            frame.tyres();
-            frame.unavailable=false;
+            frame.tyres(s.valid);
             frame.pedals(feeds.brake(s.time),s.valid);
         }
         if(page>=ApexPage && page<=VectorPage) {
             drawLab(out,view,opts,trail,trace,LabPage(page-ApexPage),feeds.brake(s.time));
         }
+        if(page==TyresPage) drawTyres(out,s,opts,tyres);
         if(page==TravelPage) drawTravel(out,test,feeds,s.time);
         if(page==FeedsPage) drawFeeds(out,feeds,s.time);
         if(page==SignalsPage) drawSignals(out,view);
@@ -165,10 +166,13 @@ inline bool drawLive(uint32_t *pixels,const View &view,LivePage page=OverviewPag
     frame.dial();
     frame.unavailable=false;
     frame.engine(s.valid);
-    frame.panel(836,48,422,232);
-    frame.unavailable=!(s.valid&BIT(SPEED));
-    out.text(frame.num(opts.velocity(s.value[SPEED])),1047,148,118,ink,Centre,true);
-    out.text(opts.speedUnit(),1047,239,24,muted,Centre);
+    if(overviewTyres) frame.tyres(s.valid);
+    else {
+        frame.panel(836,48,422,232);
+        frame.unavailable=!(s.valid&BIT(SPEED));
+        out.text(frame.num(opts.velocity(s.value[SPEED])),1047,148,118,ink,Centre,true);
+        out.text(opts.speedUnit(),1047,239,24,muted,Centre);
+    }
     frame.panel(836,294,422,116);
     frame.unavailable=!(s.valid&BIT(PEDAL));
     out.text("Accel",860,328,20,muted);
@@ -197,6 +201,7 @@ class Live {
     bool running=false,stop=false;
     Session session;
     TravelTest travel;
+    Tyres wheels;
     const LiveOptions options=LiveOptions::load();
     Navigation nav{options.first};
     Feeds feeds;
@@ -236,6 +241,9 @@ class Live {
                 uint64_t received=nbt::app::monotonic_ms();
                 if(reading.status==Diag::kOk) pause=replyPause(sent,received);
                 pthread_mutex_lock(&mutex);
+#ifdef SUPRAPRO_MOST
+                wheels=diag.tyres;
+#endif
                 if(testing) travel.accept(data,sent,received,reading);
                 else {
                     schedule.complete(r->channel,sent,received,reading);
@@ -297,6 +305,7 @@ public:
         pthread_mutex_lock(&mutex);
         Session stats=session;
         TravelTest test=travel;
+        Tyres tyres=wheels;
         View view=data.view(nbt::app::monotonic_ms());
         pthread_mutex_unlock(&mutex);
 #ifdef SUPRAPRO_MOST
@@ -312,8 +321,10 @@ public:
 #endif
         View dashboard=view;
         feeds.apply(dashboard.s);
+        tyres.apply(dashboard.s);
         trace.observe(dashboard.s,feeds.brake(view.s.time));
-        return drawLive(pixels,nav.page<FeedsPage?dashboard:view,nav.page,options.units,stats,feeds,trace,test);
+        return drawLive(pixels,(nav.page<FeedsPage || nav.page==TyresPage)?dashboard:view,
+                        nav.page,options.units,stats,feeds,trace,test,tyres,options.overviewTyres);
     }
 };
 }

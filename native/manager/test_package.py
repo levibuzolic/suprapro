@@ -1,6 +1,6 @@
 """Offline package checks. No SSH, signing keys or Manager connection."""
 import unittest
-from package_policy import LIVE_SETTINGS, check_inventory, manifest_fields
+from package_policy import LIVE_SETTINGS, TYRE_SETTINGS, check_inventory, manifest_fields
 
 DEMO = b"APPS\t1\nsuprapro\tdemo-2\t2\t0\n"
 BOTH = DEMO.replace(b"APPS\t1", b"APPS\t2") + b"suprapro-live\tlive-1\t1\t0\n"
@@ -56,6 +56,13 @@ class PackageTest(unittest.TestCase):
         for wrong in (pedal, events + events, events.replace(b"brakeContact", b"clutchPedal")):
             with self.assertRaises(ValueError):
                 manifest_fields(ten + wrong + settings, "live", 10)
+        batch = ten.replace(b"build-10", b"build-13").replace(b"sequence=10", b"sequence=13")
+        batch = batch.replace(b"ctl:06.F0", b"ctl:06.F0,rx:05.00.C1F,rx:05.00.C01,rx:05.00.C02,rx:05.00.C09,sub:05.00.C1F,sub:05.00.C01,sub:05.00.C02,sub:05.00.C09")
+        batch += events + settings + b"".join(("setting=" + s + "\n").encode() for s in TYRE_SETTINGS)
+        manifest_fields(batch, "live", 13)
+        for wrong in (b"tx:05.00.C02", b"rx:05.00.*", b"sub:05.00.C00"):
+            with self.assertRaises(ValueError):
+                manifest_fields(batch.replace(b"sub:05.00.C02", wrong), "live", 13)
         for invalid in (b"", settings + settings, settings.replace(b"kmh", b"mph")):
             with self.assertRaises(ValueError):
                 manifest_fields(five + invalid, "live", 5)

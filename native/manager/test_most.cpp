@@ -25,9 +25,10 @@ static void result(uint32_t id,uint8_t code) {
     sendRecord(wire,nbt_most_wire_encode_result(&response,wire,sizeof wire));
 }
 
-static void report(std::initializer_list<uint8_t> payload,uint8_t op=0xc) {
+static void report(std::initializer_list<uint8_t> payload,uint8_t op=0xc,
+                   uint8_t block=6,uint8_t instance=0xf0,uint16_t function=0x50) {
     nbt_most_wire_message m={};
-    m.src=0x401; m.dst=0x402; m.fblock=6; m.inst=0xf0; m.fkt=0x50; m.op=op;
+    m.src=0x401; m.dst=0x402; m.fblock=block; m.inst=instance; m.fkt=function; m.op=op;
     m.data=payload.begin();
     m.length=payload.size();
     uint8_t wire[128];
@@ -169,6 +170,61 @@ static void brakeChecks() {
     blocked(shortTravel);
 }
 
+static void linkDown() {
+    const nbt_most_wire_state state={NBT_MOST_LINK_COMM_LOST,0,0};
+    uint8_t wire[32];
+    sendRecord(wire,nbt_most_wire_encode_state(&state,wire,sizeof wire));
+}
+
+static void passiveTyres() {
+    MostReader reader;
+    assert(reader.init());
+    // Drain queued units and status, ignoring stale RPM, echoes and other instances.
+    report({0,0,0,1,0,0,0,3,0,0,0,0},0xc,5,0,0xc1f);
+    report({0,0,0xa0,0,0},0xc,5,0,0xc01);
+    report({0xf0,0x63,0x71,1,15,11,0x12,0,5,0x62,0x48,7,0,2});
+    report({1,44,1,44,1,44,1,44},1,5,0,0xc02);
+    report({1,44,1,44,1,44,1,44},0xc,5,1,0xc02);
+    auto rpm=exchange(reader,RPM,[](uint32_t id) {
+        report({1,64,1,74,1,84,1,94},0xc,5,0,0xc02);
+        report({0xf0,0x63,0x71,1,15,11,0x12,0,5,0x62,0x48,7,0x18,0x1a});
+        // This arrives between the matching diagnostic reply and send result.
+        report({0,70,0,71,0,72,0,73},0xc,5,0,0xc09);
+        result(id,NBT_MOST_SENT);
+    });
+    assert(rpm.valid && rpm.value==3085);
+    snapshot s={};
+    s.time=nbt::app::monotonic_ms();
+    reader.tyres.apply(s);
+    assert(s.valid==WHEEL_BITS && s.value[FL_P]==32 && s.value[RR_T]==33);
+    assert(reader.tyres.count(Tyres::Pressure)==1 && reader.tyres.count(Tyres::Temperature)==1);
+
+    // An error withdraws the affected reading even if it carries a plausible body.
+    report({1,64,1,74,1,84,1,94},0xf,5,0,0xc02);
+    identify(reader);
+    assert(reader.tyres.count(Tyres::Pressure)==2);
+    assert(!reader.tyres.fresh(nbt::app::monotonic_ms(),Tyres::Pressure));
+    assert(reader.tyres.fresh(nbt::app::monotonic_ms(),Tyres::Temperature));
+    linkDown();
+    assert(travel(reader,100).valid);
+    assert(!reader.tyres.fresh(nbt::app::monotonic_ms(),Tyres::Temperature));
+
+    // Tyre traffic alone cannot count as a diagnostic report or extend a deadline.
+    auto timeout=chassis(reader,0xdbf5,[](uint32_t id) {
+        result(id,NBT_MOST_SENT);
+        report({0,0,0,1,0,0,0,3,0,0,0,0},0xc,5,0,0xc1f);
+        report({0,0,0xa0,0,0},0xc,5,0,0xc01);
+    });
+    assert(timeout.status==Diag::kTimeout && timeout.issue==Issue::Timeout);
+    assert(reader.tyres.count(Tyres::Units)==2 && reader.tyres.count(Tyres::Status)==2);
+    blocked(reader);
+    auto lost=exchange(reader,RPM,[](uint32_t id) {
+        result(id,NBT_MOST_SENT);
+        linkDown();
+    });
+    assert(lost.status==Diag::kNoRoute && !reader.tyres.fresh(nbt::app::monotonic_ms(),Tyres::Units));
+}
+
 // Isolate the AFR eligibility boundary without relying on other channels' order.
 static void checkAfrIssue(const Reading &bad,Issue expected,const Reading &good) {
     bool timeout=expected==Issue::Timeout || expected==Issue::NoMatch;
@@ -300,6 +356,7 @@ int main() {
     assert(!busy.valid && busy.status==Diag::kBusy);
     auto refused=exchange(reader,BOOST,[](uint32_t id) { result(id,NBT_MOST_NOT_ALLOWED); });
     assert(!refused.valid && refused.status==Diag::kRefused);
+    passiveTyres();
     brakeChecks();
     afrRecovery(reader);
     auto start=std::chrono::steady_clock::now();

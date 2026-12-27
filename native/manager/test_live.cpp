@@ -35,8 +35,9 @@ static Reading exchange(Diag &diag,unsigned ch,unsigned raw,int length=0,unsigne
 static void capture(const char *path,const View &v,LivePage page=OverviewPage,
                     const Settings &opts=Settings(),const Session &stats=Session(),
                     const Feeds &feeds=Feeds(),const LiveTrace &trace=LiveTrace(),
-                    const TravelTest &test=TravelTest()) {
-    assert(drawLive(pixels,v,page,opts,stats,feeds,trace,test));
+                    const TravelTest &test=TravelTest(),const Tyres &tyres=Tyres(),
+                    bool overviewTyres=false) {
+    assert(drawLive(pixels,v,page,opts,stats,feeds,trace,test,tyres,overviewTyres));
     Canvas canvas(pixels);
     canvas.box(1040,427,240,53,surface);
     canvas.text("SIMULATED",1256,453,18,amber,Right);
@@ -133,11 +134,11 @@ int main() {
     alarm(10);
     unsetenv("NBT_DIAG_FD");
     for(auto key:{"NBT_SETTING_FIRST","NBT_SETTING_SPEED","NBT_SETTING_TEMPERATURE",
-                  "NBT_SETTING_OIL","NBT_SETTING_BOOST","NBT_SETTING_BOOST_MAX"}) unsetenv(key);
+                  "NBT_SETTING_TYRES","NBT_SETTING_OVERVIEW","NBT_SETTING_OIL","NBT_SETTING_BOOST","NBT_SETTING_BOOST_MAX"}) unsetenv(key);
     auto defaults=LiveOptions::load();
     assert(defaults.first==OverviewPage && defaults.units.temperature==Celsius &&
            defaults.units.speed==Kmh && defaults.units.boost==Psi && defaults.units.oil==Psi &&
-           defaults.units.scale.maximum==30);
+           !defaults.overviewTyres && defaults.units.tyres==Psi && defaults.units.scale.maximum==30);
     Live missing;
     missing.start();
     for(int i=0;i<FeedsPage;i++) {
@@ -146,8 +147,8 @@ int main() {
     }
     missing.turn(-1);
     missing.press();
-    for(int i=0;i<4;i++) {
-        assert(missing.draw(pixels) && pixels[427*Width+340+150*i]==red);
+    for(int i=0;i<LivePages-FeedsPage;i++) {
+        assert(missing.draw(pixels) && pixels[427*Width+265+150*i]==red);
         missing.turn(1);
     }
     missing.press();
@@ -162,7 +163,10 @@ int main() {
     setenv("NBT_SETTING_OIL","kpa",1);
     setenv("NBT_SETTING_BOOST","bar",1);
     setenv("NBT_SETTING_BOOST_MAX","25",1);
+    setenv("NBT_SETTING_TYRES","kpa",1);
+    setenv("NBT_SETTING_OVERVIEW","tyres",1);
     auto prefs=LiveOptions::load();
+    assert(prefs.overviewTyres && prefs.units.tyres==KPa);
     assert(prefs.first==SprintPage && prefs.units.temperature==Fahrenheit && prefs.units.speed==Mph &&
            prefs.units.oil==KPa && prefs.units.boost==Bar && prefs.units.scale.maximum==25);
     setenv("NBT_SETTING_BOOST_MAX","0",1);
@@ -259,7 +263,21 @@ int main() {
     feeds.observe(8000,1,feedNames[2],R"({"speedActual":108})");
     feeds.observe(8000,1,feedNames[4],R"({"brakeContact":0})");
     feeds.apply(driving.s);
+    Tyres tyres;
+    const uint8_t units[]={0,0,0,1,0,0,0,3,0,0,0,0};
+    const uint8_t status[]={0,0,0x20,0,0};
+    const uint8_t pressure[]={1,86,1,84,1,94,1,92};
+    const uint8_t temp[]={0,72,0,74,0,81,0,84};
+    tyres.observe(7300,Tyres::Units,units,sizeof units);
+    tyres.observe(7460,Tyres::Status,status,sizeof status);
+    tyres.observe(7850,Tyres::Pressure,pressure,sizeof pressure);
+    tyres.observe(7910,Tyres::Temperature,temp,sizeof temp);
+    tyres.apply(driving.s);
+    assert((driving.s.valid&WHEEL_BITS)==WHEEL_BITS);
     trace.observe(driving.s,feeds.brake(8000));
+    capture("live-tyres.bgra",driving,TyresPage,Settings(),Session(),feeds,trace,TravelTest(),tyres);
+    capture("live-overview-tyres.bgra",driving,OverviewPage,Settings(),Session(),feeds,trace,TravelTest(),tyres,true);
+    assert(drawLive(pixels,driving,TyresPage,prefs.units,Session(),feeds,trace,TravelTest(),tyres));
     const char *paths[]={"live-sprint","live-grip","live-apex","live-orbit","live-shift","live-trace","live-vector","live-feeds"};
     for(int page=SprintPage;page<=FeedsPage;page++) {
         char file[64];
