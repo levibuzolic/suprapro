@@ -106,7 +106,10 @@ static NSBitmapImageRep *bitmap() {
             }
             NSString *title=[NSString stringWithFormat:@"%d PSI",psi];
             auto u=settings.boost;
-            if(u!=sport::Psi) title=[NSString stringWithFormat:@"%.*f %s  (%@)",
+            if(low && psi==sport::BoostScale::DefaultMax && u!=sport::Psi) {
+                const auto range=sport::BoostScale().range(u);
+                title=[NSString stringWithFormat:@"%.*f %s  (Default)",u==sport::Bar?1:0,range.high,sport::unit(u)];
+            } else if(u!=sport::Psi) title=[NSString stringWithFormat:@"%.*f %s  (%@)",
                 sport::precision(u),sport::pressure(psi,u),sport::unit(u),title];
             [button addItemWithTitle:title];
             button.lastItem.tag=psi;
@@ -114,7 +117,7 @@ static NSBitmapImageRep *bitmap() {
         [button selectItemWithTag:selected];
         return button;
     };
-    auto top=picker(15,60,settings.scale.maximum);
+    auto top=picker(sport::BoostScale::DefaultMax,60,settings.scale.maximum);
     auto start=picker(0,59,settings.scale.highMark);
     auto grid=[NSGridView gridViewWithViews:@[
         @[[NSTextField labelWithString:@"Maximum"],top],

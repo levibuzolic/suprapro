@@ -102,7 +102,7 @@ These five pages use the **Native** layout. The [comparison table](#display-mode
 | --- | --- |
 | Boost scale | [35 PSI maximum with a 20 PSI high mark](boost-custom.png) |
 | Boost sweep ends | [Flat](sweep-0.png) · [Soft (default)](sport-1-0.png) · [Round](sweep-2.png) |
-| Mixed units | [Boost in bar](units-1.png) · [Boost in kPa](units-2.png) |
+| Mixed units | [−0.3 to 1.0 bar](units-1.png) · [−30 to 100 kPa](units-2.png) · Numbers continue beyond the scale |
 | Tyre temperatures | [Cool at 46 seconds](tyres-cool.png) · [Warm at 6 seconds](tyres-warm.png) · [Approaching hot at 16 seconds](tyres-hot.png) |
 | Pedal bar edges | [1% accelerator and partial brake at 5.625 seconds](pedals.png) · [Full accelerator](sport-1-1.png) |
 | Simulated conditions | [Hot](sport-1-1.png) · [Stale](sport-1-2.png) · [Missing](sport-1-3.png) |

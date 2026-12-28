@@ -94,7 +94,7 @@ A busy gateway yields for 300 ms and preserves samples only until their normal e
 
 ### Build 24 display and acceleration checks
 
-Boost defaults to −5 through 15 PSI. Manager also offers 20, 25, 30 and 40 PSI maxima and honours saved choices. The arc stops at either limit while the number retains the measured value. Trace scales each analogue row independently over eight seconds, including zero and excluding missing samples.
+The default 15 PSI preset uses round endpoints in each unit. The range is −5 to 15 PSI, −0.3 to 1.0 bar or −30 to 100 kPa. Manager also offers 20, 25, 30 and 40 PSI maxima and honours saved choices. These higher maxima keep their physical values in all units. The arc stops at either limit while the number retains the measured value. Trace scales each analogue row independently over eight seconds, including zero and excluding missing samples.
 
 G plots start at 1.0 g and expand in 0.5 g steps for the five-second trail. Vector also fits the full drive peak, so the blue area, red trail and signed bars share one scale. Its left panel lists five maxima since launch. A grey hollow marker labelled HELD lasts from 251 to 1,000 ms after a valid pair. Live numbers and peak collection stop at 250 ms.
 

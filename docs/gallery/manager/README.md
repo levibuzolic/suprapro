@@ -44,6 +44,7 @@ Build 23 has eleven dashboards and a separate diagnostics group. Signals and Ses
 - [Feeds](live-feeds.png) compares iDrive events, ages and raw brake contact. The simulation label replaces the dial hint in these captures.
 - [Health](live-health.png) separates untested, unavailable and unsupported engine readings and shows timing, misses and [report status](../../HEALTH.md) since launch. The lower strip shows the last dashboard’s engine sample rates. Session reset leaves these counts intact.
 - [Session](live-session.png) shows a 30-second synthetic run. The out-of-range counter remains visible after AFR recovers and clears on Session reset.
+- The default boost scale uses [−0.3 to 1.0 bar](live-bar.png) or [−30 to 100 kPa](live-kpa.png). Both frames show the same pressure as the PSI overview.
 - [Mixed units](live-units.png) shows °F, mph, boost in bar on a 25 PSI scale and oil pressure in kPa.
 - [Partial readings](live-partial.png) shows expired or rejected signals as dashes while fresh temperatures and oil pressure remain visible.
 - [Manual](live-manual.png) shows a binary clutch switch and a stream of gear events with no usable gear. Code zero is unavailable, not neutral.

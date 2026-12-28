@@ -34,7 +34,8 @@ inline void drawSprint(Canvas &out,const View &view,const Settings &opts,const T
     out.text("BOOST",48,171,18,muted);
     out.text(unit(opts.boost),376,171,18,muted,Right);
     out.text(f.press(s.value[BOOST],opts.boost),212,244,82,ink,Centre,true);
-    const auto position=[&](double psi) { return 48+int((opts.scale.angle(psi)-135)*328/270+.5); };
+    const BoostRange range=opts.scale.range(opts.boost);
+    const auto position=[&](double psi) { return 48+int((range.angle(psi)-135)*328/270+.5); };
     const int zero=position(0);
     out.box(48,309,328,BarHeight,track,BarRadius);
     if(!f.unavailable) {

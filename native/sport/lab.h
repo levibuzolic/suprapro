@@ -151,17 +151,18 @@ template<class Canvas> struct LabFrame {
         out.text(unit(opts.boost),375,57,17,muted,Right);
         out.text(available(BOOST)?f.press(s.value[BOOST],opts.boost):"–",211,133,82,ink,Centre,true);
         const BoostScale &scale=opts.scale;
-        double zero=scale.angle(0);
+        const BoostRange range=scale.range(opts.boost);
+        double zero=range.angle(0);
         int start=48+int((zero-135)*328/270);
-        int end=available(BOOST)?48+int((scale.angle(s.value[BOOST])-135)*328/270):start;
+        int end=available(BOOST)?48+int((range.angle(s.value[BOOST])-135)*328/270):start;
         out.box(48,190,328,10,track,BarRadius);
         if(start!=end) {
             int w=end>start?end-start:start-end;
             out.box(end>start?start:end,190,w,10,end>start?blue:ink,w<6?w*.5:BarRadius);
         }
         out.box(start-1,185,2,20,ink);
-        if(scale.highMark) out.box(48+(scale.angle(scale.highMark)-135)*328/270,186,2,18,red);
-        if(f.peak.valid) out.pointer(48+int((scale.angle(f.peak.psi)-135)*328/270),185,-90,0,10,12,amber);
+        if(scale.highMark) out.box(48+(range.angle(scale.highMark)-135)*328/270,186,2,18,red);
+        if(f.peak.valid) out.pointer(48+int((range.angle(f.peak.psi)-135)*328/270),185,-90,0,10,12,amber);
         peakBoost(48,239);
         out.box(48,279,328,1,divider);
         temperature(OIL,"OIL",97,343);

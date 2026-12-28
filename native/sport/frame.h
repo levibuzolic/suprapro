@@ -88,10 +88,11 @@ template<class Canvas> struct Frame {
         const int x=213;
         const Pressure u=opts.boost;
         const BoostScale &scale=opts.scale;
-        const double zero=scale.angle(0);
+        const BoostRange range=scale.range(u);
+        const double zero=range.angle(0);
         out.arc(x,y,164,135,405,15,track,opts.sweep);
         if(scale.highMark) {
-            const double highMark=scale.angle(scale.highMark);
+            const double highMark=range.angle(scale.highMark);
             // Align the visible ends along the same radial, accounting for
             // the different cap widths and radii of the track and outer line.
             const double cap=opts.sweep==Round?7.5:opts.sweep==Soft?BarRadius:0;
@@ -100,25 +101,25 @@ template<class Canvas> struct Frame {
             out.arc(x,y,178,highMark+lineCap,405+cap/164*degrees-lineCap,3,red,cap?Round:Flat);
         }
         if(!missing()) {
-            double a=scale.angle(s.value[BOOST]);
+            double a=range.angle(s.value[BOOST]);
             out.arc(x,y,164,zero,a,15,a>=zero?red:blue,opts.sweep);
             if(opts.sweep==Flat) out.tick(x,y,a,152,176,3,ink);
-            if(peak.valid) out.pointer(x,y,scale.angle(peak.psi),182,12,14,amber);
+            if(peak.valid) out.pointer(x,y,range.angle(peak.psi),182,12,14,amber);
         }
         // Keep divisions round in display units. Reserve room for the exact
         // endpoint even when the configured maximum falls between divisions.
         const double minor=u==Psi?1:u==Bar?.1:10;
-        const double psiStep=minor/pressure(1,u);
         const int every=scale.maximum>40 && u==Psi?10:5;
-        for(int i=int(BoostScale::Minimum/psiStep);;i++) {
-            double psi=i*psiStep;
-            bool end=psi>=scale.maximum;
-            double a=scale.angle(psi);
-            bool major=end || (i%every==0 && 405-a>=22);
+        const int first=int(range.low/minor-.5);
+        for(int i=first;;i++) {
+            double value=i*minor;
+            bool end=value>=range.high;
+            double a=range.displayAngle(value);
+            bool major=i==first || end || (i%every==0 && 405-a>=22);
             if(end || 405-a>=2)
                 out.tick(x,y,a,major?134:142,149,major?2.5:1.25,major?ink:dim);
             if(major) {
-                snprintf(buf,sizeof buf,"%.*f",u==Bar?(end?2:1):0,end?pressure(scale.maximum,u):i*minor);
+                snprintf(buf,sizeof buf,"%.*f",u==Bar?(end && scale.maximum!=BoostScale::DefaultMax?2:1):0,end?range.high:value);
                 out.scaleLabel(buf,x,y,a,u==Bar?110:114,i<0?muted:ink);
             }
             if(end) break;

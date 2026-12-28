@@ -101,7 +101,8 @@ inline void drawFuel(Canvas &out,const View &view,const Settings &opts) {
     p.tempRow(22,1,"Pre-throttle",PRE_THROTTLE);
 
     p.mainValue(438,"Boost",unit(opts.boost),BOOST,pressure(s.value[BOOST],opts.boost),precision(opts.boost));
-    const auto pos=[&](double psi) { return 462+int((opts.scale.angle(psi)-135.)*354./270.+.5); };
+    const BoostRange range=opts.scale.range(opts.boost);
+    const auto pos=[&](double psi) { return 462+int((range.angle(psi)-135.)*354./270.+.5); };
     int zero=pos(0),end=pos(s.value[BOOST]);
     out.box(462,225,354,BarHeight,track,BarRadius);
     if(p.present(BOOST))

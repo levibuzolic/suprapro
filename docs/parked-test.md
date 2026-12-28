@@ -6,7 +6,7 @@ Use **Overview** as the opening page, **Auto** for Engine requests and **Standar
 
 ## Motion and boost
 
-1. Check the boost setting. Expect 15 PSI on a fresh configuration. An existing selection such as 30 PSI should persist. Compare the gauge with the configured maximum.
+1. Check the boost setting. Expect 15 PSI on a fresh configuration. An existing selection such as 30 PSI should persist. With the 15 PSI preset, switch boost units and check the endpoints of −0.3 and 1.0 bar, then −30 and 100 kPa. Restore the previous selection.
 2. On Feeds, note the first paired acceleration count and age after launch and on reopening. A stationary car may send no changes. If updates pause, compare Vector with Feeds. Look for a grey HELD marker after 250 ms, no marker after one second and a fresh red point when paired readings resume. Check that the blue history survives a gap. Check frame pacing and Trace labels. Leave dynamic range and direction checks to synthetic replay while parked.
 3. On Fuel, record Boost and Manifold together with ignition on and engine off if available. Repeat at steady idle during the outdoor session below. Record units and any missing readings. Compare the difference between the channels across both states before considering a source change.
 

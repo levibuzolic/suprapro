@@ -6,21 +6,37 @@ enum Sweep { Flat, Soft, Round };
 enum Temperature { Celsius, Fahrenheit };
 enum Speed { Kmh, Mph };
 
-// Display scale in gauge PSI, independent of the chosen readout unit.
+inline double pressure(double psi,Pressure p) {
+    return p==Psi?psi:psi*(p==Bar?0.06894757293:6.894757293);
+}
+// Bounds and ticks are in display units. All incoming samples stay in PSI.
+struct BoostRange {
+    Pressure unit;
+    double low,high;
+    double displayAngle(double value) const {
+        if(value<=low) return 135;
+        if(value>=high) return 405;
+        return 135+270*(value-low)/(high-low);
+    }
+    double angle(double psi) const { return displayAngle(pressure(psi,unit)); }
+};
+
+// Keep stored presets and custom high marks in PSI across unit changes.
 struct BoostScale {
     int maximum,highMark; // Zero disables the optional outer line.
-    enum { Minimum=-5 };
-    BoostScale():maximum(15),highMark(0) {}
+    enum { DefaultMax=15 };
+    BoostScale():maximum(DefaultMax),highMark(0) {}
     bool set(int top,int start) {
-        if(top<15 || top>60 || start<0 || start>=top) return false;
+        if(top<DefaultMax || top>60 || start<0 || start>=top) return false;
         maximum=top;
         highMark=start;
         return true;
     }
-    double angle(double psi) const {
-        if(psi<=Minimum) return 135;
-        if(psi>=maximum) return 405;
-        return 135+270*(psi-Minimum)/(maximum-Minimum);
+    BoostRange range(Pressure u) const {
+        const double low=u==Psi?-5:u==Bar?-.3:-30;
+        const double top=maximum==DefaultMax && u!=Psi?(u==Bar?1.:100.):pressure(maximum,u);
+        BoostRange bounds={u,low,top};
+        return bounds;
     }
 };
 
@@ -36,9 +52,6 @@ struct Settings {
     double velocity(double mph) const { return speed==Mph?mph:mph*1.609344; }
     const char *speedUnit() const { return speed==Mph?"mph":"km/h"; }
 };
-inline double pressure(double psi,Pressure p) {
-    return p==Psi?psi:psi*(p==Bar?0.06894757293:6.894757293);
-}
 inline const char *unit(Pressure p) { return p==Psi?"PSI":p==Bar?"bar":"kPa"; }
 inline int precision(Pressure p) { return p==Psi?1:p==Bar?2:0; }
 }

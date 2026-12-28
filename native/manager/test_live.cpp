@@ -495,6 +495,11 @@ int main() {
     trace.observe(sample);
     for(int i=0;i<InputTrace::Steps;++i) assert(!trace.mask[i]);
     capture("live-units.bgra",full,OverviewPage,prefs.units);
+    Settings metric;
+    metric.boost=Bar;
+    capture("live-bar.bgra",full,OverviewPage,metric);
+    metric.boost=KPa;
+    capture("live-kpa.bgra",full,OverviewPage,metric);
     for(auto top:{15,20,25,30,40}) for(auto boost:{Psi,Bar,KPa}) for(auto oil:{Psi,Bar,KPa}) {
         Settings opts=prefs.units;
         opts.boost=boost;
