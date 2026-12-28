@@ -91,6 +91,10 @@ class PackageTest(unittest.TestCase):
         faster = faster.replace(b"driving.gear", b"driving.gear,vehicle.units")
         faster = faster.replace(b"|most|most,", b"|manager|most,")
         manifest_fields(faster, "live", 20)
+        adaptive = faster.replace(b"build-20", b"build-24").replace(b"sequence=20", b"sequence=24")
+        with self.assertRaises(ValueError):
+            manifest_fields(adaptive, "live", 24)
+        manifest_fields(adaptive.replace(b"|30|20,25", b"|15|15,20,25"), "live", 24)
         for bad in (b"", b",vehicle.*", b",vehicle.units,vehicle.units"):
             with self.assertRaises(ValueError):
                 manifest_fields(faster.replace(b",vehicle.units", bad), "live", 20)

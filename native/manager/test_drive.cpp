@@ -35,6 +35,10 @@ int main() {
     assert(std::abs(drive.reach[gm::sector(.3,-.4)]-.5)<1e-9);
     assert(std::abs(drive.reach[gm::sector(-.24,.07)]-.25)<1e-9);
 
+    out.box(0,0,Width,Height,0);
+    drawEnvelope(out,drive,1);
+    assert(pixels[(VectorY-40)*Width+VectorX+30]==0x16344c);
+    assert(!pixels[(VectorY+40)*Width+VectorX+30]);
     s.time=1250;
     s.valid=0;
     s.value[RPM]=7900;

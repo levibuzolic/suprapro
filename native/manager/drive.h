@@ -95,34 +95,40 @@ inline void drawDrive(Canvas &out,const Drive &drive,uint64_t now,const Settings
     }
 }
 
-// Same centre and signs as Vector. Each spoke is the maximum observed total
-// acceleration in a five-degree sector. Unobserved directions remain empty.
 inline void drawDirection(Canvas &out,const Drive &drive) {
     out.box(21,20,401,386,surface,PanelRadius);
-    out.text("DRIVE PEAKS",45,48,16,muted);
+    out.text("DRIVE PEAKS",45,48,17,blue);
     out.text("g",398,48,17,muted,Right);
-    out.box(45,68,353,1,divider);
-    const int cx=221,cy=237,r=102;
-    for(int i=1;i<=3;i++) out.arc(cx,cy,r*i/3,0,360,1.5,track);
-    out.box(cx-r,cy,2*r,1,track);
-    out.box(cx,cy-r,1,2*r,track);
-    for(int k=0;k<gm::Sectors;k++) {
-        const double h=std::min(1.5,drive.reach[k])*r/1.5;
-        if(h<1) continue;
-        const double a=k*5+2.5;
-        out.tick(cx,cy,a,0,h,3,0x28506c);
-        out.tick(cx,cy,a,std::max(0.,h-4),h,3.5,blue);
-    }
-    const auto stat=[&](int x,int y,const char *label,const gm::Value &v) {
-        out.text(label,x,y-15,14,muted,Centre);
+    const char *labels[]={"Combined","Left","Right","Braking","Acceleration"};
+    const gm::Value values[]={drive.combined,drive.left,drive.right,drive.braking,drive.accel};
+    for(int i=0;i<5;++i) {
+        int y=102+67*i;
+        out.box(45,y-34,353,1,divider);
+        out.text(labels[i],45,y,22,ink);
         char buf[24];
-        snprintf(buf,sizeof buf,"%.2f",v.value);
-        out.text(v.valid?buf:"–",x,y+10,28,v.valid?ink:dim,Centre,true);
-    };
-    stat(cx,102,"BRAKE",drive.braking);
-    stat(cx,372,"ACCEL",drive.accel);
-    stat(69,cy,"R",drive.right);
-    stat(374,cy,"L",drive.left);
+        snprintf(buf,sizeof buf,"%.2f",values[i].value);
+        out.text(values[i].valid?buf:"–",398,y,40,values[i].valid?(i?ink:blue):dim,Right,true);
+    }
+}
+
+// Fill only measured five-degree sectors. Paint the grid and live trail last.
+inline void drawEnvelope(Canvas &out,const Drive &drive,double limit) {
+    if(!drive.combined.valid || drive.combined.value<=0) return;
+    const int r=VectorRadius;
+    const int extent=std::min(r,int(drive.combined.value*r/limit)+1);
+    double edge[gm::Sectors],fill[gm::Sectors];
+    for(int i=0;i<gm::Sectors;++i) {
+        const double h=drive.reach[i]*r/limit;
+        edge[i]=h*h;
+        fill[i]=h>2?(h-2)*(h-2):0;
+    }
+    for(int y=-extent;y<extent;++y) for(int x=-extent;x<extent;++x) {
+        const double d2=(x+.5)*(x+.5)+(y+.5)*(y+.5);
+        if(d2>r*r) continue;
+        const unsigned sector=gm::sector(x+.5,y+.5);
+        if(d2<=edge[sector])
+            out.pixel(VectorX+x,VectorY+y,d2>=fill[sector]?blue:0x16344c,1);
+    }
 }
 
 } // namespace suprapro

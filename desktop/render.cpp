@@ -86,6 +86,8 @@ static snapshot classicDrive(double t,Scene scene,uint64_t now) {
     auto s=drive(t,scene,now);
     if(scene==Missing) return s;
     double load=.5+.5*sin(t);
+    // Preserve the original comparison drive independently of the Sport scale.
+    if(scene!=Hot) put(&s,BOOST,(26+3*cos(t/8))*load-8);
     put(&s,TURBO_PUMP_TARGET,60); put(&s,TURBO_PUMP_ACTUAL,59);
     put(&s,TURBO_PUMP_CURRENT,3.2); put(&s,RADIATOR_FAN_REQUEST,35); put(&s,MANIFOLD,s.value[BOOST]);
     put(&s,PRE_THROTTLE,35+10*load); put(&s,FUEL_TEMP,39); put(&s,FUEL_FLOW,8+25*load);

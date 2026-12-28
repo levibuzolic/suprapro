@@ -9,7 +9,7 @@ namespace preview {
 // Vary the height of successive pulls so old peaks visibly age out.
 inline double boostPsi(double phase,Scene scene) {
     if(scene==Hot) return 21.5;
-    return (26+3*cos(phase/8))*(.5+.5*sin(phase))-8;
+    return (17+2*cos(phase/8))*(.5+.5*sin(phase))-5;
 }
 
 inline sport::InputTrace::Sample inputs(double phase,Scene scene) {

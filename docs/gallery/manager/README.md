@@ -27,8 +27,9 @@ Build 23 has eleven dashboards and a separate diagnostics group. Signals and Ses
 - [Sprint](live-sprint.png) uses the same readings with a tachometer, central speed and five-second G trail.
 - [Grip](live-grip.png) shows the two axes, speed and brake contact.
 - [Apex](live-apex.png), [Orbit](live-orbit.png) and [Shift](live-shift.png) offer alternative speed and RPM displays.
-- [Trace](live-trace.png) plots eight seconds of boost, accelerator and brake switch history.
-- [Vector](live-vector.png) combines a fading G trail with directional peaks since launch.
+- [Trace](live-trace.png) fits the boost and accelerator scales to eight seconds of samples. Brake contact stays ON or OFF.
+- [Vector](live-vector.png) overlays the live red trail on the blue area reached since launch. The left panel gives five numeric peaks. Compare the [expanded range](live-vector-high.png) and [held marker during a gap](live-vector-held.png).
+- [Negative boost](live-vacuum.png) shows a synthetic −7.4 PSI reply with the arc at its −5 PSI limit.
 - [Cooling](live-cooling.png) shows the radiator, fan request and turbo pump. [Missing readings](live-cooling-error.png) distinguish a timeout from a rejected identifier.
 - [Fuel](live-fuel.png) compares manifold pressure with boost and fuel rail pressure with its target.
 - [Drive](live-drive.png) records peaks since launch, independently of the Session reset.

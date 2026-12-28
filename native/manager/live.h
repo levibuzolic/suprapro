@@ -163,10 +163,14 @@ inline bool drawLive(uint32_t *pixels,const View &view,LivePage page=OverviewPag
             frame.unavailable=false;
             frame.pedals(feeds.brake(s.time),s.valid);
         }
-        if(page>=ApexPage && page<=VectorPage) {
+        if(page>=ApexPage && page<VectorPage) {
             drawLab(out,view,opts,trail,trace,LabPage(page-ApexPage),feeds.brake(s.time));
         }
-        if(page==VectorPage) drawDirection(out,drive);
+        if(page==VectorPage) {
+            drawDirection(out,drive);
+            drawEnvelope(out,drive,trail.range(s.time,drive.combined.value));
+            LabFrame<Canvas>(frame,trace.mask).vector(drive.combined.value);
+        }
         if(page==DrivePage) drawDrive(out,drive,s.time,opts);
         if(page==CoolingPage) drawCooling(out,view,opts);
         if(page==FuelPage) drawFuel(out,view,opts);
@@ -435,6 +439,7 @@ public:
         audit.manager.mode=options.transport;
         if(options.transport!=EngineConnection::Most) audit.manager.available=manager.init();
         haveCds=cds.init();
+        if(haveCds) feeds.primeMotion(cds);
         audit.cds=haveCds;
         if(options.reports)
             fileState=report.init(getenv("NBT_DATA_DIR"),now)?"Waiting":"No data folder";

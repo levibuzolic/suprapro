@@ -50,10 +50,10 @@ def amber_pixels(scene):
     pixels = frame("sport", 1, scene)
     amber = bytes.fromhex("ffba50")
     count = 0
-    for y in range(35, 330):
+    for y in range(35, 380):
         for x in range(16, 413):
             i = (y * 1280 + x) * 4
-            if pixels[i:i+3] == amber:
+            if pixels[i:i+3] == amber and not (150 <= x <= 276 and y >= 330):
                 assert 180**2 < (x - 213)**2 + (y - 231)**2 < 196**2
                 count += 1
     return count
@@ -101,13 +101,13 @@ for pixels in (overview, extra("units-1"), extra("units-2")):
     assert arc_pixel(pixels, 310) == "07080a"
     assert arc_pixel(pixels, 320) == "07080a"
     assert arc_pixel(pixels, 380) == "07080a"
-    assert arc_pixel(pixels, 390, 164) == "2c3038"
+    assert arc_pixel(pixels, 390, 164) == ("2c3038" if pixels == overview else "ff3934")
 marked = extra("boost-mark")
-assert arc_pixel(marked, 340) == "07080a"
+assert arc_pixel(marked, 320) == "07080a"
 assert arc_pixel(marked, 380) == "ff3934"
 custom = extra("boost-custom")
-assert arc_pixel(custom, 320) == "07080a"
-assert arc_pixel(custom, 330) == "ff3934"
+assert arc_pixel(custom, 295) == "07080a"
+assert arc_pixel(custom, 315) == "ff3934"
 
 # The three pages should agree on panels, separators and unlit instruments.
 for page in (1, 2, 3):

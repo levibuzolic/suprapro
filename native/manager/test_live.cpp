@@ -227,7 +227,7 @@ int main() {
     auto defaults=LiveOptions::load();
     assert(defaults.first==OverviewPage && defaults.units.temperature==Celsius &&
            defaults.units.speed==Kmh && defaults.units.boost==Psi && defaults.units.oil==Psi &&
-           !defaults.overviewTyres && defaults.units.tyres==Psi && defaults.units.scale.maximum==30);
+           !defaults.overviewTyres && defaults.units.tyres==Psi && defaults.units.scale.maximum==15);
     Live missing;
     missing.start();
     for(int i=0;i<FeedsPage;i++) {
@@ -282,8 +282,10 @@ int main() {
     assert(prefs.overviewTyres && prefs.units.tyres==KPa);
     assert(prefs.first==SprintPage && prefs.units.temperature==Fahrenheit && prefs.units.speed==Mph &&
            prefs.units.oil==KPa && prefs.units.boost==Bar && prefs.units.scale.maximum==25);
-    setenv("NBT_SETTING_BOOST_MAX","0",1);
+    setenv("NBT_SETTING_BOOST_MAX","30",1);
     assert(LiveOptions::load().units.scale.maximum==30);
+    setenv("NBT_SETTING_BOOST_MAX","0",1);
+    assert(LiveOptions::load().units.scale.maximum==15);
     int ends[2];
     assert(socketpair(AF_UNIX,SOCK_DGRAM,0,ends)==0);
     peer=ends[1];
@@ -469,6 +471,22 @@ int main() {
         capture(file,driving,LivePage(page),Settings(),Session(),feeds,trace,TravelTest(),tyres,false,drive);
         assert(drawLive(pixels,driving,LivePage(page),prefs.units,Session(),feeds,trace,TravelTest(),tyres,false,drive));
     }
+    View gap=driving;
+    gap.s.time+=251;
+    capture("live-vector-held.bgra",gap,VectorPage,Settings(),Session(),feeds,trace,TravelTest(),tyres,false,drive);
+    Feeds high=feeds;
+    Drive peaks=drive;
+    View corner=driving;
+    corner.s.time+=50;
+    high.observe(corner.s.time,162,feedNames[3],R"({"acceleration":{"lateral":-11.4,"longitudinal":-3.1}})");
+    peaks.observe(corner.s,high.trail);
+    assert(high.trail.range(corner.s.time,peaks.combined.value)==1.5);
+    capture("live-vector-high.bgra",corner,VectorPage,Settings(),Session(),high,trace,TravelTest(),tyres,false,peaks);
+    View vacuum=full;
+    Reading low=exchange(diag,BOOST,6400);
+    assert(low.valid && low.value < -7.43 && low.value > -7.45);
+    put(&vacuum.s,BOOST,low.value);
+    capture("live-vacuum.bgra",vacuum);
     sample.time=8200;
     sample.valid=BIT(PEDAL);
     trace.observe(sample);
@@ -477,7 +495,7 @@ int main() {
     trace.observe(sample);
     for(int i=0;i<InputTrace::Steps;++i) assert(!trace.mask[i]);
     capture("live-units.bgra",full,OverviewPage,prefs.units);
-    for(auto top:{20,25,30,40}) for(auto boost:{Psi,Bar,KPa}) for(auto oil:{Psi,Bar,KPa}) {
+    for(auto top:{15,20,25,30,40}) for(auto boost:{Psi,Bar,KPa}) for(auto oil:{Psi,Bar,KPa}) {
         Settings opts=prefs.units;
         opts.boost=boost;
         opts.oil=oil;

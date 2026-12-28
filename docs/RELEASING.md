@@ -4,7 +4,7 @@ For installation, see [Install with NBT Manager](INSTALL.md). This page is for m
 
 ## What a release includes
 
-A single GitHub prerelease contains two independent NBT Manager packages for ARM NBT Evo, one public key and a checksum file. Both packages use the same build number. Choose an unused number of at least 20, greater than all earlier public or test builds intended to receive this update. Keep the same release signer across versions. Changing the key breaks in-place updates.
+A single GitHub prerelease contains two independent NBT Manager packages for ARM NBT Evo, one public key and a checksum file. Both packages use the same build number. Choose an unused number of at least 24, greater than all earlier public or test builds intended to receive this update. Keep the same release signer across versions. Changing the key breaks in-place updates.
 
 | File | Purpose |
 | --- | --- |
@@ -41,9 +41,9 @@ gh variable set SUPRAPRO_SIGNER_SHA256 --env release --body "$FINGERPRINT"
 From a clean checkout with the [build prerequisites](SUPRAPRO.md#build-on-apple-silicon), run the following commands. No signing credential is necessary. Staging refuses to overwrite an existing `build/stage/demo` or `build/stage/live` directory.
 
 ```sh
-./tools/package-manager.sh --stage 20
-./tools/package-manager.sh --stage --live 20
-./tools/test-release.sh 20
+./tools/package-manager.sh --stage 24
+./tools/package-manager.sh --stage --live 24
+./tools/test-release.sh 24
 ```
 
 ## Optional NBTFoundry catalogue

@@ -9,7 +9,8 @@ enum Speed { Kmh, Mph };
 // Display scale in gauge PSI, independent of the chosen readout unit.
 struct BoostScale {
     int maximum,highMark; // Zero disables the optional outer line.
-    BoostScale():maximum(30),highMark(0) {}
+    enum { Minimum=-5 };
+    BoostScale():maximum(15),highMark(0) {}
     bool set(int top,int start) {
         if(top<15 || top>60 || start<0 || start>=top) return false;
         maximum=top;
@@ -17,9 +18,9 @@ struct BoostScale {
         return true;
     }
     double angle(double psi) const {
-        if(psi<=-15) return 135;
+        if(psi<=Minimum) return 135;
         if(psi>=maximum) return 405;
-        return 135+270*(psi+15)/(maximum+15);
+        return 135+270*(psi-Minimum)/(maximum-Minimum);
     }
 };
 

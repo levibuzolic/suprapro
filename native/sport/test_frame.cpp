@@ -34,11 +34,11 @@ template struct sport::LabFrame<Probe>;
 int main() {
     using namespace sport;
     BoostScale scale;
-    assert(scale.angle(-15)==135 && scale.angle(0)==225 && scale.angle(25)==375);
+    assert(scale.angle(-5)==135 && scale.angle(0)==202.5 && scale.angle(15)==405);
     assert(!scale.set(14,10) && !scale.set(61,25) && !scale.set(20,-1) && !scale.set(20,20));
-    assert(scale.maximum==30 && scale.highMark==0);
+    assert(scale.maximum==15 && scale.highMark==0);
     assert(scale.set(15,0) && scale.highMark==0);
-    assert(scale.set(45,18) && scale.angle(45)==405 && scale.angle(0)==202.5);
+    assert(scale.set(45,18) && scale.angle(45)==405 && scale.angle(0)==162);
     assert(scale.angle(-20)==135 && scale.angle(55)==405);
     Settings cfg;
     assert(cfg.temperature==Celsius && cfg.boost==Psi && cfg.speed==Kmh);
@@ -66,7 +66,8 @@ int main() {
     }
     assert(trail.at(0).time>=5000 && trail.fresh(10250) && !trail.fresh(10251));
     Probe probe={};
-    trail.paint(probe,10000,0,0,132);
+    assert(trail.range(10000)==1 && trail.range(10000,1.5)==1.5 && trail.range(10000,1.51)==2);
+    trail.paint(probe,10000,0,0,132,trail.range(10000));
     assert(probe.segments>100 && probe.opacity==1);
     unsigned n=trail.count;
     trail.observe(10000,true,.9,0);
@@ -75,6 +76,8 @@ int main() {
     assert(fabs(trail.peak(10000)-.9)<.0001);
     trail.observe(10251,true,.5,0);
     assert(trail.count==1);
+    trail.observe(10252,true,1.2,1.6);
+    assert(trail.range(10252)==2 && trail.range(15253)==1);
     trail.observe(10252,false,0,0);
     assert(!trail.count);
     trail.observe(10253,true,NAN,0);
@@ -111,6 +114,16 @@ int main() {
     assert(probe.labels>60);
     LabFrame<Probe> lab(frame);
     InputTrace history={};
+    history.samples[1].boost=-6.2;
+    history.samples[2].boost=18.3;
+    history.samples[2].pedal=11;
+    cfg.boost=Psi;
+    assert(lab.traceAxis(history,0,BOOST).low==-8 && lab.traceAxis(history,0,BOOST).high==20);
+    assert(lab.traceAxis(history,1,PEDAL).high==20 && lab.traceAxis(history,2,BRAKE).high==10);
+    uint8_t mask[InputTrace::Steps+1]={};
+    mask[1]=BIT(BOOST);
+    LabFrame<Probe> sparse(frame,mask);
+    assert(sparse.traceAxis(history,0,BOOST).high==0 && sparse.traceAxis(history,2,BRAKE).high==1);
     for(int percent=0;percent<=100;percent++) {
         data.value[PEDAL]=percent;
         data.value[BRAKE]=100-percent;

@@ -32,7 +32,7 @@ class Feeds {
     bool clutchSeen[101]={};
     int codes[8]={};
     unsigned codeCount=0;
-    bool haveX=false,haveY=false;
+    bool haveX=false,haveY=false,awaitingRegistration=false;
     uint64_t motionTime=0;
     double x=0,y=0;
 
@@ -96,16 +96,34 @@ public:
         }
     }
 
+    // Sample the bridge before the first render. An existing file may belong
+    // to a previous launch. Its sequence is a baseline, never a reading.
+    template<class Reader> void primeMotion(Reader &reader) {
+        char json[201];
+        uint64_t sequence;
+        if(reader.read(feedNames[Motion],json,sizeof json,&sequence))
+            observe(0,sequence,feedNames[Motion],json);
+        else awaitingRegistration=true;
+    }
     void observe(uint64_t now,uint64_t sequence,const char *name,const char *json) {
         Id id=index(name);
         if(id==Count) return;
         Slot &s=slots[id];
-        if(s.seen && sequence<=s.sequence) return;
+        if(s.seen && sequence==s.sequence) return;
+        if(s.seen && sequence<s.sequence) {
+            if(id!=Motion) return;
+            // Manager recreated its slot. Break continuity and wait for an
+            // advancing sequence rather than waiting for the old high-water mark.
+            haveX=haveY=s.valid=false;
+            trail.clear();
+            s.sequence=sequence;
+            return;
+        }
         const bool first=!s.seen;
         s.seen=true;
         s.sequence=sequence;
         // The registration-time acceleration notification may be cached.
-        if(first && id==Motion) return;
+        if(first && id==Motion && (!awaitingRegistration || sequence<=1)) return;
         double value=0;
         s.valid=decode(id,now,json,value);
         if(!s.valid) return;

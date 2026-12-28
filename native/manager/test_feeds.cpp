@@ -62,6 +62,28 @@ static void acceleration() {
     Feeds f;
     const char *a=feedNames[3];
     const char *pair=R"({"acceleration":{"lateral":-4.903325,"longitudinal":9.80665}})";
+    struct Reader {
+        uint64_t seq;
+        bool read(const char *name,char *,size_t,uint64_t *out) {
+            assert(!strcmp(name,feedNames[3]));
+            *out=seq;
+            return seq!=0;
+        }
+    } reader={0};
+    Feeds startup;
+    startup.primeMotion(reader);
+    startup.observe(100,3,a,pair);
+    assert(startup.active(100,a) && startup.samples(a)==1);
+    reader.seq=870;
+    Feeds restarted;
+    restarted.primeMotion(reader);
+    restarted.observe(100,870,a,pair);
+    assert(!restarted.samples(a));
+    restarted.observe(125,871,a,pair);
+    restarted.observe(150,1,a,pair);
+    assert(!restarted.active(150,a) && !restarted.trail.count);
+    restarted.observe(175,2,a,pair);
+    assert(restarted.samples(a)==2 && restarted.trail.count==1);
     f.observe(100,1,a,pair);
     f.observe(101,1,a,pair);
     assert(!f.active(101,a) && !f.samples(a) && !f.trail.count);
@@ -74,6 +96,7 @@ static void acceleration() {
     assert(f.trail.at(0).x==x && f.trail.at(0).y==y);
     assert(std::abs(f.latest(a)-std::sqrt(1.25))<1e-8);
     assert(!f.active(361,a) && !f.lateral(361,x) && !f.trail.fresh(361));
+    assert(!f.trail.held(360) && f.trail.held(361) && f.trail.held(1110) && !f.trail.held(1111));
     f.observe(370,3,a,pair);
     assert(f.trail.count==1 && f.samples(a)==2);
     f.observe(420,4,a,R"({"acceleration":{"lateral":0,"longitudinal":65535}})");

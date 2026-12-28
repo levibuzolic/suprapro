@@ -95,6 +95,9 @@ def manifest_fields(manifest, kind, sequence):
     if kind == "live" and int(sequence) >= 19:
         default = "manager" if int(sequence) >= 20 else "most"
         wanted = wanted + [f"transport|Engine connection|{default}|most,fallback,manager"]
+    if kind == "live" and int(sequence) >= 24:
+        wanted = ["boost_max|Boost scale max (PSI)|15|15,20,25,30,40" if s.startswith("boost_max|") else s
+                  for s in wanted]
     if settings != wanted:
         raise ValueError("Unexpected app settings")
     profile = validate(fields, kind, sequence)

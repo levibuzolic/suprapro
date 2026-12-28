@@ -17,6 +17,11 @@ struct Trail {
         uint64_t last=at(count-1).time;
         return now>=last && now-last<=gm::GapMs;
     }
+    bool held(uint64_t now) const {
+        if(!count) return false;
+        const uint64_t last=at(count-1).time;
+        return now>=last && now-last>gm::GapMs && now-last<=1000;
+    }
     void observe(uint64_t time,bool valid,double x,double y) {
         if(count && time<at(count-1).time) return;
         if(!valid || !__builtin_isfinite(x) || !__builtin_isfinite(y)) { clear(); return; }
@@ -38,14 +43,28 @@ struct Trail {
         }
         return best;
     }
-    template<class Canvas> void paint(Canvas &out,uint64_t now,int cx,int cy,int radius) const {
+    // Use one scale for the entire visible window, including any drive envelope.
+    double range(uint64_t now,double history=0) const {
+        const double recent=peak(now);
+        const double top=history>recent?history:recent;
+        if(top<=1) return 1;
+        if(top>10) return top;
+        const int halves=int(top*2);
+        return .5*(halves+(top*2>halves));
+    }
+    template<class Canvas> void paint(Canvas &out,uint64_t now,int cx,int cy,int radius,double limit) const {
+        if(held(now)) {
+            const Sample &last=at(count-1);
+            out.arc(cx+last.x*radius/limit,cy+last.y*radius/limit,9,0,360,3,0x788290);
+            out.text("HELD",cx-radius,cy-radius+12,14,0xadb5c2);
+        }
         if(!fresh(now)) return;
         double px=cx,py=cy;
         bool first=true;
         for(unsigned i=0;i<count;i++) {
             const Sample &s=at(i);
             if(now-s.time>Duration) continue;
-            double g=gm::length(s.x,s.y), scale=radius/(g>1.5?g:1.5);
+            const double scale=radius/limit;
             double x=cx+s.x*scale,y=cy+s.y*scale;
             double f=1-double(now-s.time)/Duration;
             if(!first) out.segment(px,py,x,y,2+5*f,0xff4639,f*(.4+.6*f));

@@ -16,6 +16,7 @@ const Color ink=0xf4f6fa, muted=0xadb5c2, dim=0x788290, red=0xff3934,
 const Color bg=0x07080a, surface=0x0d0f12, selectedTab=0x181b20,
     divider=0x1f232a, track=0x2c3038, redZone=0x54201f;
 
+enum { VectorX=640, VectorY=213, VectorRadius=159 };
 enum LabPage { Apex, Orbit, Shift, Trace, Vector, LabCount };
 enum { SportTabs=3, TabCount=SportTabs+LabCount, TabWidth=100,
        TabLeft=(Width-TabCount*TabWidth)/2, TabTop=426 };
@@ -109,7 +110,7 @@ template<class Canvas> struct Frame {
         const double minor=u==Psi?1:u==Bar?.1:10;
         const double psiStep=minor/pressure(1,u);
         const int every=scale.maximum>40 && u==Psi?10:5;
-        for(int i=int(-15/psiStep);;i++) {
+        for(int i=int(BoostScale::Minimum/psiStep);;i++) {
             double psi=i*psiStep;
             bool end=psi>=scale.maximum;
             double a=scale.angle(psi);
@@ -199,6 +200,10 @@ template<class Canvas> struct Frame {
             out.text(available?num(v):"–",1211,y,27,ink,Right,true); out.text("%",1216,y,16,muted);
         }
     }
+    void rangeLabel(double limit,int x,int y) {
+        snprintf(buf,sizeof buf,"%.1f g",limit);
+        out.text(buf,x,y,16,muted,Left,true);
+    }
     void forces(int x) {
         const int y=206, radius=129;
         for(int r=radius/3;r<=radius;r+=radius/3) out.arc(x,y,r,0,360,1.5,track);
@@ -207,8 +212,9 @@ template<class Canvas> struct Frame {
         out.text("ACCEL",x,355,14,muted,Centre);
         out.text("R",x-radius-20,y,16,muted,Centre);
         out.text("L",x+radius+20,y,16,muted,Centre);
-        out.text("1.0 g",x+9,y-2*radius/3-13,15,dim,Left,true);
-        trail.paint(out,s.time,x,y,radius);
+        const double limit=trail.range(s.time);
+        rangeLabel(limit,x+92,85);
+        trail.paint(out,s.time,x,y,radius,limit);
         if(trail.fresh(s.time)) {
             snprintf(buf,sizeof buf,"%.2f g",trail.peak(s.time));
             out.text(buf,x,383,25,ink,Centre,true);

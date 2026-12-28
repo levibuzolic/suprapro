@@ -60,6 +60,7 @@ struct LiveOptions {
         o.units.oil=pressureChoice("NBT_SETTING_OIL");
         if(selected("NBT_SETTING_BOOST_MAX","20")) o.units.scale.set(20,0);
         if(selected("NBT_SETTING_BOOST_MAX","25")) o.units.scale.set(25,0);
+        if(selected("NBT_SETTING_BOOST_MAX","30")) o.units.scale.set(30,0);
         if(selected("NBT_SETTING_BOOST_MAX","40")) o.units.scale.set(40,0);
         if(selected("NBT_SETTING_FIRST","sprint")) o.first=SprintPage;
         if(selected("NBT_SETTING_FIRST","signals")) o.first=SignalsPage;

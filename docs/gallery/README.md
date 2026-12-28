@@ -10,13 +10,13 @@ See the [instrument design study](../dashboard-design.md) for racing HUD referen
 
 ### Overview
 
-The red outer line is off by default. Compare the same frame with a [20 PSI high mark](boost-mark.png). The amber triangle and number show the highest boost over the last 30 seconds. The tyre panel pairs each pressure with its temperature.
+Boost defaults to −5 through 15 PSI with the red outer line off. Compare the same frame with a [20 PSI high mark](boost-mark.png). The amber triangle and number show the highest boost over the last 30 seconds. The tyre panel pairs each pressure with its temperature.
 
 ![Overview with boost, six engine readings, four tyres and pedal inputs](sport-1-0.png)
 
 ### Sprint
 
-Speed sits between the boost dial and a G-meter. The fading line traces five seconds of acceleration and braking.
+Speed sits between the boost dial and a G-meter. The fading line traces five seconds of acceleration and braking. The outer ring starts at 1.0 g and expands in 0.5 g steps.
 
 ![Sprint showing 108 km/h, boost, oil and intake temperatures and a G-force trail](sport-2-0.png)
 
@@ -50,7 +50,7 @@ An RPM light strip spans the top. Brake and accelerator rise on opposite sides o
 
 ### Trace
 
-Three graphs share an eight-second window. Each dot at the right edge corresponds to the number beside it. [Stale input](lab-4-2.png) leaves held numbers and clears the traces.
+Three graphs share an eight-second window. Each vertical scale fits the visible samples and labels its upper and lower bounds. Each dot at the right edge corresponds to the number beside it. [Stale input](lab-4-2.png) leaves held numbers and clears the traces.
 
 ![Trace with synchronised boost, accelerator and brake histories](lab-4-0.png)
 

@@ -172,7 +172,9 @@ template<class Canvas> struct LabFrame {
         out.box(cx-96,cy,192,1,dim); out.box(cx,cy-96,1,192,dim);
         out.text("R",cx-117,cy,15,muted,Centre);
         out.text("L",cx+117,cy,15,muted,Centre);
-        f.trail.paint(out,s.time,cx,cy,96);
+        const double limit=f.trail.range(s.time);
+        f.rangeLabel(limit,cx+83,49);
+        f.trail.paint(out,s.time,cx,cy,96,limit);
         out.text("5 SEC PEAK",cx-5,251,15,muted,Right);
         out.text(f.trail.fresh(s.time)?f.num(f.trail.peak(s.time),2):"–",cx+63,251,26,ink,Right,true);
         out.text("g",cx+71,251,17,muted);
@@ -236,10 +238,33 @@ template<class Canvas> struct LabFrame {
         }
     }
 
-    double traceLevel(const InputTrace::Sample &point,int row) const {
-        if(row==0) return (opts.scale.angle(point.boost)-135)/270;
-        if(row==2 && traceMask) return point.brake?.9:.1;
-        return (row==1?point.pedal:point.brake)/100;
+    struct Axis {
+        double low,high;
+        double level(double value) const { return (value-low)/(high-low); }
+    };
+    double traceValue(const InputTrace::Sample &point,int row) const {
+        if(!row) return pressure(point.boost,opts.boost);
+        return row==1?point.pedal:point.brake;
+    }
+    Axis traceAxis(const InputTrace &history,int row,int ch) const {
+        // Round outwards in the displayed unit. Anchor at zero and keep a
+        // useful minimum span so noise near rest cannot fill the plot.
+        const double step=row?10:opts.boost==Bar?.2:opts.boost==KPa?20:2;
+        Axis axis={0,0};
+        if(traceMask && row==2) { axis.high=1; return axis; }
+        if(!f.stale && !f.missing()) for(int i=0;i<=InputTrace::Steps;i++) {
+            if(traceMask && !(traceMask[i]&BIT(ch))) continue;
+            const double v=traceValue(history.samples[i],row);
+            if(v<axis.low) axis.low=v;
+            if(v>axis.high) axis.high=v;
+        }
+        int below=int(-axis.low/step),above=int(axis.high/step);
+        if(-below*step>axis.low) ++below;
+        if(above*step<axis.high) ++above;
+        if(!below && !above) above=1;
+        axis.low=below?-below*step:0;
+        axis.high=above*step;
+        return axis;
     }
     void trace(const InputTrace &history) {
         speed(153,134,114,200);
@@ -255,7 +280,7 @@ template<class Canvas> struct LabFrame {
         out.text(f.peak.valid?f.press(f.peak.psi,opts.boost):"–",153,351,42,amber,Centre,true);
         out.text(unit(opts.boost),153,388,16,muted,Centre);
 
-        const int left=322, width=720, right=left+width, height=84;
+        const int left=355, width=687, right=left+width, height=84;
         const Color colors[]={blue,green,red};
         const char *names[]={"BOOST","ACCEL","BRAKE"};
         for(int row=0;row<3;row++) {
@@ -264,13 +289,19 @@ template<class Canvas> struct LabFrame {
             out.box(left,y,width,height,surface);
             for(int j=0;j<=8;j++) out.box(left+width*j/8,y,1,height,j%2?divider:track);
             out.box(left,y+height,width,1,track);
-            if(row==0) {
-                out.box(left,y+height*(405-opts.scale.angle(0))/270,width,1,track);
-                if(opts.scale.highMark)
-                    out.box(left,y+height*(405-opts.scale.angle(opts.scale.highMark))/270,width,1,red);
-            }
             const bool binary=traceMask && row==2;
             const int ch=row==0?BOOST:row==1?PEDAL:BRAKE;
+            const Axis axis=traceAxis(history,row,ch);
+            const int decimals=!row && opts.boost==Bar?1:0;
+            out.text(binary?"ON":f.num(axis.high,decimals),left-12,y+5,16,muted,Right,true);
+            out.text(binary?"OFF":f.num(axis.low,decimals),left-12,y+height-5,16,muted,Right,true);
+            if(!row) {
+                if(axis.low<0 && axis.high>0)
+                    out.box(left,y+height*(1-axis.level(0)),width,1,dim);
+                const double mark=pressure(opts.scale.highMark,opts.boost);
+                if(mark>0 && mark<=axis.high)
+                    out.box(left,y+height*(1-axis.level(mark)),width,1,red);
+            }
             const bool valid=binary?brakeContact>=0:available(ch);
             out.text(binary?"BRAKE SWITCH":names[row],1083,y+13,16,f.stale||!valid?muted:col);
             if(binary) {
@@ -292,7 +323,8 @@ template<class Canvas> struct LabFrame {
                     continue;
                 }
                 double x=left+double(i)*width/InputTrace::Steps;
-                double next=y+.5+height*(1-traceLevel(history.samples[i],row));
+                const double level=axis.level(traceValue(history.samples[i],row));
+                double next=y+.5+height*(1-(binary?.1+.8*level:level));
                 if(connected) {
                     double alpha=.35+.65*i/InputTrace::Steps;
                     out.segment(x-double(width)/InputTrace::Steps,py,x,binary?py:next,3,col,alpha);
@@ -310,15 +342,15 @@ template<class Canvas> struct LabFrame {
             out.text(times[i],left+width*i/4,398,16,muted,Centre,i<4);
     }
 
-    void vector() {
-        // The live renderer supplies a directional history in this panel.
+    void vector(double drivePeak=0) {
+        // The live renderer supplies numeric drive peaks in this panel.
         if(!traceMask) {
             f.panel(21,20,401,386);
             wheelHeader(48,51,347);
             wheels(221,165,154,130,true);
         }
 
-        const int cx=640,cy=213,r=159;
+        const int cx=VectorX,cy=VectorY,r=VectorRadius;
         for(int i=1;i<=3;i++) out.arc(cx,cy,r*i/3,0,360,1.5,i==3?dim:track);
         for(int i=0;i<60;i++) out.tick(cx,cy,i*6,r-3,r+(i%5?1:7),i%5?1:2,i%5?track:muted);
         out.box(cx-r,cy,2*r,1,dim); out.box(cx,cy-r,1,2*r,dim);
@@ -326,8 +358,9 @@ template<class Canvas> struct LabFrame {
         out.text("ACCEL",cx,400,15,muted,Centre);
         out.text("R",cx-187,cy,17,muted,Centre);
         out.text("L",cx+187,cy,17,muted,Centre);
-        out.text("1.0 g",cx+10,cy-119,16,dim,Left,true);
-        f.trail.paint(out,s.time,cx,cy,r);
+        const double limit=f.trail.range(s.time,drivePeak);
+        f.rangeLabel(limit,cx+112,63);
+        f.trail.paint(out,s.time,cx,cy,r,limit);
 
         speed(1057,81,95,141);
         bool live=f.trail.fresh(s.time);
@@ -346,7 +379,7 @@ template<class Canvas> struct LabFrame {
             // Keep the signed axis labels consistent with the trail.
             out.text(i?"BRAKE":"R",886,y+51,13,dim);
             out.text(i?"ACCEL":"L",1226,y+51,13,dim,Right);
-            int extent=int(170*(g>1.5?1:g< -1.5?-1:g/1.5));
+            int extent=int(170*g/limit);
             out.box(886,y+30,340,7,track,3);
             if(extent) out.box(1056+(extent<0?extent:0),y+30,extent<0?-extent:extent,7,ink,3);
             out.box(1055,y+27,2,13,muted);

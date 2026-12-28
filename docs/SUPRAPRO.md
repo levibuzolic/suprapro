@@ -46,7 +46,7 @@ Keep the RSA-3072 private key outside the checkout at `~/.local/share/SupraPro/s
 # For an existing key, skip generation and run only the desired package command.
 # Examples for a new installation. Increase the sequence for each update.
 ./tools/package-manager.sh 17
-./tools/package-manager.sh --live 21
+./tools/package-manager.sh --live 24
 ```
 
 The command rebuilds, checks the gallery, runs the [0.43.0 packager](https://github.com/NBTFoundry/manager/blob/v0.43.0/tools/package.py), and verifies the signature, manifest, digests, exact executable and presentation assets. It prints the package SHA-256 and the first 16 hex digits of the public key fingerprint. Only `SupraPro.pem` (public) and `SupraPro-demo-<sequence>.nbt` belong in `build/manager/transfer-<sequence>/`. A rebuild can produce a new digest because each package has a fresh package ID.
@@ -55,12 +55,12 @@ The command rebuilds, checks the gallery, runs the [0.43.0 packager](https://git
 
 ```sh
 ./tools/package-manager.sh --check 17
-./tools/package-manager.sh --check --live 21
+./tools/package-manager.sh --check --live 24
 ```
 
 Both checks run the host tests, compare the gallery and build the ARM payload. The pinned packager assembles the assets and manifest in a temporary directory. The check examines the signature request and stops before signing. No developer key is needed and no transfer folder is created. Use `python3 -B native/manager/test_package.py` for just the identity, permission and inventory tests.
 
-Both apps use one SupraPro icon. `./tools/package-manager.sh --live 21` signs SupraPro version `build-21` with the local developer key and verifies the signed package. It writes `build/manager/transfer-live-21/SupraPro-21.nbt` and the public PEM. Check the exact app name, signer and permissions before any transfer. Packaging has no vehicle access.
+Both apps use one SupraPro icon. `./tools/package-manager.sh --live 24` signs SupraPro version `build-24` with the local developer key and verifies the signed package. It writes `build/manager/transfer-live-24/SupraPro-24.nbt` and the public PEM. Check the exact app name, signer and permissions before any transfer. Packaging has no vehicle access.
 
 ## Parked tests
 
@@ -78,7 +78,7 @@ The [descriptor](../native/manager/live.args) retains the app ID `suprapro-live`
 
 Build 10 expands the read-only [car-data bridge](https://github.com/NBTFoundry/manager/blob/v0.43.0/docs/app-bridge.md#6-car-data-capability-car-data-bridge-16) from the accelerator in build 9 to [five iDrive feeds](telemetry-sources.md). Dashboards prefer accelerator and RPM events for 250 ms and road speed for 1,250 ms, then use fresh engine samples if available. Brake contact expires after one second and only indicates on or off. Build 13 also listens for four factory tyre reports through MOST. No additional engine requests are made.
 
-Feeds counts valid events seen by the display, so events between frames can be missed. Age starts when the app observes a new sequence. Held values remain visible for comparison on Feeds only. The first acceleration event may be cached and is ignored. The five-second G trail requires two valid axes and clears on gaps over 250 ms. Trace retains eight seconds of observations, including gaps. Changing pages keeps both histories running. Signals and Session describe diagnostic reads. The separate car-data events are counted on Feeds.
+Feeds counts valid events seen by the display, so events between frames can be missed. Age starts when the app observes a new sequence. Feeds retains the last values for comparison. The [acceleration baseline](telemetry-sources.md#acceleration-startup-and-gaps) excludes cached data. The five-second G trail requires two valid axes and clears on gaps over 250 ms. Trace retains eight seconds of observations, including gaps. Changing pages keeps both histories running. Signals and Session describe diagnostic reads. The separate car-data events are counted on Feeds.
 
 The [reader](../native/manager/most_reader.h) reuses SupraLink’s [tunnel framing](../native/telemetry/most_proto.c) and [scalar decoders](../native/telemetry/dashboard.h). Normal polling uses eleven core DME identifiers, service `0x22` and ECU `0x12`. It acquires the same cooperative diagnostic lease as stock around each request. Use Back to exit fully before opening another dashboard. Health checks never start the reader. The live app never substitutes simulated data for missing signals.
 
@@ -91,6 +91,14 @@ Since build 3, the reader accepts outer routing and padding variations while che
 Run the [parked checklist](parked-test.md) with ignition on. A temporary MOST communication loss invalidates wheel data but retains the registered source for the next link-up. A detach forgets the source. Check the Tyres header and all four rows before and after any natural interruption. Do not force a restart.
 
 A busy gateway yields for 300 ms and preserves samples only until their normal expiry. Timeouts back off the affected identifier for five seconds without an extra two-second global pause. Channel errors allow two retries at least two seconds apart. Access refusal or cancellation still stops the engine worker immediately. If the Manager descriptor remains closed, exit and relaunch the app.
+
+### Build 24 display and acceleration checks
+
+Boost defaults to −5 through 15 PSI. Manager also offers 20, 25, 30 and 40 PSI maxima and honours saved choices. The arc stops at either limit while the number retains the measured value. Trace scales each analogue row independently over eight seconds, including zero and excluding missing samples.
+
+G plots start at 1.0 g and expand in 0.5 g steps for the five-second trail. Vector also fits the full drive peak, so the blue area, red trail and signed bars share one scale. Its left panel lists five maxima since launch. A grey hollow marker labelled HELD lasts from 251 to 1,000 ms after a valid pair. Live numbers and peak collection stop at 250 ms.
+
+No new permissions or diagnostic requests. The [combined parked checks](parked-test.md) cover acceleration startup and recovery, pressure comparison and saved settings. On-car event cadence, axis signs and frame timing remain unverified.
 
 ### Build 23 connection and refresh rates
 

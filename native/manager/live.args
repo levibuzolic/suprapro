@@ -31,7 +31,7 @@ boost|Boost pressure|psi|psi,bar,kpa
 --setting
 oil|Oil pressure|psi|psi,bar,kpa
 --setting
-boost_max|Boost scale max (PSI)|30|20,25,30,40
+boost_max|Boost scale max (PSI)|15|15,20,25,30,40
 --setting
 first|Opening page|overview|overview,sprint,signals,session,cooling,fuel
 --setting

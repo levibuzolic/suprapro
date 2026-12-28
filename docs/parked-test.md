@@ -1,8 +1,14 @@
-# Build 23 parked checks
+# Build 24 parked checks
 
 Keep the parking brake applied, close other diagnostic dashboards and start with the engine off. No driving or gear changes are required. Stop on any battery warning. If iDrive is already awake with ignition off, optionally note the initial Signals count. Do the main checks with ignition on.
 
 Use **Overview** as the opening page, **Auto** for Engine requests and **Standard** for Diagnostics. If Manager consumes the first turn, follow the highlighted name. With **Health reports → Local**, no photos are needed for telemetry. Note any visual or controller problems separately. Keep any vehicle identifiers out of shared images.
+
+## Motion and boost
+
+1. Check the boost setting. Expect 15 PSI on a fresh configuration. An existing selection such as 30 PSI should persist. Compare the gauge with the configured maximum.
+2. On Feeds, note the first paired acceleration count and age after launch and on reopening. A stationary car may send no changes. If updates pause, compare Vector with Feeds. Look for a grey HELD marker after 250 ms, no marker after one second and a fresh red point when paired readings resume. Check that the blue history survives a gap. Check frame pacing and Trace labels. Leave dynamic range and direction checks to synthetic replay while parked.
+3. On Fuel, record Boost and Manifold together with ignition on and engine off if available. Repeat at steady idle during the outdoor session below. Record units and any missing readings. Compare the difference between the channels across both states before considering a source change.
 
 ## Connection and dashboard rates
 
