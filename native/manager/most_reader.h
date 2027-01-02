@@ -65,7 +65,7 @@ private:
     static Reading error(Diag::Status status) { return {status,0,false}; }
 
     uint16_t vehicle=0;
-    bool paused=false;
+    bool paused=false,discarding=false;
     uint64_t nextPoll=0;
     uint32_t tyreSequence=0;
     bool gatewayBlocked=false;
@@ -179,7 +179,7 @@ private:
     bool diagnostic(const uint8_t *wire,size_t n,nbt_most_wire_message &msg) {
         if(nbt_most_wire_decode_message(wire,n,&msg)) return false;
         if(msg.dropped>health.dropped) health.dropped=msg.dropped;
-        if(!paused && vehicle && msg.fblock==5 && msg.inst==0) {
+        if(!discarding && !paused && vehicle && msg.fblock==5 && msg.inst==0) {
             if(msg.src!=vehicle) { ++tyres.otherSource; return false; }
             if(msg.op==0x0c) {
                 ++health.reports;
@@ -315,6 +315,15 @@ public:
 
     // While Manager owns engine diagnostics, continue processing only the
     // independent Vehicle service. No tunnel request or local lease here.
+    void resume() {
+        // A backlog can exceed a single bounded drain. Keep processing link
+        // and registry changes, but discard old measurements until EAGAIN.
+        discarding=true;
+        tyres.resume();
+        timing.resume();
+        if(brake==Gate::Verified) brake=Gate::Disabled;
+        drain();
+    }
     void serviceTyres() {
         if(drain()==Diag::kOk) pollTyres();
     }
@@ -383,7 +392,10 @@ private:
             if(stopped.load()) return Diag::kCancelled;
             if(i==128) return Diag::kBusy;
             ssize_t n=recv(fd,wire,sizeof wire,MSG_DONTWAIT);
-            if(n<0 && (errno==EAGAIN || errno==EWOULDBLOCK)) break;
+            if(n<0 && (errno==EAGAIN || errno==EWOULDBLOCK)) {
+                discarding=false;
+                break;
+            }
             if(n<0 && errno==EINTR) continue;
             if(n<=0) return Diag::kNoChannel;
             const int type=nbt_most_wire_type(wire,n);

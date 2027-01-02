@@ -147,7 +147,36 @@ static void slowStatus() {
     check(t,s,39000,0);
 }
 
+static void suspension() {
+    Tyres t;
+    snapshot s={};
+    report(t,100);
+    check(t,s,100,WHEEL_BITS);
+    t.resume();
+    check(t,s,101,0);
+    assert(t.count(Tyres::Pressure)==1 && t.age(101,Tyres::Pressure)==UINT64_MAX);
+    t.observe(2000,Tyres::Pressure,psi,sizeof psi);
+    metadata(t,2010);
+    check(t,s,2010,0);
+    assert(!t.maxGap(Tyres::Pressure) && !t.maxGap(Tyres::Status));
+    report(t,2020);
+    check(t,s,2020,WHEEL_BITS);
+    assert(t.maxGap(Tyres::Pressure)==20);
+    t.observeCdsUnits(2030,3,2);
+    t.resume();
+    assert(!t.usingCdsUnits(2031) && t.cdsUnitsAge(2031)==UINT64_MAX);
+    t.observe(2032,Tyres::Status,status,sizeof status);
+    t.observe(2033,Tyres::Temperature,fahrenheit,sizeof fahrenheit);
+    check(t,s,2033,0);
+    t.observeCdsUnits(2034,3,2);
+    assert(t.usingCdsUnits(2034) && t.cdsUnitReports()==2);
+    check(t,s,2034,0);
+    t.observe(2040,Tyres::Temperature,fahrenheit,sizeof fahrenheit);
+    check(t,s,2040,temperatures);
+}
+
 int main() {
+    suspension();
     slowStatus();
     // Matching units arriving after an actual metadata outage need a new sample.
     {

@@ -4,26 +4,66 @@
 #include <cstring>
 
 namespace suprapro {
-enum LivePage { OverviewPage, SprintPage, GripPage, ApexPage, OrbitPage, ShiftPage, TracePage, VectorPage, CoolingPage, FuelPage, DrivePage, FeedsPage, SignalsPage, SessionPage, HealthPage, TyresPage, ManualPage, TravelPage, LivePages };
-const char *const liveNames[]={"Overview","Sprint","Grip","Apex","Orbit","Shift","Trace","Vector","Cooling","Fuel","Drive","Feeds","Signals","Session","Health","Tyres","Manual","Travel"};
+enum LivePage { OverviewPage, SprintPage, GripPage, ApexPage, OrbitPage, ShiftPage, TracePage, VectorPage, CoolingPage, FuelPage, DrivePage, FeedsPage, SignalsPage, SessionPage, HealthPage, TyresPage, ManualPage, TravelPage, DailyPage, SportPage, TrackPage, LivePages };
+const char *const liveNames[]={"Overview","Sprint","Grip","Apex","Orbit","Shift","Trace","Vector","Cooling","Fuel","Drive","Sources","Signals","Session","Health","Tyres","Manual","Travel","Daily","Sport","Track"};
 static_assert(sizeof liveNames/sizeof liveNames[0]==LivePages,"Missing Live page");
 
-enum { LiveTabWidth=80, LiveTabLeft=(1280-FeedsPage*LiveTabWidth)/2 };
-
-struct Navigation {
-    bool advanced;
-    LivePage page, dashboard;
-    explicit Navigation(LivePage first,bool all=false):advanced(all),page(first),dashboard(first<FeedsPage?first:OverviewPage) {}
-    void turn(int steps) {
-        const int start=page<FeedsPage?0:FeedsPage;
-        const int count=page<FeedsPage?int(FeedsPage):(advanced?LivePages:ManualPage)-FeedsPage;
-        page=LivePage(start+(page-start+steps%count+count)%count);
-        if(page<FeedsPage) dashboard=page;
+struct PageSet {
+    const LivePage *pages;
+    int count;
+    int index(LivePage page) const {
+        for(int i=0;i<count;++i) if(pages[i]==page) return i;
+        return -1;
     }
-    bool press() {
-        if(page==SessionPage) return true;
-        page=page<FeedsPage?FeedsPage:dashboard;
-        return false;
+};
+inline PageSet pagesFor(LivePage page) {
+    static const LivePage drive[]={DailyPage,SportPage,TrackPage};
+    static const LivePage detail[]={FeedsPage,SignalsPage,CoolingPage,FuelPage,TyresPage,HealthPage};
+    static const LivePage review[]={OverviewPage,SprintPage,GripPage,ApexPage,OrbitPage,ShiftPage,TracePage,VectorPage,DrivePage,SessionPage};
+    static const LivePage parked[]={ManualPage,TravelPage};
+    static const PageSet sets[]={{drive,3},{detail,6},{review,10},{parked,2}};
+    for(auto set:sets) if(set.index(page)>=0) return set;
+    return sets[0];
+}
+
+enum { LiveTabLeft=214, LiveTabsEnd=952 };
+enum class Action { Return, Record, Stop, Mark, Drive, Diagnose, Review, Parked, Stint, Pit, Reset, Travel };
+struct Navigation {
+    bool advanced,menu=false;
+    LivePage page,dashboard;
+    int cursor=0;
+    explicit Navigation(LivePage first,bool all=false):advanced(all),page(first),dashboard(DailyPage) {
+        select(first);
+    }
+    void select(LivePage next) {
+        page=next;
+        if(page<FeedsPage || page>=DailyPage) dashboard=page;
+        menu=false;
+        cursor=0;
+    }
+    Action actions[10]={};
+    int count=0;
+    void open(bool recording) {
+        menu=true;
+        count=cursor=0;
+        actions[count++]=Action::Return;
+        actions[count++]=recording?Action::Stop:Action::Record;
+        if(recording) actions[count++]=Action::Mark;
+        if(page==TrackPage) {
+            actions[count++]=Action::Stint;
+            actions[count++]=Action::Pit;
+        }
+        if(page==SessionPage) actions[count++]=Action::Reset;
+        if(page==TravelPage) actions[count++]=Action::Travel;
+        actions[count++]=Action::Drive;
+        actions[count++]=Action::Diagnose;
+        actions[count++]=Action::Review;
+        if(advanced) actions[count++]=Action::Parked;
+    }
+    void turn(int steps) {
+        if(menu) { cursor=(cursor+steps%count+count)%count; return; }
+        PageSet set=pagesFor(page);
+        select(set.pages[(set.index(page)+steps%set.count+set.count)%set.count]);
     }
 };
 
@@ -33,7 +73,7 @@ constexpr EngineConnection DefaultEngineConnection=EngineConnection::Manager;
 struct LiveOptions {
     EngineConnection transport=DefaultEngineConnection;
     sport::Settings units;
-    LivePage first=OverviewPage;
+    LivePage first=DailyPage;
     bool overviewTyres=false,advanced=false,grouped=false,gatewayTrial=false,reports=true;
 
     static bool selected(const char *key,const char *value) {
@@ -51,6 +91,9 @@ struct LiveOptions {
         if(selected("NBT_SETTING_TRANSPORT","most")) o.transport=EngineConnection::Most;
         o.gatewayTrial=o.transport==EngineConnection::Manager && selected("NBT_SETTING_REQUESTS","trial");
         o.grouped=o.gatewayTrial || (o.transport!=EngineConnection::Manager && !selected("NBT_SETTING_REQUESTS","single"));
+        if(selected("NBT_SETTING_FIRST","overview")) o.first=OverviewPage;
+        if(selected("NBT_SETTING_FIRST","sport")) o.first=SportPage;
+        if(selected("NBT_SETTING_FIRST","track")) o.first=TrackPage;
         if(selected("NBT_SETTING_FIRST","cooling")) o.first=CoolingPage;
         if(selected("NBT_SETTING_FIRST","fuel")) o.first=FuelPage;
         if(selected("NBT_SETTING_TEMPERATURE","fahrenheit")) o.units.temperature=sport::Fahrenheit;

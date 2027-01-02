@@ -27,7 +27,7 @@ class Feeds {
         uint64_t sequence=0,received=0;
         unsigned count=0;
         double value=0;
-        bool seen=false;
+        bool seen=false,current=false;
         State state=Waiting;
     };
     Slot slots[Count];
@@ -74,7 +74,7 @@ class Feeds {
         // The SDK's shared speed subscription refreshes about once a second.
         // Other feeds are change events. A fixed file is not a heartbeat.
         static const unsigned maxAge[Count]={250,250,1250,gm::GapMs,1000,1000,1000};
-        return s.count && now>=s.received && now-s.received<=maxAge[id];
+        return s.current && now>=s.received && now-s.received<=maxAge[id];
     }
     bool fresh(uint64_t now,Id id) const {
         return recent(now,id) && slots[id].state==Valid;
@@ -108,6 +108,20 @@ public:
         primed=true;
         for(unsigned i=0;i<Count;++i)
             slots[i].seen=reader.read(feedNames[i],json,sizeof json,&slots[i].sequence);
+    }
+    // Treat return to the foreground as a new observation window. Keep
+    // launch counters and last good values for diagnostics. An unreadable
+    // bridge file may reappear with a high cached sequence, so baseline it
+    // on its first successful read rather than importing a hidden event.
+    template<class Reader> void resume(Reader &reader) {
+        haveX=haveY=false;
+        trail.clear();
+        motionPrevious=0;
+        prime(reader);
+        for(Slot &s:slots) {
+            s.current=false;
+            s.state=Reset;
+        }
     }
     void observe(uint64_t now,uint64_t sequence,const char *name,const char *json) {
         Id id=index(name);
@@ -143,7 +157,7 @@ public:
         s.seen=true;
         s.sequence=sequence;
         // The registration-time notification may be cached.
-        if(first && (primed?sequence<=1:id==Motion)) return;
+        if(first && (s.state==Reset || (primed?sequence<=1:id==Motion))) return;
         double value=0;
         s.state=decode(id,now,json,value)?Valid:Invalid;
         if(s.state!=Valid) return;
@@ -153,14 +167,15 @@ public:
             if(v<clutchLow) clutchLow=v;
             if(v>clutchHigh) clutchHigh=v;
         }
-        if(id==Gear && (!s.count || s.value!=value)) {
-            if(s.count && gearChanges<UINT_MAX) ++gearChanges;
+        if(id==Gear && (!s.current || s.value!=value)) {
+            if(s.current && gearChanges<UINT_MAX) ++gearChanges;
             if(codeCount==8) {
                 memmove(codes,codes+1,7*sizeof *codes);
                 --codeCount;
             }
             codes[codeCount++]=int(value);
         }
+        s.current=true;
         s.value=value;
         s.received=now;
         if(s.count<UINT_MAX) ++s.count;
@@ -179,7 +194,7 @@ public:
             Id id=source.feed;
             unsigned ch=source.channel;
             const Slot &slot=slots[id];
-            if(!slot.count || s.time<slot.received || slot.received<engineAt[ch]) continue;
+            if(!slot.current || s.time<slot.received || slot.received<engineAt[ch]) continue;
             if(slot.received==engineAt[ch] && (s.valid&BIT(ch))) continue;
             if(fresh(s.time,id)) {
                 put(&s,ch,id==Speed?slot.value/1.609344:slot.value);

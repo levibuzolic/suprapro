@@ -21,7 +21,7 @@ Display|1280 x 480
 --text
 Engine, cooling, intake, fuel, motion and tyres. Optional parked DSC brake test. Close other dashboards first.
 --text
-Manager engine reads and iDrive units. Local reports save counts and timing. Press for data. Back exits.
+Manager engine reads and iDrive units. Local reports save counts and timing. Press for actions. Back exits.
 --setting
 temperature|Temperature|celsius|celsius,fahrenheit
 --setting
@@ -33,7 +33,7 @@ oil|Oil pressure|psi|psi,bar,kpa
 --setting
 boost_max|Boost scale max (PSI)|15|15,20,25,30,40
 --setting
-first|Opening page|overview|overview,sprint,signals,session,cooling,fuel
+first|Opening page|daily|daily,sport,track,overview,sprint,signals
 --setting
 tyres|Tyre pressure|psi|psi,bar,kpa
 --setting

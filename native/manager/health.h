@@ -197,6 +197,7 @@ struct Health {
         h.state=state;
         h.seconds=unsigned((now-start)/1000);
         h.groups=groups; h.misses=misses; h.busy=busy;
+        h.lost=trips; h.recovered=recovered;
         uint64_t total=0;
         for(auto &s:healthSensors) {
             auto &r=row[s.ch];
@@ -207,6 +208,9 @@ struct Health {
             h.attempts+=r.attempts;
             h.valid+=r.valid;
             h.timeouts+=r.timeouts;
+            h.noMatch+=r.noMatch;
+            h.invalid+=r.invalid;
+            h.late+=r.late;
             h.rejected+=r.rejected;
             if(r.slowest>h.maxMs) h.maxMs=unsigned(r.slowest);
             total+=r.total;
@@ -267,10 +271,16 @@ struct Health {
         }
         metric("clutch.distinct",levels); metric("gear.changes",gearChanges);
         metric("refresh.version",1);
+        // Stable report keys survive display renames (e.g. Feeds -> Sources).
+        static const char *const pageKeys[]={
+            "overview","sprint","grip","apex","orbit","shift","trace","vector",
+            "cooling","fuel","drive","feeds","signals","session","health","tyres",
+            "manual","travel","daily","sport","track"
+        };
+        static_assert(sizeof pageKeys/sizeof *pageKeys==LivePages,"Missing health page key");
         for(int i=0;i<LivePages;++i) {
-            char name[24],key[64];
-            snprintf(name,sizeof name,"%s",liveNames[i]);
-            for(char *p=name;*p;++p) if(*p>='A' && *p<='Z') *p+=32;
+            const char *name=pageKeys[i];
+            char key[64];
             snprintf(key,sizeof key,"page.%s_ms",name);
             metric(key,durationMs(LivePage(i),now));
             for(unsigned j=0;j<RefreshCount;++j) {

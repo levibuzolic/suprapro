@@ -4,18 +4,18 @@ A native 1280 × 480 dashboard for the Toyota GR Supra. SupraPro runs inside **N
 
 [**Install with NBT Manager**](docs/INSTALL.md) · [Mac preview](desktop/README.md) · [Dashboard gallery](docs/gallery/manager/README.md) · [Build and sign](docs/SUPRAPRO.md) · [Release workflow](docs/RELEASING.md)
 
-[![SupraPro overview with simulated engine readings, speed and boost](docs/gallery/manager/live.png)](docs/gallery/manager/README.md)
+[![Daily with simulated temperatures and tyre readings](docs/gallery/manager/live-daily.png)](docs/gallery/manager/README.md)
 
 ## Choose a dashboard
 
 | App | What you can try |
 | --- | --- |
-| **SupraPro** | Turn through eleven dashboards including Cooling, Fuel and Drive. Press for Feeds, Signals, Session, Health and Tyres. Extended diagnostics adds Manual and Travel. Choose units, boost range and opening page in Manager. |
+| **SupraPro** | Turn between **Daily**, **Sport** and **Track**. Press for Actions to open Diagnostics or Review, or to start recording. Extended diagnostics adds parked tests. |
 | **SupraPro Demo** | Eight animated layouts with simulated data. Pause the drive to compare screens. No diagnostic access. |
 
-**Development status.** Check [GitHub Releases](https://github.com/levibuzolic/suprapro/releases) for signed downloads. Until the first package is published, use the Mac preview or a self-built package. Build 20 defaults to [Manager engine reads](docs/SUPRAPRO.md#build-20-manager-polling-and-tyres), adapts polling to gateway response time and reads tyre units from iDrive. [Local reports](docs/HEALTH.md) record the actual route. The new readings and [factory tyre route](docs/supralink-comparison.md) still need [parked testing](docs/parked-test.md). All gallery images use synthetic data.
+**Development status.** Check [GitHub Releases](https://github.com/levibuzolic/suprapro/releases) for signed downloads. If a package is unavailable, use the Mac preview or a self-built package. Build 26 keeps Manager engine reads as the default. [Sources](docs/telemetry-sources.md) compares engine and iDrive data. [Health reports](docs/HEALTH.md) contain counts and timing. [Optional recordings](docs/INSTALL.md#record-and-export) also contain values, including speed and driver inputs. All gallery images are simulations. The [parked checks](docs/parked-test.md) still need vehicle validation.
 
-[![Sprint with simulated tachometer, boost peak, speed and G trail](docs/gallery/manager/live-sprint.png)](docs/gallery/manager/live-sprint.png)
+[![Sport with simulated boost, RPM, accelerator, brake switch and speed](docs/gallery/manager/live-sport.png)](docs/gallery/manager/live-sport.png)
 
 ## Run on a Mac
 

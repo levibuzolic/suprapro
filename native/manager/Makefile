@@ -19,7 +19,11 @@ live: $(out)/suprapro-live
 -include $(out)/live-main.d
 $(out)/most_proto.o: native/telemetry/most_proto.c native/telemetry/most_proto.h | nbt-sdk-qnx
 	$(NBT_QNX_CC) $(NBT_QNX_CFLAGS) -O2 -c $< -o $@
-$(out)/live-main.o: native/manager/main.cpp native/manager/Makefile $(out)/glyphs.inc | nbt-sdk-qnx
-	$(NBT_QNX_CXX) $(NBT_QNX_CXXFLAGS) $(NBT_QNX_SDK_INC) $(flags) -DSUPRAPRO_LIVE -DSUPRAPRO_MOST -MMD -MP -c $< -o $@
+.PHONY: live-version
+live-version:
+	@printf '%s\n' '#define SUPRAPRO_BUILD "$(if $(SUPRAPRO_SEQUENCE),b$(SUPRAPRO_SEQUENCE),dev)"' > $(out)/live-version.tmp
+	@cmp -s $(out)/live-version.tmp $(out)/live-version.h || cp $(out)/live-version.tmp $(out)/live-version.h
+$(out)/live-main.o: live-version native/manager/main.cpp native/manager/Makefile $(out)/glyphs.inc | nbt-sdk-qnx
+	$(NBT_QNX_CXX) $(NBT_QNX_CXXFLAGS) $(NBT_QNX_SDK_INC) $(flags) -DSUPRAPRO_LIVE -DSUPRAPRO_MOST -include $(out)/live-version.h -MMD -MP -c native/manager/main.cpp -o $@
 $(out)/suprapro-live: $(out)/live-main.o $(out)/most_proto.o $(NBT_SDK_UI_QNX_LIBS)
 	$(call nbt_qnx_link,$@,$^,$(NBT_SDK_QNX_LDLIBS))

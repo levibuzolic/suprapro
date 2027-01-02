@@ -2,6 +2,7 @@
 // and our page navigation. Only a local datagram socket pair is involved.
 #include "nbt/controller/input.hpp"
 #include "live_options.h"
+#include "controller_resume.h"
 #include "nbt/most/controller_feed.hpp"
 #include <cassert>
 #include <cstdio>
@@ -59,7 +60,7 @@ struct Dashboard {
 };
 
 void launch(int direction) {
-    const LivePage adjacent=direction>0?SprintPage:DrivePage;
+    const LivePage adjacent=direction>0?SprintPage:SessionPage;
     Dashboard cold;
     const auto sequence=cold.feed.state().sequence;
     cold.knob(centre+direction);
@@ -81,11 +82,20 @@ void launch(int direction) {
     fallback.knob(centre);
     assert(fallback.events==2 && fallback.nav.page==OverviewPage); // release only
     fallback.knob(centre-direction);
-    assert(fallback.events==3 && fallback.nav.page==(direction>0?DrivePage:SprintPage));
+    assert(fallback.events==3 && fallback.nav.page==(direction>0?SessionPage:SprintPage));
 }
 }
 
 int main() {
+    Dashboard resumed(true);
+    for(int i=0;i<3;++i) assert(send(resumed.sockets[0],"x",1,0)==1);
+    assert(drainingController(resumed.sockets[1],resumed.input,2));
+    assert(!drainingController(resumed.sockets[1],resumed.input,2));
+    resumed.knob(centre+4,0,true);
+    resumed.knob(centre+4);
+    assert(!resumed.events);
+    resumed.knob(centre+5);
+    assert(resumed.events==1 && resumed.nav.page==SprintPage);
     launch(1);
     launch(-1);
     Dashboard mixed(true);

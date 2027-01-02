@@ -101,6 +101,10 @@ class PackageTest(unittest.TestCase):
             manifest_fields(trial, "live", 25)
         trial = trial.replace(b"auto,single", b"auto,single,trial")
         manifest_fields(trial, "live", 25)
+        focused = trial.replace(b"build-25", b"build-26").replace(b"sequence=25", b"sequence=26")
+        with self.assertRaises(ValueError):
+            manifest_fields(focused, "live", 26)
+        manifest_fields(focused.replace(b"first|Opening page|overview|overview,sprint,signals,session,cooling,fuel", b"first|Opening page|daily|daily,sport,track,overview,sprint,signals"), "live", 26)
         with self.assertRaises(ValueError):
             manifest_fields(trial.replace(b"|auto|auto,", b"|trial|auto,"), "live", 25)
         with self.assertRaises(ValueError):

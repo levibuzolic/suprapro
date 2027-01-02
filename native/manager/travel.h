@@ -13,7 +13,7 @@ struct TravelTest {
     unsigned samples=0;
     double mm=0,low=0,high=0;
     char reason[64]={};
-    const char *status="Park first, then press to test";
+    const char *status="Park, then open Actions";
 
     // The engine worker owns zero-speed evidence. The display thread only
     // publishes a veto, never a substitute for two distinct engine replies.
@@ -129,6 +129,6 @@ inline void drawTravel(Canvas &out,const TravelTest &t,const Feeds &feeds,uint64
         out.text(available?buf:"–",1224,y,28,ink,Right,true);
     }
     out.box(676,336,548,1,divider);
-    out.text(t.active?"Press or leave this page to stop.":t.used?"Relaunch to repeat the test.":"Stay parked. No calibration is saved.",676,371,18,muted);
+    out.text(t.active?"Use Actions or turn away to stop.":t.used?"Relaunch to repeat the test.":"Stay parked. No calibration is saved.",676,371,18,muted);
 }
 }

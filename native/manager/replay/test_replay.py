@@ -62,7 +62,7 @@ class ReplayTests(unittest.TestCase):
                 self.assertEqual(image.size, (1280, 480))
                 diff = ImageChops.difference(image, expected)
                 self.assertIsNone(diff.crop((0, 0, 1280, 426)).getbbox())
-                self.assertIsNone(diff.crop((0, 426, 920, 480)).getbbox())
+                self.assertIsNone(diff.crop((0, 426, 952, 480)).getbbox())
                 self.assertIsNotNone(diff.getbbox())  # replay watermark
 
         def crop(ms, page, box):

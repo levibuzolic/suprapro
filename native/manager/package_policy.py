@@ -100,6 +100,8 @@ def manifest_fields(manifest, kind, sequence):
                   for s in wanted]
     if kind == "live" and int(sequence) >= 25:
         wanted = [s + ",trial" if s.startswith("requests|") else s for s in wanted]
+    if kind == "live" and int(sequence) >= 26:
+        wanted = ["first|Opening page|daily|daily,sport,track,overview,sprint,signals" if s.startswith("first|") else s for s in wanted]
     if settings != wanted:
         raise ValueError("Unexpected app settings")
     profile = validate(fields, kind, sequence)

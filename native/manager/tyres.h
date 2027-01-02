@@ -32,19 +32,20 @@ public:
             slots[T].mask=0;
         cdsPressure=airPressure;
         cdsTemperature=temperature;
+        cds.current=true;
         cds.at=now;
         if(cds.reports<UINT_MAX) ++cds.reports;
     }
     unsigned cdsUnitReports() const { return cds.reports; }
     uint64_t cdsUnitsAge(uint64_t now) const {
-        return cds.reports && now>=cds.at ? now-cds.at : UINT64_MAX;
+        return cds.current && now>=cds.at ? now-cds.at : UINT64_MAX;
     }
     bool usingCdsUnits(uint64_t now) const {
-        if(!cdsPressure || now<cds.at) return false;
+        if(!cds.current || !cdsPressure || now<cds.at) return false;
         // A recent direct report, including an explicit error, wins. An
         // older CDS event cannot override a newer conflicting factory code.
         if(age(now,Units)<=MaxAgeMs) return false;
-        return cds.at>slots[U].at || !slots[U].reports ||
+        return cds.at>slots[U].at || !slots[U].current ||
                (pressureUnit==cdsPressure && temperatureUnit==cdsTemperature);
     }
 
@@ -55,7 +56,7 @@ public:
     }
     uint64_t age(uint64_t now,unsigned fkt) const {
         const Slot *s=slot(fkt);
-        return s && s->reports && now>=s->at ? now-s->at : UINT64_MAX;
+        return s && s->current && now>=s->at ? now-s->at : UINT64_MAX;
     }
     uint64_t maxGap(unsigned fkt) const {
         const Slot *s=slot(fkt);
@@ -82,13 +83,22 @@ public:
         for(Slot &s:slots) s.mask=0;
     }
 
+    // Preserve launch counters. The owner resets VehicleUnits to re-read
+    // change-only configuration before receiving new wheel reports.
+    // Time spent hidden must not inflate the gap between live reports.
+    void resume() {
+        clear();
+        cds.current=false;
+        for(Slot &s:slots) s.current=false;
+    }
+
     // The caller filters the endpoint and operation, passing null on Error.
     void observe(uint64_t now,unsigned fkt,const uint8_t *data,size_t length) {
         const unsigned i=index(fkt);
         if(i==Count) return;
         Slot &s=slots[i];
         if(s.reports && now<s.at) return;
-        if(s.reports && now-s.at>s.gap) s.gap=now-s.at;
+        if(s.current && now-s.at>s.gap) s.gap=now-s.at;
         if(!data) length=0;
         if(fkt==Status || fkt==Units) {
             if(fkt==Status) {
@@ -120,6 +130,7 @@ public:
                 }
             }
         }
+        s.current=true;
         s.at=now;
         if(s.reports<UINT_MAX) ++s.reports;
     }
@@ -140,7 +151,7 @@ private:
     struct Slot {
         uint64_t at=0,gap=0;
         unsigned reports=0,mask=0;
-        bool viaCds=false;
+        bool viaCds=false,current=false;
     };
     Slot slots[Count],cds;
     unsigned cdsPressure=0,cdsTemperature=0;

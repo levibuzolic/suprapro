@@ -20,7 +20,19 @@ Run `./tools/build-manager.sh --gallery` after a shared design change and review
 
 ## Live overview fixtures
 
-Build 23 has eleven dashboards and a separate diagnostics group. Signals and Session describe the eleven core engine measurements. These fixtures use the native telemetry renderer and **synthetic** DME replies from host tests. The host test adds the amber simulation label. The live executable contains no fixture data.
+Build 26 opens on Daily by default. Turn to Sport and Track. [Actions](live-actions.png) opens Diagnostics, Review and the optional Parked tests group. See the [control guide](../../INSTALL.md#build-26-controls). These fixtures use the native telemetry renderer and **synthetic** DME replies from host tests. The host test adds the amber simulation label. The live executable contains no fixture data.
+
+| Driving page | Focus |
+| --- | --- |
+| [Daily](live-daily.png) | Four temperatures and tyres |
+| [Sport](live-sport.png) | Boost, RPM, speed, accelerator and brake switch |
+| [Track](live-track.png) | Oil temperature, oil pressure, coolant, intake and stint timer |
+| [Pit review](live-pit.png) | Stationary review from Track after 15 seconds of fresh zero speed |
+
+![Simulated Daily page](live-daily.png)
+![Simulated Track page](live-track.png)
+
+### Review and detail pages
 
 - [Waiting for engine](live-waiting.png) and [Reconnecting](live-reconnecting.png) distinguish first contact from a lapse in previously available data.
 - [All eleven channels available](live.png) shows the sampled boost peak, RPM, engine data, speed and pedal.
@@ -32,7 +44,7 @@ Build 23 has eleven dashboards and a separate diagnostics group. Signals and Ses
 - [Negative boost](live-vacuum.png) shows a synthetic −7.4 PSI reply with the arc at its −5 PSI limit.
 - [Cooling](live-cooling.png) shows the radiator, fan request and turbo pump. [Missing readings](live-cooling-error.png) distinguish a timeout from a rejected identifier.
 - [Fuel](live-fuel.png) compares manifold pressure with boost and fuel rail pressure with its target.
-- [Drive](live-drive.png) records peaks since launch, independently of the Session reset.
+- [Drive](live-drive.png) tracks peaks until exit or a foreground interruption. A Session reset leaves them intact.
 
 ![Cooling dashboard](live-cooling.png)
 ![Fuel dashboard](live-fuel.png)
@@ -41,8 +53,8 @@ Build 23 has eleven dashboards and a separate diagnostics group. Signals and Ses
 
 ### Diagnostics and display states
 
-- [Feeds](live-feeds.png) compares iDrive events, ages and raw brake contact. Invalid and Reset distinguish unusable events and sequence rollbacks from held readings. The simulation label replaces the dial hint in these captures.
-- [Health](live-health.png) separates untested, unavailable and unsupported engine readings and shows timing, misses and [report status](../../HEALTH.md) since launch. The lower strip shows the last dashboard’s engine sample rates. Session reset leaves these counts intact.
+- [Sources](live-feeds.png) compares the selected value and age with DME readings and the last valid iDrive events. It shows raw brake contact alongside the switch state. Invalid and Reset distinguish unusable events and sequence rollbacks from held readings. The simulation label replaces the dial hint in these captures.
+- [Health](live-health.png) separates untested, unavailable and unsupported engine readings and shows timing, misses and [report status](../../HEALTH.md) since launch. The lower panel shows four engine sample rates for the named dashboard. The footer Hz count measures diagnostic replies. Session reset leaves these counts intact.
 - [Session](live-session.png) shows a 30-second synthetic run. The out-of-range counter remains visible after AFR recovers and clears on Session reset.
 - The default boost scale uses [−0.3 to 1.0 bar](live-bar.png) or [−30 to 100 kPa](live-kpa.png). Both frames show the same pressure as the PSI overview.
 - [Mixed units](live-units.png) shows °F, mph, boost in bar on a 25 PSI scale and oil pressure in kPa.

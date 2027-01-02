@@ -38,10 +38,28 @@ static void capture(const char *path,const View &v,LivePage page=OverviewPage,
                     const Feeds &feeds=Feeds(),const LiveTrace &trace=LiveTrace(),
                     const TravelTest &test=TravelTest(),const Tyres &tyres=Tyres(),
                     bool overviewTyres=false,const Drive &drive=Drive(),const HealthView &h=HealthView()) {
-    assert(drawLive(pixels,v,page,opts,stats,feeds,trace,test,tyres,overviewTyres,drive,false,h));
+    Sources fake;
+    if(v.fresh) for(unsigned i=0;i<18 && i*50<=v.s.time;i++)
+        fake.result(Diag::kViaGateway,v.s.time-(v.s.time<850?v.s.time:850)+i*50,true);
+    StripView strip=fake.view(v.s.time,feeds,tyres);
+    strip.version="b26";
+    TrackStint stint;
+    const bool pit=!strcmp(path,"live-pit.bgra");
+    if(pit) {
+        stint.start(0);
+        stint.observe(v);
+        stint.end(v.s.time);
+    }
+    assert(drawLive(pixels,v,page,opts,stats,feeds,trace,test,tyres,overviewTyres,drive,false,h,strip,stint,pit));
+    if(!strcmp(path,"live-actions.bgra")) {
+        Navigation nav(DailyPage);
+        nav.open(false);
+        nav.turn(1);
+        assert(drawActions(pixels,nav,MenuState{}));
+    }
     Canvas canvas(pixels);
-    canvas.box(1090,427,190,53,surface);
-    canvas.text("SIMULATED",1256,453,18,amber,Right);
+    canvas.box(0,454,205,26,surface);
+    canvas.text("SIMULATED",18,465,16,amber);
     FILE *out=fopen(path,"wb");
     assert(out && fwrite(pixels,sizeof pixels,1,out)==1 && !fclose(out));
 }
@@ -215,6 +233,41 @@ static void recovery() {
     }
 }
 
+static void sourceDiagnostics() {
+    Feeds f;
+    Telemetry engine;
+    engine.update(SPEED,1000,1010,{Diag::kOk,0,true});
+    engine.update(RPM,1150,1160,{Diag::kOk,1500,true});
+    f.observe(1100,2,feedNames[2],R"({"speedActual":18})");
+    f.observe(1100,2,feedNames[1],R"({"RPMSpeed":2200})");
+    const View view=engine.view(1200);
+    const SourceComparison data(f,view);
+    assert(data.fromCds==BIT(SPEED) && data.speedConflict);
+    assert(data.selected.value[RPM]==1500 && data.selected.value[SPEED]>0);
+    assert(view.s.value[SPEED]==0); // Sources must not rewrite Signals.
+    f.observe(1100,2,feedNames[4],R"({"brakeContact":47})");
+    f.observe(1100,2,feedNames[3],R"({"acceleration":{"lateral":1}})");
+    f.observe(1150,3,feedNames[3],R"({"acceleration":{"lateral":1}})");
+    Canvas canvas(pixels);
+    drawFeeds(canvas,f,view);
+    assert(!canvas.missingGlyph);
+    const SourceComparison expired(f,engine.view(2351));
+    assert(!expired.speedConflict && !(expired.selected.valid&BIT(SPEED)));
+    Health h;
+    h.begin(0,FeedsPage,false);
+    h.observe(f,view.s,view.fresh);
+    h.observe(f,snapshot{},0);
+    h.observe(f,view.s,view.fresh);
+    h.sample(RPM,1000,1100,{Diag::kTimeout,0,false,Issue::NoMatch});
+    h.sample(SPEED,1100,1150,{Diag::kOk,0,false,Issue::OutOfRange});
+    h.sample(RPM,1200,2250,{Diag::kOk,1000,true});
+    HealthView summary=h.summary(2351,"Saved locally");
+    assert(summary.lost==1 && summary.recovered==1 && summary.noMatch==1);
+    assert(summary.invalid==1 && summary.late==1 && !summary.timeouts);
+    drawHealth(canvas,summary);
+    assert(!canvas.missingGlyph);
+}
+
 static void healthDetails(Diag &diag) {
     Health h;
     for(unsigned raw:{0u,1u,2047u,2048u,8191u,8192u,65534u,65535u})
@@ -295,31 +348,59 @@ int main() {
     for(auto key:{"NBT_SETTING_TRANSPORT","NBT_SETTING_REPORTS","NBT_SETTING_REQUESTS","NBT_SETTING_DIAGNOSTICS","NBT_SETTING_FIRST","NBT_SETTING_SPEED","NBT_SETTING_TEMPERATURE",
                   "NBT_SETTING_TYRES","NBT_SETTING_OVERVIEW","NBT_SETTING_OIL","NBT_SETTING_BOOST","NBT_SETTING_BOOST_MAX"}) unsetenv(key);
     auto defaults=LiveOptions::load();
-    assert(defaults.first==OverviewPage && defaults.units.temperature==Celsius &&
+    assert(defaults.first==DailyPage && defaults.units.temperature==Celsius &&
            defaults.units.speed==Kmh && defaults.units.boost==Psi && defaults.units.oil==Psi &&
            !defaults.overviewTyres && defaults.units.tyres==Psi && defaults.units.scale.maximum==15);
     Live missing;
     missing.start();
-    for(int i=0;i<FeedsPage;i++) {
-        assert(missing.draw(pixels) && pixels[427*Width+LiveTabLeft+LiveTabWidth*i]==red);
-        missing.turn(1);
-    }
-    missing.turn(-1);
-    missing.press();
-    for(int i=0;i<ManualPage-FeedsPage;i++) {
-        assert(missing.draw(pixels) && pixels[427*Width+265+150*i]==red);
+    for(int i=0;i<3;++i) {
+        assert(missing.draw(pixels) && pixels[427*Width+LiveTabLeft+(LiveTabsEnd-LiveTabLeft)/3*i]==red);
         missing.turn(1);
     }
     missing.press();
-    assert(missing.draw(pixels) && pixels[427*Width+LiveTabLeft+LiveTabWidth*(FeedsPage-1)]==red);
+    missing.turn(3);
+    missing.press(); // Diagnostics
+    for(int i=0;i<6;++i) {
+        assert(missing.draw(pixels) && pixels[427*Width+LiveTabLeft+(LiveTabsEnd-LiveTabLeft)/6*i]==red);
+        missing.turn(1);
+    }
+    missing.press();
+    assert(missing.back() && !missing.back());
     Navigation basic(FeedsPage);
     basic.turn(-1);
-    assert(basic.page==TyresPage);
-    Navigation expert(FeedsPage,true);
+    assert(basic.page==HealthPage);
+    Navigation expert(ManualPage,true);
     expert.turn(-1);
     assert(expert.page==TravelPage);
     expert.turn(-1);
     assert(expert.page==ManualPage);
+    for(int i=0;i<LivePages;++i) {
+        Navigation n(LivePage(i),true);
+        n.turn(1);
+        n.turn(-1);
+        assert(n.page==i);
+        n.open(true);
+        assert(n.actions[0]==Action::Return && n.actions[1]==Action::Stop && n.actions[2]==Action::Mark);
+        assert(n.count<=10);
+        n.turn(-1);
+        assert(n.actions[n.cursor]==Action::Parked);
+    }
+    Sources link;
+    Feeds stripFeeds;
+    Tyres wheels;
+    link.result(Diag::kViaGateway,100,true);
+    link.result(Diag::kViaGateway,110,false);
+    assert(link.view(1099,stripFeeds,wheels).hz==1);
+    assert(link.view(1100,stripFeeds,wheels).eth==Activity::Late);
+    link.result(Diag::kViaMost,1101,true);
+    auto strip=link.view(1101,stripFeeds,wheels);
+    assert(strip.hz==1 && strip.eth==Activity::Idle && strip.most==Activity::Fresh);
+    assert(link.view(2101,stripFeeds,wheels).hz==0);
+    volatile sig_atomic_t flag=0;
+    missing.guard(&flag);
+    flag=1;
+    missing.foreground(2102,false);
+    assert(!flag && missing.draw(pixels));
     assert(!defaults.advanced && !defaults.grouped && defaults.transport==EngineConnection::Manager);
     for(auto value:{"manager","unknown"}) {
         setenv("NBT_SETTING_TRANSPORT",value,1);
@@ -336,10 +417,6 @@ int main() {
     unsetenv("NBT_SETTING_DIAGNOSTICS");
     unsetenv("NBT_SETTING_REQUESTS");
     unsetenv("NBT_SETTING_TRANSPORT");
-    Navigation navigation(SessionPage);
-    assert(navigation.press() && navigation.page==SessionPage);
-    navigation.turn(-1);
-    assert(!navigation.press() && navigation.page==OverviewPage);
     setenv("NBT_SETTING_FIRST","sprint",1);
     setenv("NBT_SETTING_SPEED","mph",1);
     setenv("NBT_SETTING_TEMPERATURE","fahrenheit",1);
@@ -364,6 +441,7 @@ int main() {
     assert(setenv("NBT_DIAG_FD","10",1)==0);
     Diag diag;
     assert(diag.init());
+    sourceDiagnostics();
     healthDetails(diag);
     const scalar copy=*instrument(RPM);
     assert(readInstrument(diag,copy).status==Diag::kMalformed);
@@ -565,6 +643,13 @@ int main() {
     assert((driving.s.valid&WHEEL_BITS)==WHEEL_BITS);
     trace.observe(driving.s,feeds.brake(8000));
     capture("live-tyres.bgra",driving,TyresPage,Settings(),Session(),feeds,trace,TravelTest(),tyres);
+    capture("live-daily.bgra",driving,DailyPage,Settings(),Session(),feeds,trace,TravelTest(),tyres);
+    capture("live-sport.bgra",driving,SportPage,Settings(),Session(),feeds,trace,TravelTest(),tyres);
+    capture("live-actions.bgra",driving,DailyPage,Settings(),Session(),feeds,trace,TravelTest(),tyres);
+    View pit=driving;
+    put(&pit.s,SPEED,0);
+    capture("live-pit.bgra",pit,TrackPage,Settings(),Session(),feeds,trace,TravelTest(),tyres);
+    capture("live-track.bgra",driving,TrackPage,Settings(),Session(),feeds,trace,TravelTest(),tyres);
     capture("live-overview-tyres.bgra",driving,OverviewPage,Settings(),Session(),feeds,trace,TravelTest(),tyres,true);
     assert(drawLive(pixels,driving,TyresPage,prefs.units,Session(),feeds,trace,TravelTest(),tyres));
     put(&driving.s,RADIATOR,76);
@@ -585,12 +670,23 @@ int main() {
     }
     rejected.info.issue[RADIATOR]=Issue::Timeout;
     capture("live-cooling-error.bgra",rejected,CoolingPage);
-    const char *paths[]={"live-sprint","live-grip","live-apex","live-orbit","live-shift","live-trace","live-vector","live-cooling","live-fuel","live-drive","live-feeds"};
-    for(int page=SprintPage;page<=FeedsPage;page++) {
+    const char *paths[]={"live-sprint","live-grip","live-apex","live-orbit","live-shift","live-trace","live-vector","live-cooling","live-fuel","live-drive"};
+    for(int page=SprintPage;page<FeedsPage;page++) {
         char file[64];
         snprintf(file,sizeof file,"%s.bgra",paths[page-1]);
         capture(file,driving,LivePage(page),Settings(),Session(),feeds,trace,TravelTest(),tyres,false,drive);
         assert(drawLive(pixels,driving,LivePage(page),prefs.units,Session(),feeds,trace,TravelTest(),tyres,false,drive));
+    }
+    {
+        // Sources takes a raw engine view, before the dashboard overlay.
+        Telemetry engine;
+        engine.update(SPEED,7840,7850,{Diag::kOk,106/1.609344,true});
+        engine.update(PEDAL,8190,8210,{Diag::kOk,51,true});
+        engine.update(RPM,8230,8250,{Diag::kOk,3130,true});
+        Feeds events=feeds;
+        events.observe(8290,2,feedNames[1],R"({"RPMSpeed":3140})");
+        events.observe(8300,162,feedNames[3],R"({"acceleration":{"lateral":-0.9,"longitudinal":1.3}})");
+        capture("live-feeds.bgra",engine.view(8320),FeedsPage,Settings(),Session(),events);
     }
     View gap=driving;
     gap.s.time+=251;

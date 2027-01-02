@@ -129,7 +129,7 @@ static void automatic() {
         if(host.did==0x4205) singles|=1;
         if(host.did==0x4807) singles|=2;
         if(host.did==0x4436) singles|=4;
-        if(singles==7) app.turn(CoolingPage-OverviewPage);
+        if(singles==7) { app.press(); app.turn(3); app.press(); app.turn(2); }
         host.reply();
     }
 
@@ -147,7 +147,7 @@ static void automatic() {
             if(seen==allowed) {
                 assert(app.draw(pixels));
                 if(allowed==0xf) app.turn(FuelPage-CoolingPage);
-                else app.press(); // Feeds
+                else app.turn(-3); // Sources
             }
             host.reply();
         }
@@ -450,15 +450,20 @@ static void managed(Scenario scenario) {
             assert(req.timeout_ms==(extra?(idle?BackgroundTimeout:500):2000));
             assert(!extra || (idle?count>InstrumentCount:count>3 && (extra&0xf)));
             seen|=extra;
-            if(!idle && count==3) app.turn(CoolingPage-OverviewPage);
+            if(!idle && count==3) { app.press(); app.turn(3); app.press(); app.turn(2); }
             const scalar *s=nullptr;
             for(const auto &r:channels) if(r.target==0x12 && r.id==id) { s=&r; break; }
             assert(s && s->bytes<=13);
             uint8_t reply[16]={0x62,req.uds[1],req.uds[2],0x0f,0xa0};
             if(s->bytes==1) reply[3]=100;
+            // OS jitter can keep every natural idle gap shorter than 38 ms.
+            // After the first full second, exercise a normal per-sensor
+            // rejection backoff so the idle-only probe has room to run.
+            if(idle && count>40 && (s->channel==PEDAL || s->channel==RPM))
+                reply[0]=0x7f,reply[1]=0x22,reply[2]=0x31;
             if(idle && s->channel==AFR) reply[3]=reply[4]=0;
             int n=nbt_diag_reply_encode(0x12,req.id,NBT_DIAG_OK,
-                (idle || count%2)?NBT_DIAG_VIA_HSFZ:NBT_DIAG_VIA_MOST,reply,3+s->bytes,wire,sizeof wire);
+                (idle || count%2)?NBT_DIAG_VIA_HSFZ:NBT_DIAG_VIA_MOST,reply,reply[0]==0x7f?3:3+s->bytes,wire,sizeof wire);
             assert(n>0 && send(peer,wire,n,0)==n);
         } while(idle?!seen:seen!=0x0f);
         if(seen) next(); // destructor cancels this request without waiting for a reply
@@ -578,6 +583,7 @@ int main(int argc,char **argv) {
     gatewayPacing();
     idlePacing();
     routing();
+    setenv("NBT_SETTING_FIRST","overview",1);
     managed(Scenario::Idle);
     char idlePath[1024];
     snprintf(idlePath,sizeof idlePath,"%s/suprapro-idle.tsv",argv[1]);

@@ -47,6 +47,11 @@ class GroupTiming {
         return 3*sorted[2];
     }
 public:
+    void resume() {
+        // Preserve terminal protocol failures. Cost comparisons and priming
+        // must use only exchanges from the new foreground interval.
+        if(!disabled) *this=GroupTiming{};
+    }
     bool fallback() const { return disabled || retryAt; }
     bool ready(uint64_t now) const {
         return !disabled && now>=retryAt && singles[0] && singles[1] && singles[2];

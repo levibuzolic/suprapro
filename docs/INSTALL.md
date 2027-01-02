@@ -15,7 +15,7 @@ SupraPro runs inside NBT Manager on NBT Evo iDrive 6 at 1280 × 480. The develop
 ## Install your package
 
 1. Visit [SupraPro Releases](https://github.com/levibuzolic/suprapro/releases). Read the release notes and expand **Assets**. If there are no published packages, use the Mac preview or [build and sign locally](SUPRAPRO.md#local-signing-and-updates).
-2. Save **SupraPro-N.nbt** for engine data or **SupraPro-demo-N.nbt** for the optional simulation. For example, **SupraPro-17.nbt** appears as **SupraPro** version **build-17**. For a first install also save **SupraPro.pem**. Ignore GitHub’s source archives. There is no need to compile a published package or enable SSH.
+2. Save **SupraPro-N.nbt** for engine data or **SupraPro-demo-N.nbt** for the optional simulation. For example, **SupraPro-26.nbt** appears as **SupraPro** version **build-26**. For a first install also save **SupraPro.pem**. Ignore GitHub’s source archives. There is no need to compile a published package or enable SSH.
 3. Check the signer before adding trust. The release notes give the SHA-256 fingerprint of the public key in DER format. Manager shows its first 16 hex digits. The checksum of the PEM file in **SHA256SUMS** is different. If checking all three downloaded files on a Mac, run `shasum -a 256 -c SHA256SUMS` in their folder.
 
 **SupraPro release signer** · Compare **`aff6 58b9 6119 bed8`** against both screens. Stop on any difference. The [public key](../release/SupraPro.pem) has DER SHA-256 `aff658b96119bed8250e907e66f3bfb73bd4a6daa01876f4997f5d8775be4c36`. Self-built packages have their own signer.
@@ -41,14 +41,37 @@ Open **Media/Radio → NBT App Manager**, highlight the app and briefly press th
 
 **For a direct launch** on Manager 0.43, highlight SupraPro, press **OPTION** and assign an unused **App shortcut**. The shortcut appears in Media/Radio and can be saved to a favourite button. Choose **Later** to keep testing without restarting iDrive. The assignment works immediately, but the displayed name changes only after applying it with a restart. See [Manager’s shortcut documentation](https://github.com/NBTFoundry/manager/blob/v0.43.0/plugin/README.md).
 
-- Turn the dial to change pages. Manager 0.43 can consume the first turn after launch. Press **Back** to exit. If an app stays running, hold the dial on its Manager icon to stop it.
-- **SupraPro Demo** shows a simulation label. Press to pause or resume.
-- **SupraPro** needs other diagnostic dashboards closed. From Overview turn left for Drive, Fuel and Cooling. Press the dial from a dashboard to enter **Feeds**. Turn through Feeds, Signals, Session, Health and Tyres. Press on Session to reset timing statistics. Press on the others to return to your dashboard.
-- With SupraPro stopped, press **OPTION** on its Manager entry to edit units, opening page and Overview panel. **Engine requests** defaults to Auto. Choose Single to compare individual reads. **Diagnostics** defaults to Standard. Extended adds Manual and Travel after Tyres. Only press on Travel while parked to start the [optional brake test](SUPRAPRO.md#brake-travel-test). Relaunch to apply settings.
-- **Engine connection** defaults to **Manager** from build 20. Saved choices survive upgrades. Choose **Most** for direct MOST. **Fallback** starts there and can switch to Manager for the rest of the session. **Manager** uses the host from launch. The host chooses Ethernet or MOST. During Manager engine reads Travel is disabled. Auto and Single use individual requests. The experimental [Trial setting](SUPRAPRO.md#build-25-feed-reliability) is for controlled parked comparisons on Manager only. With Most or Fallback, Trial behaves like Auto and any handoff to Manager uses singles. Tyres stay on MOST. Relaunch to apply.
-- **Health reports** defaults to Local. The last two recorded sessions stay in the app’s data folder. Choose Off to stop future saves. See [report contents and retention](HEALTH.md).
+### Build 26 controls
+
+Close other diagnostic dashboards first. **Turn** the dial within a group. **Press** for Actions, turn to a choice, then press to select. **Return** closes the menu. **Back** dismisses an overlay or exits from a page. Manager 0.43 may use the first detent as a baseline. If the app stays running, hold the dial on its Manager icon to stop it.
+
+| Actions choice | Pages in dial order |
+| --- | --- |
+| Driving | Daily, Sport, Track |
+| Diagnostics | Sources, Signals, Cooling, Fuel, Tyres, Health |
+| Review | Overview, Sprint, Grip, Apex, Orbit, Shift, Trace, Vector, Drive, Session |
+| Parked tests | Manual, Travel. Requires Extended diagnostics and fresh zero speed. |
+
+- **Daily** shows tyres and temperatures. **Sport** shows boost, RPM, driver inputs and speed. On **Track**, choose **Start stint** or **End stint** to time a session. **Open Pit** requires 15 seconds of continuous stationary evidence. A stint and a recording are independent.
+- On **Session**, select **Reset session** to clear request statistics. On **Travel**, use **Start brake test** only while parked and using [direct MOST](SUPRAPRO.md#brake-travel-test).
+- With the app stopped, press **OPTION** on its Manager entry to choose units, boost range and **Opening page**. Build 26 offers Daily (default), Sport, Track, Overview, Sprint and Signals. An old Session, Cooling or Fuel opening preference falls back to Daily. Other supported choices persist. Relaunch after changing settings.
+- **SupraPro Demo** retains the eight simulated layouts. Press to pause or resume.
+
+### Engine and report settings
+
+- **Engine connection** defaults to **Manager** from build 20. Choose **Most** for direct MOST. **Fallback** starts there and can switch to Manager for the rest of the session. **Manager** uses the host from launch. The host chooses Ethernet or MOST. During Manager engine reads Travel is disabled. Auto and Single use individual requests. The experimental [Trial setting](SUPRAPRO.md#build-25-feed-reliability) is for controlled parked comparisons on Manager only. With Most or Fallback, Trial behaves like Auto and any handoff to Manager uses singles. Tyres stay on MOST. Relaunch to apply.
+- **Health reports** defaults to Local. The last two report files stay in the app’s data folder. **Off** stops future health reports. Recording is a separate action. See [report contents and retention](HEALTH.md).
 - **If the app is missing**, check the installed app list and the result of the health check. If the display stays blank or input stops working, stop testing. Use Manager’s recovery controls.
+
+## Record and export
+
+1. **Park first.** Press the dial on any live page and select **Start recording**. The first start each launch requires fresh stationary readings. Read the privacy prompt and turn from **Cancel** to **Start recording** to confirm. Files can include speed, driver inputs, acceleration, engine and tyre readings. Nothing uploads automatically.
+2. Wait for the red **REC** timer. Change pages freely and choose **Mark event** to flag a moment. **GAP** means observations were dropped. Recording never requests extra readings. The app can miss events between frames.
+3. Choose **Stop recording** and wait for **SAVING** to finish. Note the slot number. **INTERRUPTED** can indicate a suspension or timing gap. **STORAGE FULL** or **REC FAILED** needs investigation before another run. Check the file before relying on it.
+4. Stop the app before copying. Use an authorised connection to retrieve a closed `suprapro-N.spr` from the app’s private `NBT_DATA_DIR`. Leave unfinished `.part` files alone. Keep the original until the desktop copy passes validation. [Desktop commands and limits](SUPRAPRO.md#recording-files) cover inspection, CSV and optional SSH retrieval.
+
+Installing through Manager needs no SSH. Build 26 has no phone download page or direct car-to-USB export.
 
 ## Update or remove
 
-Stop the app, then send a package with the same identity and signer and a higher sequence. Review it in iDrive again. SupraPro and SupraPro Demo update independently. Manager can roll back an update that fails its health check. Check the installed version before retrying. To uninstall, select only the relevant SupraPro app in the paired phone’s Apps list and confirm removal on the car. Removing a developer key is a separate action.
+Export recordings and reports before removal. Stop the app, then send a package with the same identity and signer and a higher sequence. Review it in iDrive again. SupraPro and SupraPro Demo update independently. Manager can roll back an update that fails its health check. Check the installed version before retrying. To uninstall, select only the relevant SupraPro app in the paired phone’s Apps list and confirm removal on the car. Removing a developer key is a separate action.

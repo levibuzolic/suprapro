@@ -36,10 +36,13 @@ if $live; then
     c++ -ffp-contract=off -Wall -Wextra -Werror -std=c++11 -O2 -pthread -Inative/sport -Inative/telemetry -Iassets/generated -I"$out" \
         -I"$sdk/include" native/manager/test_live.cpp "$sdk/src/"{clock,diag_channel,readers/diag_wire}.cpp -o "$out/test-live"
     (cd "$out" && ./test-live)
+    c++ -ffp-contract=off -Wall -Wextra -Werror -std=c++11 -O2 -pthread -Inative/sport -Inative/telemetry -Iassets/generated -I"$out" \
+        -I"$sdk/include" native/manager/test_recording_live.cpp "$sdk/src/"{clock,diag_channel,readers/diag_wire}.cpp -o "$out/test-recording-live"
+    (cd "$out" && ./test-recording-live)
     c++ -ffp-contract=off -Wall -Wextra -Werror -std=c++11 -O2 -Inative/sport -Inative/telemetry -Iassets/generated -I"$out" \
         -I"$sdk/include" native/manager/test_session.cpp -o "$out/test-session"
     "$out/test-session"
-    for suite in drive auxiliary recovery; do
+    for suite in drive driving auxiliary recovery; do
         c++ -ffp-contract=off -Wall -Wextra -Werror -std=c++11 -O2 -Inative/sport -Inative/telemetry -Iassets/generated -I"$out" \
             -I"$sdk/include" "native/manager/test_$suite.cpp" -o "$out/test-$suite"
         "$out/test-$suite"
@@ -50,6 +53,9 @@ if $live; then
     "$out/test-feeds"
     c++ -Wall -Wextra -Werror -std=c++11 -O2 -fno-exceptions -Inative/telemetry native/manager/test_tyres.cpp -o "$out/test-tyres"
     "$out/test-tyres"
+    c++ -std=c++11 -O2 -Wall -Wextra -Werror -pthread -I"$sdk/include" -I"$out" -Inative/telemetry -Inative/sport -Iassets/generated native/manager/test_recording.cpp -o "$out/test-recording"
+    "$out/test-recording"
+    "$python" -B native/manager/test_recording.py
     c++ -Wall -Wextra -Werror -std=c++11 -O2 -Inative/telemetry -I"$sdk/include" \
         native/manager/test_vehicle_units.cpp "$sdk/src/"{car_data,readers/bridge_hold}.cpp -o "$out/test-vehicle-units"
     "$out/test-vehicle-units"

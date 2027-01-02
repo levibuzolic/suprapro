@@ -8,8 +8,8 @@
 | --- | --- | --- |
 | App ID | `suprapro` | `suprapro-live` |
 | Compatibility family | `suprapro-evo-1` | `suprapro-live-evo-1` |
-| Payload | Runner module | Standalone QNX executable |
-| Data | Simulated drive, eight layouts | Eleven dashboards, eleven core readings, nine extra engine identifiers with idle-time checks |
+| Payload | Runner module | Manager-launched QNX executable |
+| Data | Simulated drive, eight layouts | Three driving pages, diagnostics and review, eleven core and nine extra engine identifiers |
 | Bridge | Display, runner, controller | Display, controller, restricted MOST, eight read-only iDrive properties, engine read access |
 
 Both use [Manager’s app bridge](https://github.com/NBTFoundry/manager/blob/v0.43.0/docs/app-bridge.md). The default build produces the demo. Pass `--live` for SupraPro. Build 8 renamed SupraPro Live to SupraPro and the simulation to SupraPro Demo. The existing IDs stay unchanged for upgrades. Each app has its own update sequence. Neither replaces the original SupraLink plugin.
@@ -45,8 +45,8 @@ Keep the RSA-3072 private key outside the checkout at `~/.local/share/SupraPro/s
 
 # For an existing key, skip generation and run only the desired package command.
 # Examples for a new installation. Increase the sequence for each update.
-./tools/package-manager.sh 17
-./tools/package-manager.sh --live 25
+./tools/package-manager.sh 26
+./tools/package-manager.sh --live 26
 ```
 
 The command rebuilds, checks the gallery, runs the [0.43.0 packager](https://github.com/NBTFoundry/manager/blob/v0.43.0/tools/package.py), and verifies the signature, manifest, digests, exact executable and presentation assets. It prints the package SHA-256 and the first 16 hex digits of the public key fingerprint. Only `SupraPro.pem` (public) and `SupraPro-demo-<sequence>.nbt` belong in `build/manager/transfer-<sequence>/`. A rebuild can produce a new digest because each package has a fresh package ID.
@@ -54,13 +54,13 @@ The command rebuilds, checks the gallery, runs the [0.43.0 packager](https://git
 ### Check a package without signing
 
 ```sh
-./tools/package-manager.sh --check 17
-./tools/package-manager.sh --check --live 25
+./tools/package-manager.sh --check 26
+./tools/package-manager.sh --check --live 26
 ```
 
 Both checks run the host tests, compare the gallery and build the ARM payload. The pinned packager assembles the assets and manifest in a temporary directory. The check examines the signature request and stops before signing. No developer key is needed and no transfer folder is created. Use `python3 -B native/manager/test_package.py` for just the identity, permission and inventory tests.
 
-Both apps use one SupraPro icon. `./tools/package-manager.sh --live 25` signs SupraPro version `build-25` with the local developer key and verifies the signed package. It writes `build/manager/transfer-live-25/SupraPro-25.nbt` and the public PEM. Check the exact app name, signer and permissions before any transfer. Packaging has no vehicle access.
+Both apps use one SupraPro icon. `./tools/package-manager.sh --live 26` signs SupraPro version `build-26` with the local developer key and verifies the signed package. It writes `build/manager/transfer-live-26/SupraPro-26.nbt` and the public PEM. Check the exact app name, signer and permissions before any transfer. Packaging has no vehicle access.
 
 ## Parked tests
 
@@ -72,19 +72,44 @@ Follow the [installation guide](INSTALL.md) to pair, install and launch. If test
 ./tools/build-manager.sh --live --check-gallery
 ```
 
-This builds **SupraPro** at `build/manager/suprapro-live`, an unsigned ARM QNX executable with eleven dashboards, five standard diagnostics pages and two optional pages. Turn the dial to switch pages and press Back to exit. It runs the host tests with the real SDK diagnostics client and synthetic replies over a local Unix socket pair. [All 25 fixture frames](gallery/manager/README.md#live-overview-fixtures) carry a host-only simulation label. The build does no signing, installation or vehicle I/O. The default packaging command still targets only the demo.
+This builds **SupraPro** at `build/manager/suprapro-live`, an unsigned ARM QNX executable for NBT Manager. See [build 26 controls](INSTALL.md#build-26-controls) for the 21 pages and Actions menu. It runs the host tests with the real SDK diagnostics client and synthetic replies over a local Unix socket pair. [The gallery frames](gallery/manager/README.md#live-overview-fixtures) carry a host-only simulation label. The build does no signing, installation or vehicle I/O. The default packaging command still targets only the demo.
 
 The [descriptor](../native/manager/live.args) retains the app ID `suprapro-live`. The first build used Manager’s diagnostics bridge with `12:read`. Since build 2, the [Manager MOST bridge](https://github.com/NBTFoundry/manager/blob/v0.43.0/docs/most-bridge.md) permits `rx:06.F0.050,tx:06.F0.050,ctl:06.F0`. Manager enforces the function boundary and its review includes command transmission. SupraPro limits requests to read-only engine data and the opt-in parked DSC test.
 
 Build 10 expands the read-only [car-data bridge](https://github.com/NBTFoundry/manager/blob/v0.43.0/docs/app-bridge.md#6-car-data-capability-car-data-bridge-16) from the accelerator in build 9 to [five iDrive feeds](telemetry-sources.md). Accelerator and RPM events expire after 250 ms and road speed after 1,250 ms. Build 25 compares event age with engine data. Brake contact expires after one second and only indicates on or off. Build 13 also listens for four factory tyre reports through MOST. No additional engine requests are made.
 
-Feeds counts valid events seen by the display, so events between frames can be missed. Age starts when the app observes a new sequence. Feeds retains the last values for comparison. The [acceleration baseline](telemetry-sources.md#acceleration-startup-and-gaps) excludes cached data. The five-second G trail requires two valid axes and clears on gaps over 250 ms. Trace retains eight seconds of observations, including gaps. Changing pages keeps both histories running. Signals and Session describe diagnostic reads. The separate car-data events are counted on Feeds.
+Sources counts valid events seen by the display, so events between frames can be missed. Age starts when the app observes a new sequence. Sources retains the last values for comparison. The [acceleration baseline](telemetry-sources.md#acceleration-startup-and-gaps) excludes cached data. The five-second G trail requires two valid axes and clears on gaps over 250 ms. Trace retains eight seconds of observations, including gaps. Changing pages keeps both histories running. Signals and Session describe diagnostic reads. Sources shows which feed won for each reading.
 
 The [reader](../native/manager/most_reader.h) reuses SupraLink’s [tunnel framing](../native/telemetry/most_proto.c) and [scalar decoders](../native/telemetry/dashboard.h). Normal polling uses eleven core DME identifiers, service `0x22` and ECU `0x12`. It acquires the same cooperative diagnostic lease as stock around each request. Use Back to exit fully before opening another dashboard. Health checks never start the reader. The live app never substitutes simulated data for missing signals.
 
 Since build 3, the reader accepts outer routing and padding variations while checking the inner routine, ECU, identifier, payload width and decoded value. Build 17 replaces per-request console summaries with [local aggregate reports](HEALTH.md). A synthetic reply can reproduce a build 2 timeout. That alone cannot identify why a particular vehicle request timed out.
 
 <a id="live-5-parked-checks"></a>
+
+### Build 26 controls and recording
+
+- [x] **Driving** groups Daily, Sport and Track. **Diagnostics** includes Sources, Signals, Cooling, Fuel, Tyres and Health. **Review** retains the earlier layouts and Session. **Extended** adds Parked tests. See [all controls](INSTALL.md#build-26-controls).
+- [x] Keep the existing app identity and bridge grants. The status strip shows ETH, MOST, CDS, replies per second and the packaged build sequence. An unsigned development build may show `dev`.
+- [x] On return to the foreground, invalidate live samples, clear motion history and stationary evidence, and end any active recording or stint. Rebaseline iDrive files and discard queued pre-return MOST measurements. Retain launch health counters.
+- [ ] Verify dashboard handoff, first input, source timing, storage limits and file retrieval on a supported head unit in one [parked session](parked-test.md). Host tests and package checks establish no vehicle compatibility.
+
+### Recording files
+
+[Start and stop from Actions](INSTALL.md#record-and-export). The [recorder](../native/manager/recording.h) uses a bounded queue and a separate writer. It observes existing reads and driver markers without changing polling. Keep raw files and CSV private. They include driver inputs and speed. [Health reports](HEALTH.md) contain aggregates only.
+
+There are eight numbered slots and a shared 16 MiB limit for recordings, including unfinished files. The writer checks for a 128 MiB free-space reserve. Existing files are never rotated out. A session can end early on quota, interruption or a frame gap over 500 ms. Only closed `.spr` files are export candidates. A readable file can still have dropped rows or an interrupted ending.
+
+Run the [desktop tool](../native/manager/recordings.py) from the repository root with Python 3. Use `py -3` on Windows if appropriate. Replace example paths with private locations outside this checkout.
+
+```sh
+python3 native/manager/recordings.py inspect /path/to/suprapro-1.spr
+python3 native/manager/recordings.py csv /path/to/suprapro-1.spr /path/to/new.csv
+python3 native/manager/recordings.py pull --help
+```
+
+For **pull**, stop SupraPro first. Use an already authorised desktop connection and a verified IPv4 host, user and app data directory ending in `/data/suprapro-live`. Supply a dedicated known-hosts file with one independently verified matching host key, a slot from 1 to 8, an existing private destination directory and an explicit transport. SSH uses OpenSSH in batch mode. SFTP requires Paramiko and an authorised agent. The tool validates the recording and verifies the local copy. It leaves the remote file in place.
+
+`import` makes a checked copy of a local file. `usb` writes a verified bundle to a drive mounted on the **desktop**. Neither reads a USB device in the car. Inspect the resulting `.spr` before relying on it. No automatic deletion or phone server is included.
 
 ### Recovery checks after build 15
 
@@ -153,18 +178,18 @@ The [combined checklist](parked-test.md) adds an accessory-mode comparison. Perm
 
 Use the [combined checklist](parked-test.md). The [latest gallery](gallery/manager/README.md#live-overview-fixtures) uses synthetic data. The extra identifiers and grouped reads still need vehicle verification.
 
-- **Drive** records peaks from fresh dashboard observations since launch. The 72 sectors in Vector preserve maximum combined G by direction. These depend on the two iDrive axes. Pressing Session resets request statistics only. Back and relaunch clears drive history.
+- **Drive** records peaks from fresh dashboard observations until a foreground reset. The 72 sectors in Vector preserve maximum combined G by direction. These depend on the two iDrive axes. On Session, **Actions → Reset session** clears request statistics only. Back and relaunch clears drive history.
 - **Auto** in build 17 begins with individual requests. After valid boost, RPM and oil pressure samples it tries the three together on a boost turn. A successful group must echo all identifiers in order, with exact lengths and valid values. All three measurements use the same timestamp. A failed group, or three consecutive groups costing at least 90% of separate reads, switches to individual requests for that launch. The group deadline is 500 ms. Session shows the mode, successful groups and misses. A failed group adds one miss without publishing partial readings. Choose Single in Manager to disable grouping.
 - **Cooling** requests radiator outlet temperature, requested fan percentage, turbo pump feedback and target. Feedback supplies speed and current. Speed and target are raw until their scale is verified.
 - **Fuel** requests manifold pressure, actual and requested fuel rail pressure, pre-throttle temperature and fuel temperature. Rail pressures use the oil pressure unit. Boost and manifold use the boost unit. Each rail reading has its own age. Lambda comes from the same validated measurement as AFR.
 - **Polling** uses the existing MOST function and lease. The [detail allowlist](../native/manager/auxiliary.h) is separate from the core schedule. Foreground detail requests run on the matching page after a valid regular read, at most five per second with a 500 ms deadline. A request already in flight may finish after a page turn. Manifold and rail readings expire after two seconds, others after five. Requests rejected with NRC 0x31 or 0x11 are skipped for the rest of the launch. Other invalid replies back off for 15 seconds. The core freshness total stays out of eleven.
-- **Controls** and units are in the [installation guide](INSTALL.md). Tyres are optional on Overview. Grip uses speed, Apex uses oil pressure and temperatures, and Vector displays directional peaks. Standard diagnostics contains Feeds, Signals, Session, Health and Tyres. Extended also contains Manual and Travel.
+- **Controls** and units are in the [installation guide](INSTALL.md). Tyres are optional on Overview. Grip uses speed, Apex uses oil pressure and temperatures, and Vector displays directional peaks. Build 26 moves Session into Review and Manual and Travel into Parked tests.
 
 ### Brake travel test
 
-With Extended diagnostics enabled and the vehicle parked, open Feeds and turn left to **Travel**. Press to start only after two distinct fresh engine zero-speed readings and no recent iDrive movement indication. The test adds one request per second at most on the same worker. It checks the DSC identity once, then reads pedal travel in millimetres only on the exact known match. See [sources and limitations](telemetry-sources.md). Compare the minimum and maximum against the raw brake switch reading. No pedal calibration is stored.
+Select **Most** and **Extended** with the app stopped. Relaunch while parked. After two distinct fresh engine zero-speed readings and no recent iDrive movement indication, select **Actions → Parked tests**, turn to **Travel** and select **Actions → Start brake test**. Manager engine routing disables the test. The test adds one request per second at most on the same worker. It checks the DSC identity once, then reads pedal travel in millimetres only on the exact known match. See [sources and limitations](telemetry-sources.md). Compare the minimum and maximum against the raw brake switch reading. No pedal calibration is stored.
 
-Press again or leave Travel to stop. Expired speed, nonzero speed, an unsuccessful check, a failed read or 30 seconds also end the test. Relaunch to repeat. Build 12 reports the failure stage, including a rejection code or unexpected byte count when available. No response can mean the MOST route cannot reach DSC. Engine telemetry continues independently of that result.
+Choose **Actions → Stop test** or leave Travel to stop. Expired speed, nonzero speed, an unsuccessful check, a failed read or 30 seconds also end the test. Relaunch to repeat. Build 12 reports the failure stage, including a rejection code or unexpected byte count when available. No response can mean the MOST route cannot reach DSC. Engine telemetry continues independently of that result.
 
 ### First dial turn
 

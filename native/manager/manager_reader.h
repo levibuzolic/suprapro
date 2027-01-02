@@ -35,6 +35,7 @@ class GatewayTrial {
     unsigned primed=0,slow=0;
     bool disabled=false;
 public:
+    void resume() { primed=slow=0; }
     bool eligible(unsigned ch,bool fast) const {
         return ch==BOOST && fast && !disabled && primed==7;
     }

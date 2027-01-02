@@ -116,18 +116,34 @@ class HealthTest(unittest.TestCase):
 
     def test_full_refresh_report_fits_reader(self):
         lines = ["metric\trefresh.version\t1"]
-        for i in range(150):
+        for i in range(200):
             lines.append(f"metric\textra.{i}\t0")
+        pages = ("overview sprint grip apex orbit shift trace vector cooling fuel drive feeds "
+                 "signals session health tyres manual travel daily sport track").split()
         for name in health.REFRESH:
-            lines.append(sensor(name, attempts=36, valid=36, last_valid_ms=1800, max_gap_ms=70))
-        for i in range(18):
-            lines.append(f"metric\tpage.p{i}_ms\t100")
+            lines.append(sensor(name, attempts=42, valid=42, last_valid_ms=1800, max_gap_ms=70))
+        for page in pages:
+            lines.append(f"metric\tpage.{page}_ms\t90")
             for name in health.REFRESH:
                 for key, value in zip(health.COUNTERS, (2, 1, 30, 30)):
-                    lines.append(f"metric\trefresh.p{i}.{name}.{key}\t{value}")
+                    lines.append(f"metric\trefresh.{page}.{name}.{key}\t{value}")
         raw = fixture(*lines)
         self.assertLess(len(raw), health.MAX_BYTES)
-        self.assertEqual(len(health.analyse(raw)["pages"]), 18)
+        report = health.analyse(raw)
+        self.assertEqual(list(report["pages"]), pages)
+        self.assertIn("Sources", "\n".join(health.render(report)))
+        with self.assertRaises(health.InvalidReport):
+            health.analyse(fixture(BASE, *(f"metric\tf.{i}\t1" for i in range(health.MAX_METRICS))))
+
+    def test_source_decisions_are_separate_from_sample_counts(self):
+        raw = fixture(BASE, "metric\tfeed.rpm\t21", "metric\tfeed.rpm.engine_frames\t31",
+                      "metric\tfeed.rpm.cds_frames\t52", "metric\tfeed.rpm.missing_frames\t4",
+                      "metric\tfeed.rpm.max_age_ms\t120")
+        text = "\n".join(health.render(health.analyse(raw)))
+        self.assertIn("Source selection by frame", text)
+        self.assertRegex(text, r"RPM +31 +52 +4 +120")
+        self.assertIn("rpm 21", text)
+        self.assertNotIn("engine_frames", text)
 
     def test_rejection_is_distinct_from_timeout(self):
         data = fixture(sensor("radiator", attempts=1, rejected=1, last_nrc=49),

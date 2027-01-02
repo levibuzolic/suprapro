@@ -1,21 +1,21 @@
 # Local telemetry reports
 
-SupraPro build 17 adds **Health** to the data pages. Press the dial on any dashboard to open Feeds. With standard diagnostics, turn right three times through Signals and Session to Health.
+In build 26 press the dial, select **Diagnostics**, then turn left once from **Sources** to **Health**. This page tracks counts and timing. [Telemetry recordings](INSTALL.md#record-and-export) are separate, optional files containing driver and sensor values.
 
 ![Simulated Health page](gallery/manager/live-health.png)
 
 ## Capture one test
 
 1. Leave **Health reports** set to **Local** in Manager. Launch SupraPro normally. Manager’s installation check and the separate demo never start recording.
-2. Use the [parked checklist](parked-test.md). In build 22, leave Overview open for a minute with Manager selected. A responsive gateway may have time to sample Cooling and Fuel automatically. For any untested readings, visit the corresponding page for 15 seconds.
-3. Check Health for **Saved locally**. A snapshot is due five seconds after launch, then every 30 seconds between reads. Back closes the dashboard and attempts a final save. A forced stop or power loss can leave only an earlier snapshot. Wait for the app to stop before collecting. Do not start more than one further recorded session before collecting.
+2. Use the [parked checklist](parked-test.md). Leave Daily open for a minute with Manager selected. A responsive gateway may have time to sample Cooling and Fuel automatically. For any untested readings, visit the corresponding page for 15 seconds.
+3. Check Health for **Saved locally**. A snapshot is due five seconds after launch, then every 30 seconds between reads. Dismiss any overlay, then press Back to exit and attempt a final save. A forced stop or power loss can leave only an earlier snapshot. Wait for the app to stop before collecting. Do not start more than one further recorded session before collecting.
 4. Collect the two files from Manager's private app data directory, supplied as `NBT_DATA_DIR`. Use an authorised local connection. No connection details, credentials or vehicle files belong in this repository.
 
 SupraPro writes **suprapro-health.tsv** for the latest recorded launch and **suprapro-previous.tsv** for the preceding one. It writes a temporary file in the same directory before renaming. A clean exit sets `ended=1`. An interrupted launch may never replace the previous file, so confirm duration and page coverage before attributing a report to a test. Manager preserves app data through ordinary updates.
 
-Choose **Off** before launch to stop saving. This leaves existing reports in place. The Health page still counts in memory. Resetting Session clears its performance comparison only. The report and Drive cover the entire launch.
+Choose **Off** before launch to stop saving. This leaves existing reports in place. The Health page still counts in memory. Resetting Session clears its performance comparison only. Report counters cover the launch. Drive peaks reset on a foreground interruption.
 
-## Analyse on the Mac
+## Analyse on a computer
 
 Use Python 3 with a privately stored copy. No external dependencies or network access are required.
 
@@ -26,9 +26,15 @@ python3 tools/health.py /path/to/suprapro-previous.tsv --json
 
 The [analyser](../tools/health.py) validates the version, record structure, timing, totals and 64 KiB size bound. It reports availability, successful sample rate, change counts, response latency, longest gaps, rejections, timeouts and next checks. Compare the Auto and Single sessions under similar conditions. A missing response alone does not establish that a sensor is unsupported.
 
+## Build 26 link health
+
+**Gaps** counts transitions from at least one fresh core engine reading to none. **Recovered** counts returns to usable data. No match, invalid and late samples are counted separately. The lower panel shows four per-signal engine rates for the named dashboard. The small footer Hz figure instead counts valid diagnostic replies in the trailing second. One successful group contributes one reply.
+
+The analyser supports all 21 pages. In JSON, **Sources** retains the key `feeds` so earlier files remain comparable. **Source selection by frame** counts engine, CDS and missing choices separately from new samples. A frame count cannot establish a sensor update rate.
+
 ## Build 23 per-screen rates
 
-The Health strip names the last dashboard viewed. It shows valid engine samples per second for boost, RPM, accelerator and oil pressure. Pedal here measures the diagnostic request, even when the visible bar uses the faster iDrive feed. None of these rates measures display frames per second.
+The Health strip names the dashboard used for the rate comparison. It shows valid engine samples per second for boost, RPM, accelerator and oil pressure. Pedal here measures the diagnostic request, even when the visible bar uses the faster iDrive feed. None of these rates measures display frames per second.
 
 For each visited screen the analyser includes time on screen, sample rates and longest gaps. JSON stores the results under `pages`. Intervals run between valid request starts in the same visit. Leaving and returning never joins two visits into one interval. A request spanning a page change counts in the overall report only. Time before the first sample or after the last is excluded from Hz. A pause between two valid readings on the same screen does count. Use the time on screen and sample totals alongside the rate. A dash means no measurable interval. Session reset leaves this launch history intact.
 
@@ -75,7 +81,7 @@ Compare `requests`, `gateway`, `most`, `no_route` and `busy` with `valid_gateway
 
 ## Build 21 tyre report gaps
 
-`tyres.status_fresh` retains the 3.5-second threshold. `tyres.status_available` includes usable status through 30 seconds. The `tyres.status_gap_ms`, `tyres.units_gap_ms`, `tyres.pressure_gap_ms` and `tyres.temperature_gap_ms` metrics measure the longest interval between successive reports of each kind, including unusable reports. A zero can mean fewer than two reports. Gaps exclude the time before the first and after the last report. Wheel sensors can update less frequently than the messages carrying their values.
+`tyres.status_fresh` retains the 3.5-second threshold. `tyres.status_available` includes usable status through 30 seconds. The `tyres.status_gap_ms`, `tyres.units_gap_ms`, `tyres.pressure_gap_ms` and `tyres.temperature_gap_ms` metrics measure the longest interval between successive reports of each kind, including unusable reports. A zero can mean fewer than two reports. Gaps exclude the time before the first and after the last report. Build 26 also excludes gaps across foreground resets. Wheel sensors can update less frequently than the messages carrying their values.
 
 ## Build 25 source selection and groups
 

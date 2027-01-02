@@ -102,6 +102,10 @@ static Reading travel(MostReader &reader,unsigned raw) {
 }
 
 static void brakeChecks() {
+    MostReader interrupted;
+    identify(interrupted);
+    interrupted.resume();
+    blocked(interrupted);
     MostReader unsupported;
     assert(unsupported.init());
     assert(!instrument(BRAKE));
@@ -278,7 +282,14 @@ static void batchChecks() {
             assert(batch.rpm.valid && batch.rpm.value==3085);
             assert(batch.pressure.valid && batch.pressure.value>45 && batch.pressure.value<46);
             assert(!batch.fallback);
-            if(!scenario) continue;
+            if(!scenario) {
+                reader.resume();
+                single(BOOST); // Timing evidence from before suspension is gone.
+                single(RPM);
+                single(PRESSURE);
+                assert(grouped().valid && !batch.fallback);
+                continue;
+            }
             assert(grouped().valid && !batch.fallback);
             assert(grouped().valid && batch.fallback);
         } else {
@@ -289,6 +300,13 @@ static void batchChecks() {
             if(scenario==4 || scenario==8) assert(boost.issue==Issue::BadLength);
             if(scenario==5) assert(boost.issue==Issue::NoMatch);
             if(scenario==6) assert(boost.issue==Issue::OutOfRange);
+        }
+        if(scenario==3) {
+            // Even fresh priming after resume cannot undo a protocol rejection.
+            reader.resume();
+            single(BOOST);
+            single(RPM);
+            single(PRESSURE);
         }
         single(BOOST);
         assert(batch.fallback);
@@ -408,6 +426,45 @@ static void vehicleDiscovery() {
     auto m=health(reader);
     assert(m["vehicle_missing"]==1 && m["vehicle_other_instance"]==1 && m["vehicle_unusable"]==1);
     assert(!m["tyre_requests"]);
+}
+
+static void suspendedTyres() {
+    // Queue a registry and more than two full drain budgets of stale reports.
+    // Keep the socket local and large enough to stage the whole burst.
+    int bytes=192*1024;
+    assert(setsockopt(6,SOL_SOCKET,SO_RCVBUF,&bytes,sizeof bytes)==0);
+    MostReader reader;
+    assert(reader.init());
+    const nbt_most_wire_entry route={0x401,0x0500};
+    uint8_t wire[64];
+    sendRecord(wire,nbt_most_wire_encode_registry(&route,1,wire,sizeof wire));
+    auto wheels=[] {
+        report({0,0,0,1,0,0,0,3,0,0,0,0},0xc,5,0,Tyres::Units);
+        report({0,0,0xa0,0,0},0xc,5,0,Tyres::Status);
+        report({1,64,1,74,1,84,1,94},0xc,5,0,Tyres::Pressure);
+        report({0,70,0,71,0,72,0,73},0xc,5,0,Tyres::Temperature);
+    };
+    for(int i=0;i<66;++i) wheels();
+    reader.resume();
+    assert(!reader.tyres.count(Tyres::Status));
+    reader.serviceTyres(); // Another complete batch. No requests yet.
+    noRequest();
+    assert(!reader.tyres.count(Tyres::Pressure));
+    reader.serviceTyres(); // Drain through EAGAIN before resuming polls.
+    assert(!reader.tyres.count(Tyres::Temperature));
+    for(int i=0;i<4;++i) {
+        nbt_most_wire_message get={};
+        ssize_t n=recv(peer,wire,sizeof wire,MSG_DONTWAIT);
+        assert(n==24 && !nbt_most_wire_decode_message(wire,n,&get));
+        assert(get.dst==0x401 && get.fblock==5 && get.op==1);
+    }
+    wheels();
+    reader.serviceTyres();
+    snapshot s={};
+    s.time=nbt::app::monotonic_ms();
+    reader.tyres.apply(s);
+    assert(s.valid==WHEEL_BITS && reader.tyres.count(Tyres::Pressure)==1);
+    noRequest();
 }
 
 static void activeTyres() {
@@ -575,7 +632,12 @@ static void timingRecovery() {
     assert(!timing.ready(45699) && timing.ready(45700));
     timing.group(45750,50,true);
     assert(!timing.fallback() && timing.ready(45800));
-    timing.group(45850,50,false);
+    timing.resume();
+    assert(!timing.ready(45850));
+    prime(50);
+    assert(timing.ready(45900));
+    timing.group(45950,50,false);
+    timing.resume();
     prime(50);
     assert(timing.fallback() && !timing.ready(1000000));
 }
@@ -657,6 +719,7 @@ int main() {
     auxiliaryChecks();
     batchChecks();
     vehicleDiscovery();
+    suspendedTyres();
     activeTyres();
     healthChecks();
     Schedule retry;

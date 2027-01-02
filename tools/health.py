@@ -8,8 +8,9 @@ import stat
 import sys
 
 MAX_BYTES = 65536
-# Build 23 adds up to 18 pages x 4 measurements x 4 counters.
-MAX_METRICS = 512
+# Up to 21 pages x (1 duration + 4 measurements x 4 counters), plus
+# launch, transport and sensor counters. The total byte cap stays 64 KiB.
+MAX_METRICS = 640
 REFRESH = ("boost", "rpm", "accelerator", "oil_pressure")
 COUNTERS = ("valid", "intervals", "span_ms", "max_gap_ms")
 MAX_UINT = (1 << 64) - 1
@@ -327,19 +328,34 @@ def render(report):
         yield "Engine refresh by screen    Hz / longest gap in ms    Separate visits exclude time away."
         yield f"{'Screen':12} {'Seconds':>8}" + "".join(f"{k:>17}" for k in ("Boost", "RPM", "Accelerator", "Oil pressure"))
         for page, stats in report["pages"].items():
-            line = f"{page.title():12} {stats['duration_ms']/1000:>8.2f}"
+            label = "Sources" if page == "feeds" else page.title()
+            line = f"{label:12} {stats['duration_ms']/1000:>8.2f}"
             for name in REFRESH:
                 row = stats["sensors"][name]
                 pair = f"{row['hz']:.2f} / {row['max_gap_ms']}" if row["intervals"] else "–"
                 line += f"{pair:>17}"
             yield line
         yield ""
+    # Count decisions per dashboard frame separately from unique samples.
+    sources = ("accelerator", "rpm", "speed")
+    if any(f"feed.{name}.engine_frames" in m for name in sources):
+        yield "Source selection by frame    Counts include repeated display frames."
+        yield f"{'Signal':14} {'Engine':>10} {'CDS':>10} {'Missing':>10} {'Max age (ms)':>14}"
+        for name in sources:
+            fields = [m.get(f"feed.{name}.{key}") for key in
+                      ("engine_frames", "cds_frames", "missing_frames", "max_age_ms")]
+            if not any(fields[:2]):
+                fields[3] = None
+            yield f"{name.upper() if name == 'rpm' else name.title():14} " + " ".join(
+                f"{show(value):>10}" for value in fields[:3]) + f" {show(fields[3]):>14}"
+        yield ""
     ranked = sorted(total["misses"].items(), key=lambda p: -p[1])
     yield "Misses    " + (", ".join(f"{key} {n}" for key, n in ranked if n) or "none recorded")
     for prefix in ("signals", "page", "group", "lease", "most", "diag", "tyres", "feed", "clutch", "gear",
                    "afr", "pump", "background", "unsupported_service"):
         fields = [f"{k.split('.',1)[1]} {v}" for k, v in m.items()
-                  if k.startswith(prefix + ".") and (prefix not in ("most", "unsupported_service") or v)]
+                  if k.startswith(prefix + ".") and (prefix not in ("most", "unsupported_service") or v)
+                  and (prefix != "feed" or k.count(".") == 1)]
         for i in range(0, len(fields), 4):
             yield f"{prefix.upper():<6}   " + "    ".join(fields[i:i + 4])
     for hint in report["hints"]:

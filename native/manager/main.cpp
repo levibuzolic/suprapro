@@ -7,6 +7,7 @@
 #include "nbt/ui/gl_presenter.hpp"
 #ifdef SUPRAPRO_LIVE
 #include "live.h"
+#include "controller_resume.h"
 #else
 #include "demo.h"
 #endif
@@ -15,12 +16,22 @@ namespace {
 using namespace nbt;
 using namespace suprapro;
 uint32_t pixels[Width*Height];
+#ifdef SUPRAPRO_LIVE
+volatile sig_atomic_t continued=0;
+void onContinue(int) { __atomic_store_n(&continued,1,__ATOMIC_RELAXED); }
+#endif
 struct Controls {
     bool quit=false;
 #ifdef SUPRAPRO_LIVE
     Live screen;
     const char *status="SupraPro";
-    void start() { screen.start(); }
+    void start() {
+        struct sigaction resume={};
+        sigemptyset(&resume.sa_mask);
+        resume.sa_handler=onContinue;
+        if(sigaction(SIGCONT,&resume,nullptr)==0) screen.guard(&continued);
+        screen.start();
+    }
     void advance(uint64_t) {}
     void input(const controller::Event &event) {
         if(event.rotation) screen.turn(event.rotation);
@@ -52,7 +63,17 @@ struct Controls {
 
 void input(void *ctx,const nbt_controller_wire_state &,const controller::Event &event) {
     auto &controls=*static_cast<Controls *>(ctx);
-    if(event.pressed&NBT_CONTROLLER_BACK) controls.quit=true;
+    if(controls.quit) return;
+#ifdef SUPRAPRO_LIVE
+    if(__atomic_load_n(&continued,__ATOMIC_RELAXED)) return;
+#endif
+    if(event.pressed&NBT_CONTROLLER_BACK) {
+#ifdef SUPRAPRO_LIVE
+        if(controls.screen.back()) return;
+#endif
+        controls.quit=true;
+        return;
+    }
     controls.input(event);
 }
 
@@ -87,10 +108,18 @@ int run(app::Lifecycle &life) {
     controller::Input knob;
     // A diagnostics worker may start only here, after user launch and ready.
     controls.start();
+#ifdef SUPRAPRO_LIVE
+    bool drain=false;
+#endif
     while(!life.stopping()) {
         uint64_t now=app::monotonic_ms();
+#ifdef SUPRAPRO_LIVE
+        if(controls.screen.foreground(now,life.consume_show_requested())) drain=true;
+        if(drain) drain=drainingController(life.controller_fd(),knob);
+        else
+#endif
+            knob.poll(life.controller_fd(),input,&controls);
         controls.advance(now);
-        knob.poll(life.controller_fd(),input,&controls);
         if(controls.quit) break;
         if(controls.redraw()) {
             if(!controls.screen.draw(pixels)) return 1;

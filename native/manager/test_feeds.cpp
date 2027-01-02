@@ -133,6 +133,45 @@ static void baseline() {
     assert(!strcmp(f.state(1440,rpm),"Invalid"));
 }
 
+static void suspension() {
+    struct Reader {
+        bool read(const char *name,char *,size_t,uint64_t *out) {
+            if(!strcmp(name,feedNames[2])) return false;
+            *out=71;
+            return true;
+        }
+    } reader;
+    Feeds f;
+    auto rpm=feedNames[1], speed=feedNames[2], axes=feedNames[3], gear=feedNames[6];
+    const char *pair=R"({"acceleration":{"lateral":0,"longitudinal":2}})";
+    f.observe(900,60,axes,pair);
+    f.observe(950,61,axes,pair);
+    f.observe(950,45,rpm,R"({"RPMSpeed":4500})");
+    f.observe(950,5,speed,R"({"speedActual":18})");
+    f.observe(950,4,gear,R"({"gear":5})");
+    assert(f.trail.count && f.active(951,rpm) && f.moving(951));
+    f.resume(reader);
+    double g=0;
+    assert(!f.trail.count && !f.lateral(960,g) && !f.longitudinal(960,g));
+    assert(!f.moving(960) && f.samples(speed)==1 && f.samples(axes)==1);
+    assert(!strcmp(f.state(960,rpm),"Reset"));
+    f.observe(960,71,axes,pair);
+    f.observe(960,71,rpm,R"({"RPMSpeed":4000})");
+    f.observe(960,105,speed,R"({"speedActual":28})");
+    assert(!f.active(960,rpm) && !f.moving(960) && !f.trail.count);
+    snapshot s={};
+    uint64_t at[CHANNELS]={};
+    s.time=965;
+    put(&s,SPEED,2);
+    assert(!f.apply(s,at) && s.valid==BIT(SPEED) && s.value[SPEED]==2);
+    f.observe(980,72,axes,pair);
+    f.observe(980,72,gear,R"({"gear":6})");
+    f.observe(980,72,rpm,R"({"RPMSpeed":1000})");
+    f.observe(980,106,speed,R"({"speedActual":21})");
+    assert(f.samples(rpm)==2 && f.active(980,rpm) && f.moving(980));
+    assert(f.trail.count==1 && f.samples(axes)==2 && !f.gearChanges);
+}
+
 static void acceleration() {
     Feeds f;
     const char *a=feedNames[3];
@@ -253,6 +292,7 @@ int main() {
     scalars();
     arbitration();
     baseline();
+    suspension();
     acceleration();
     contact();
 }

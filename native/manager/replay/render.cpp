@@ -9,8 +9,10 @@ static uint32_t pixels[Width*Height];
 static bool render(const View &view, LivePage page,const Session &stats) {
     if(!drawLive(pixels,view,page,Settings(),stats)) return false;
     Canvas canvas(pixels);
-    // Replace the in-car exit hint and make provenance explicit on every frame.
-    canvas.box(1040,427,240,53,surface);
+    // Match the synthetic gallery label and replace the entire live source strip.
+    canvas.box(0,454,205,26,surface);
+    canvas.text("SIMULATED",18,465,16,amber);
+    canvas.box(LiveTabsEnd,427,Width-LiveTabsEnd,53,surface);
     char stamp[48];
     snprintf(stamp,sizeof stamp,"REPLAY   %llu ms",(unsigned long long)view.s.time);
     canvas.text(stamp,1256,453,20,amber,Right);

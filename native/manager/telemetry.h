@@ -20,6 +20,9 @@ inline uint64_t visibleInstruments(LivePage page,bool overviewTyres) {
     const uint64_t inputs=sprint|BIT(PEDAL);
     const uint64_t temperatures=BIT(OIL)|BIT(COOLANT);
     switch(page) {
+    case DailyPage: return temperatures|BIT(INTAKE)|BIT(OUTSIDE);
+    case SportPage: return inputs;
+    case TrackPage: return temperatures|BIT(PRESSURE)|BIT(RPM)|BIT(INTAKE);
     case OverviewPage: return (inputs|BIT(PRESSURE)) & ~(overviewTyres?BIT(SPEED):0);
     case SprintPage: return sprint;
     case GripPage: return BIT(RPM)|BIT(SPEED)|BIT(PEDAL);

@@ -12,9 +12,17 @@ A property in [Manager 0.43’s car data catalogue](https://github.com/NBTFoundr
 
 ## Build 25 source selection
 
-At launch the app records any pre-existing sequences for all seven dashboard properties. Registration events at sequence zero or one are baselines. No initial reading appears until a later event, so a steady control can remain unavailable. A rollback invalidates a scalar until its sequence advances beyond the earlier high-water mark or the app restarts. Motion alone can rebase at registration, with a break in the trail.
+At launch the app records any pre-existing sequences for all seven dashboard properties. Registration events at sequence zero or one are baselines. No initial reading appears until a later event, so a steady control can remain unavailable. A rollback invalidates a scalar until its sequence advances beyond the earlier high-water mark or a new foreground baseline is established. Motion alone can rebase at registration, with a break in the trail.
 
-Each frame compares the last valid event observation and the engine request start. Both are local monotonic times. The bridge provides no physical acquisition time. Raw diagnostic readings remain on Signals and the event stream on Feeds. Invalid and Reset describe the state of the event feed. A fresh movement indication still vetoes Travel until its original expiry even if followed by malformed data.
+Each frame compares the last valid event observation and the engine request start. Both are local monotonic times. The bridge provides no physical acquisition time. Signals describes diagnostic freshness and failures. Sources compares the current engine reading with the last valid CDS event. The newer sample wins for RPM, accelerator and speed. An equally timed valid engine reading wins a tie. Expiry never revives an older sample. Invalid and Reset describe the state of the event feed. A fresh movement indication still vetoes Travel until its original expiry even if followed by malformed data.
+
+## Build 26 Sources and status strip
+
+Open **Actions → Diagnostics → Sources**. The selected column follows the same resolver as the dashboard. Ages are milliseconds. Road speed here uses km/h. **Held** shows a previous CDS value for comparison, **One axis** means the combined acceleration is unavailable, and **Raw only** means the brake code has no trusted switch interpretation. A zero versus a positive speed triggers a movement conflict indication.
+
+The bottom-right strip shows ETH for the Manager gateway, MOST for diagnostic and vehicle reports, and CDS for iDrive events. A green dot means recent usable data, an outline means idle or waiting, and an amber dash indicates a lapse or reset. One current feed cannot establish freshness of every reading. Hz counts valid engine diagnostic exchanges in the past second on the current route. It excludes wheel notifications and CDS events. The final field is the build identifier.
+
+On a foreground reset the app baselines all seven dashboard properties again. If a file is missing, the first successful read becomes its baseline. The app clears live axes, the trail and wheel validity, re-reads unit configuration, and discards queued MOST measurements before accepting new reports. Lifetime counters remain available in [Health](HEALTH.md).
 
 ## What other dashboards do
 
@@ -34,7 +42,7 @@ Build 13 requested [Manager’s host-managed notifications](https://github.com/N
 
 ## Brake contact and travel
 
-On NBTevo_T23235J, raw brake contact changed from 16 at rest to 0 after releasing the parking brake. A light press gave 3, followed by 19 and 23. Build 12 recognises 0 and 16 as released, and provisionally recognises 1, 3, 19 and 23 as applied. These may be flags. No particular bit is assumed to identify the parking brake. Other codes remain visible on Feeds but show as unavailable on dashboards. These observations do not establish a scale for pedal travel or pressure.
+On NBTevo_T23235J, raw brake contact changed from 16 at rest to 0 after releasing the parking brake. A light press gave 3, followed by 19 and 23. Build 12 recognises 0 and 16 as released, and provisionally recognises 1, 3, 19 and 23 as applied. These may be flags. No particular bit is assumed to identify the parking brake. Other codes remain visible on Sources but show as unavailable on dashboards. These observations do not establish a scale for pedal travel or pressure.
 
 The [SupraLink diagnostic table](https://github.com/kchan438/supralink/blob/948d32ef07e16903e1889323652a98a76102d06c/native/supralink/README.md#L142-L143) describes a separate measurement. The opt-in [parked test](SUPRAPRO.md#brake-travel-test) tries those two reads through Manager’s existing MOST route. Only a matching DSC identity permits the second read. The returned first signed word in an eight-byte record is scaled by 0.01 mm. The transport and compatibility need validation per vehicle.
 
@@ -44,7 +52,7 @@ Manager exposes `driving.clutchPedal.position` as a nested integer under the `dr
 
 ## Acceleration startup and gaps
 
-[Manager’s publisher](https://github.com/NBTFoundry/manager/blob/72193693a120409bcd68359314d6bdaf4d50f7f7/plugin/car_data.cpp#L100-L150) subscribes to changes and requests an initial value. Its per-property sequence starts over when a slot is discarded. The app reads the latest file, without a source timestamp. Previously a restart at sequence 1 after 870 left the display waiting for 871. Build 24 treats the lower sequence as a new baseline and accepts the next advance. It also checks for a file before rendering. If none was readable, a first observation above 1 can already include changes beyond the registration event. Repeated reads never refresh a sample.
+[Manager’s publisher](https://github.com/NBTFoundry/manager/blob/72193693a120409bcd68359314d6bdaf4d50f7f7/plugin/car_data.cpp#L100-L150) subscribes to changes and requests an initial value. Its per-property sequence starts over when a slot is discarded. The app reads the latest file, without a source timestamp. Previously a restart at sequence 1 after 870 left the display waiting for 871. Motion can restart at sequence zero or one. A return straight to the former high-water mark is ignored. An advancing low sequence can begin a new trail. It also checks for a file before rendering. If none was readable, a first observation above 1 can already include changes beyond the registration event. Repeated reads never refresh a sample.
 
 [AAIdrive](https://github.com/BimmerGestalt/AAIdrive/blob/cc81d8e44563fa3fcd60ffe7f8be32c6e5a63940/app/src/main/java/me/hufman/androidautoidrive/cds/CDSMetrics.kt) also uses the two acceleration fields and filters unavailable axes independently. The Manager catalogue above provides no verified second paired source. Speed alone cannot recover lateral acceleration. A quiet change feed and a stalled subscription can look identical. The hollow marker indicates the last position only. These offline cases do not establish the cause of a particular vehicle dropout.
 
