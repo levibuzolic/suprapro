@@ -18,33 +18,36 @@ static void scalars() {
     f.observe(1000,1,rpm,R"({"RPMSpeed":2790})");
     f.observe(1000,1,speed,R"({"speedActual":92})");
     f.observe(1100,1,speed,R"({"speedActual":127})");
-    f.observe(1200,0,rpm,nullptr);
+    f.observe(1200,1,rpm,nullptr);
     assert(f.samples(speed)==1 && f.latest(speed)==92 && f.latest(pedal)==32);
     assert(f.age(1200,rpm)==200 && f.age(500,rpm)==UINT_MAX);
     snapshot s={};
+    uint64_t at[CHANNELS]={};
     s.time=999;
-    f.apply(s);
+    f.apply(s,at);
     assert(!s.valid);
     s.time=1250;
-    f.apply(s);
+    f.apply(s,at);
     assert(s.valid==(BIT(PEDAL)|BIT(RPM)|BIT(SPEED)));
     assert(std::abs(s.value[SPEED]*1.609344-92)<1e-8);
     assert(s.value[PEDAL]==32 && s.value[RPM]==2790);
     s.time=1251;
+    at[PEDAL]=at[RPM]=1250;
     put(&s,PEDAL,44);
     put(&s,RPM,2000);
     put(&s,SPEED,20);
-    f.apply(s);
+    f.apply(s,at);
     assert(s.value[PEDAL]==44 && s.value[RPM]==2000 && s.value[SPEED]>50);
     assert(f.active(2250,speed) && !f.active(2251,speed));
     s.time=2251;
+    at[SPEED]=2100;
     put(&s,SPEED,30);
-    f.apply(s);
+    f.apply(s,at);
     assert(s.value[SPEED]==30);
     f.observe(2300,2,rpm,R"({"RPMSpeed":0})");
     f.observe(2300,2,speed,R"({"speedActual":0})");
     s.time=2300;
-    f.apply(s);
+    f.apply(s,at);
     assert(s.value[RPM]==0 && s.value[SPEED]==0);
     f.observe(2301,3,rpm,R"({"RPMSpeed":65535})");
     f.observe(2301,3,speed,R"({"speedActual":-1})");
@@ -58,6 +61,78 @@ static void scalars() {
     assert(f.samples(rpm)==2 && f.samples(speed)==2);
 }
 
+static void arbitration() {
+    Feeds f;
+    f.observe(1000,2,feedNames[0],R"({"acceleratorPedal":{"position":75}})");
+    f.observe(1000,2,feedNames[1],R"({"RPMSpeed":4100})");
+    f.observe(1000,2,feedNames[2],R"({"speedActual":18})");
+    uint64_t at[CHANNELS]={};
+    auto engine=[&](uint64_t now,uint64_t sent) {
+        snapshot s={};
+        s.time=now;
+        put(&s,PEDAL,10);
+        put(&s,RPM,1200);
+        put(&s,SPEED,0);
+        at[PEDAL]=at[RPM]=at[SPEED]=sent;
+        f.apply(s,at);
+        return s;
+    };
+    for(auto sent:{1000,1050}) {
+        auto s=engine(1100,sent);
+        assert(s.value[PEDAL]==10 && s.value[RPM]==1200 && s.value[SPEED]==0);
+    }
+    auto recent=engine(1100,950);
+    assert(recent.value[PEDAL]==75 && recent.value[RPM]==4100);
+    assert(std::abs(recent.value[SPEED]*1.609344-18)<1e-8);
+    auto expired=engine(1251,950);
+    assert(expired.valid==BIT(SPEED));
+    assert(!engine(2251,950).valid);
+    auto recovered=engine(2275,2260);
+    assert(recovered.valid==(BIT(SPEED)|BIT(RPM)|BIT(PEDAL)) && recovered.value[SPEED]==0);
+    // Each channel has its own age. No older event may replace a newer
+    // engine reading, even when that reading is no longer available.
+    auto mixed=engine(1200,1100);
+    mixed.valid&=~BIT(RPM);
+    at[PEDAL]=999;
+    f.apply(mixed,at);
+    assert(mixed.value[PEDAL]==75 && !(mixed.valid&BIT(RPM)) && mixed.value[SPEED]==0);
+    f.observe(2300,3,feedNames[2],R"({"speedActual":9})");
+    f.observe(2400,4,feedNames[2],R"({"speedActual":65535})");
+    assert(!(engine(2410,2260).valid&BIT(SPEED)));
+    assert(engine(2410,2350).valid&BIT(SPEED));
+    assert(f.moving(3550) && !f.moving(3551));
+}
+
+static void baseline() {
+    struct Reader {
+        bool read(const char *name,char *,size_t,uint64_t *out) {
+            *out=44;
+            return strcmp(name,feedNames[2])!=0;
+        }
+    } reader;
+    Feeds f;
+    f.prime(reader);
+    const char *speed=feedNames[2],*rpm=feedNames[1];
+    f.observe(1000,44,rpm,R"({"RPMSpeed":3500})");
+    f.observe(1000,1,speed,R"({"speedActual":92})");
+    assert(!f.samples(rpm) && !f.samples(speed));
+    assert(!strcmp(f.state(1000,rpm),"Waiting"));
+    f.observe(1100,45,rpm,R"({"RPMSpeed":500})");
+    f.observe(1100,2,speed,R"({"speedActual":0})");
+    assert(f.active(1100,rpm) && f.active(1100,speed));
+    f.observe(1120,1,rpm,R"({"RPMSpeed":3500})");
+    assert(!f.active(1120,rpm) && f.samples(rpm)==1);
+    assert(!strcmp(f.state(1120,rpm),"Reset"));
+    f.observe(1140,2,rpm,R"({"RPMSpeed":800})");
+    f.observe(1160,45,rpm,R"({"RPMSpeed":500})");
+    assert(!f.active(1160,rpm) && f.samples(rpm)==1);
+    f.observe(1180,46,rpm,R"({"RPMSpeed":800})");
+    assert(f.active(1180,rpm) && f.latest(rpm)==800);
+    assert(!strcmp(f.state(1180,rpm),"Fresh") && !strcmp(f.state(1431,rpm),"Held"));
+    f.observe(1440,47,rpm,nullptr);
+    assert(!strcmp(f.state(1440,rpm),"Invalid"));
+}
+
 static void acceleration() {
     Feeds f;
     const char *a=feedNames[3];
@@ -65,23 +140,26 @@ static void acceleration() {
     struct Reader {
         uint64_t seq;
         bool read(const char *name,char *,size_t,uint64_t *out) {
-            assert(!strcmp(name,feedNames[3]));
+            if(strcmp(name,feedNames[3])) return false;
             *out=seq;
             return seq!=0;
         }
     } reader={0};
     Feeds startup;
-    startup.primeMotion(reader);
+    startup.prime(reader);
     startup.observe(100,3,a,pair);
     assert(startup.active(100,a) && startup.samples(a)==1);
     reader.seq=870;
     Feeds restarted;
-    restarted.primeMotion(reader);
+    restarted.prime(reader);
     restarted.observe(100,870,a,pair);
     assert(!restarted.samples(a));
     restarted.observe(125,871,a,pair);
     restarted.observe(150,1,a,pair);
     assert(!restarted.active(150,a) && !restarted.trail.count);
+    restarted.observe(155,871,a,pair);
+    assert(!restarted.active(155,a) && restarted.samples(a)==1);
+    restarted.observe(160,1,a,pair);
     restarted.observe(175,2,a,pair);
     assert(restarted.samples(a)==2 && restarted.trail.count==1);
     f.observe(100,1,a,pair);
@@ -121,8 +199,9 @@ static void contact() {
     f.observe(3,3,b,R"({"brakeContact":47})");
     assert(f.brake(1003)==-1 && f.latest(b)==47 && f.brake(1004)==-1);
     snapshot s={};
+    uint64_t at[CHANNELS]={};
     s.time=3;
-    f.apply(s);
+    f.apply(s,at);
     assert(!(s.valid&BIT(BRAKE)));
     f.observe(4,4,b,R"({"brakeContact":16})");
     assert(f.brake(4)==0);
@@ -172,6 +251,8 @@ static void manual() {
 int main() {
     manual();
     scalars();
+    arbitration();
+    baseline();
     acceleration();
     contact();
 }

@@ -90,6 +90,27 @@ struct PageRefresh {
 
 struct Health {
     ManagerPath manager;
+    bool gatewayTrial=false;
+    unsigned groupSlow=0,groupRecovered=0,groupRerouted=0;
+    // Count resolved dashboard snapshots, never infer a new sensor sample
+    // from rendering the same observation on multiple frames.
+    struct Selection {
+        unsigned engine=0,events=0,missing=0;
+        uint64_t maxAge=0;
+    } selections[3];
+    void selected(const Feeds &feeds,const snapshot &s,const Diagnostics &info,uint64_t fromCds) {
+        const unsigned channels[]={PEDAL,RPM,SPEED};
+        for(unsigned i=0;i<3;++i) {
+            auto &row=selections[i];
+            const unsigned ch=channels[i];
+            if(!(s.valid&BIT(ch))) { ++row.missing; continue; }
+            const bool event=(fromCds&BIT(ch))!=0;
+            if(event) ++row.events;
+            else ++row.engine;
+            uint64_t age=event?feeds.age(s.time,feedNames[i]):s.time-info.at[ch];
+            if(age>row.maxAge) row.maxAge=age;
+        }
+    }
     BackgroundStats background;
     uint64_t start=0,pageSince=0,pageMs[LivePages]={},wheelMask=0;
     LivePage page=OverviewPage;
@@ -206,6 +227,9 @@ struct Health {
         metric("worker_started",worker); metric("car_data_open",cds);
         metric("signals.lost",trips); metric("signals.recovered",recovered);
         metric("lease.busy",busy); metric("lease.error",leaseErrors);
+        metric("group.gateway_trial",gatewayTrial);
+        metric("group.slow",groupSlow); metric("group.recovered",groupRecovered);
+        metric("group.rerouted",groupRerouted);
         metric("group.success",groups); metric("group.failed",misses);
         metric("group.fallback",fallback); metric("group.single",single);
         metric("afr.out_of_range",afrRange);
@@ -231,6 +255,16 @@ struct Health {
         const char *names[]={"feed.accelerator","feed.rpm","feed.speed","feed.acceleration",
                              "feed.brake","feed.clutch","feed.gear"};
         for(unsigned i=0;i<7;++i) metric(names[i],events[i]);
+        for(unsigned i=0;i<3;++i) {
+            const auto &r=selections[i];
+            auto field=[&](const char *suffix,uint64_t n) {
+                char key[64];
+                snprintf(key,sizeof key,"%s.%s",names[i],suffix);
+                metric(key,n);
+            };
+            field("engine_frames",r.engine); field("cds_frames",r.events);
+            field("missing_frames",r.missing); field("max_age_ms",r.maxAge);
+        }
         metric("clutch.distinct",levels); metric("gear.changes",gearChanges);
         metric("refresh.version",1);
         for(int i=0;i<LivePages;++i) {

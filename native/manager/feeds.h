@@ -22,18 +22,20 @@ class Feeds {
             if(!strcmp(name,feedNames[i])) return Id(i);
         return Count;
     }
+    enum State { Waiting, Valid, Invalid, Reset };
     struct Slot {
         uint64_t sequence=0,received=0;
         unsigned count=0;
         double value=0;
-        bool seen=false,valid=false;
+        bool seen=false;
+        State state=Waiting;
     };
     Slot slots[Count];
     bool clutchSeen[101]={};
     int codes[8]={};
     unsigned codeCount=0;
-    bool haveX=false,haveY=false,awaitingRegistration=false;
-    uint64_t motionTime=0;
+    bool haveX=false,haveY=false,primed=false;
+    uint64_t motionTime=0,motionPrevious=0;
     double x=0,y=0;
 
     // Same axes, signs and sentinel bounds as SupraLink cds_percent.h.
@@ -66,13 +68,16 @@ class Feeds {
         const int maximum=id==Revs?12000:id==Speed?400:100;
         return pedal_json::number(p,root,key,0,maximum,v) && v==int(v);
     }
-    bool fresh(uint64_t now,Id id) const {
+    bool recent(uint64_t now,Id id) const {
         if(id==Count) return false;
         const Slot &s=slots[id];
         // The SDK's shared speed subscription refreshes about once a second.
         // Other feeds are change events. A fixed file is not a heartbeat.
         static const unsigned maxAge[Count]={250,250,1250,gm::GapMs,1000,1000,1000};
-        return s.valid && now>=s.received && now-s.received<=maxAge[id];
+        return s.count && now>=s.received && now-s.received<=maxAge[id];
+    }
+    bool fresh(uint64_t now,Id id) const {
+        return recent(now,id) && slots[id].state==Valid;
     }
 public:
     sport::Trail trail;
@@ -83,7 +88,7 @@ public:
         const char *labels[]={nullptr,"Possible neutral","Possible reverse",nullptr,
             "Possible 1st","Possible 2nd","Possible 3rd","Possible 4th","Possible 5th","Possible 6th"};
         int raw=int(slots[Gear].value);
-        return slots[Gear].valid && raw>=0 && raw<10?labels[raw]:nullptr;
+        return slots[Gear].state==Valid && raw>=0 && raw<10?labels[raw]:nullptr;
     }
     void gearHistory(char *out,size_t size) const {
         if(!size) return;
@@ -98,12 +103,11 @@ public:
 
     // Sample the bridge before the first render. An existing file may belong
     // to a previous launch. Its sequence is a baseline, never a reading.
-    template<class Reader> void primeMotion(Reader &reader) {
+    template<class Reader> void prime(Reader &reader) {
         char json[201];
-        uint64_t sequence;
-        if(reader.read(feedNames[Motion],json,sizeof json,&sequence))
-            observe(0,sequence,feedNames[Motion],json);
-        else awaitingRegistration=true;
+        primed=true;
+        for(unsigned i=0;i<Count;++i)
+            slots[i].seen=reader.read(feedNames[i],json,sizeof json,&slots[i].sequence);
     }
     void observe(uint64_t now,uint64_t sequence,const char *name,const char *json) {
         Id id=index(name);
@@ -111,22 +115,38 @@ public:
         Slot &s=slots[id];
         if(s.seen && sequence==s.sequence) return;
         if(s.seen && sequence<s.sequence) {
-            if(id!=Motion) return;
-            // Manager recreated its slot. Break continuity and wait for an
-            // advancing sequence rather than waiting for the old high-water mark.
-            haveX=haveY=s.valid=false;
-            trail.clear();
-            s.sequence=sequence;
+            // The bridge provides no generation ID. Keep the scalar high-water
+            // mark until a newer event or relaunch: 45 -> 1 -> 45 is not fresh.
+            // Only motion can rebase on registration, with a break in the trail.
+            s.state=Reset;
+            if(id==Motion) {
+                haveX=haveY=false;
+                trail.clear();
+                if(sequence<=1) {
+                    if(!motionPrevious) motionPrevious=s.sequence;
+                    s.sequence=sequence;
+                }
+            }
             return;
+        }
+        if(id==Motion && motionPrevious) {
+            // A transient reset followed by the old high-water mark is a
+            // baseline too. An advancing low sequence confirms a new stream.
+            if(sequence==motionPrevious) {
+                s.sequence=sequence;
+                motionPrevious=0;
+                return;
+            }
+            motionPrevious=0;
         }
         const bool first=!s.seen;
         s.seen=true;
         s.sequence=sequence;
-        // The registration-time acceleration notification may be cached.
-        if(first && id==Motion && (!awaitingRegistration || sequence<=1)) return;
+        // The registration-time notification may be cached.
+        if(first && (primed?sequence<=1:id==Motion)) return;
         double value=0;
-        s.valid=decode(id,now,json,value);
-        if(!s.valid) return;
+        s.state=decode(id,now,json,value)?Valid:Invalid;
+        if(s.state!=Valid) return;
         if(id==Clutch) {
             int v=int(value);
             if(!clutchSeen[v]) { clutchSeen[v]=true; ++levels; }
@@ -146,11 +166,39 @@ public:
         if(s.count<UINT_MAX) ++s.count;
     }
 
-    void apply(snapshot &s) const {
-        if(fresh(s.time,Pedal)) put(&s,PEDAL,slots[Pedal].value);
-        if(fresh(s.time,Revs)) put(&s,RPM,slots[Revs].value);
-        // CDS reports km/h. The dashboard stores mph and converts on display.
-        if(fresh(s.time,Speed)) put(&s,SPEED,slots[Speed].value/1.609344);
+    // Apply to a new engine view each frame. Compare monotonic request start
+    // with first observation of the bridge event, not ECU acquisition times
+    // (unavailable). Prefer the engine on ties. Do not rewind the dashboard
+    // to an older sample when the winning source expires or becomes invalid.
+    uint64_t apply(snapshot &s,const uint64_t (&engineAt)[CHANNELS]) const {
+        uint64_t fromCds=0;
+        static const struct { Id feed; unsigned channel; } sources[]={
+            {Pedal,PEDAL},{Revs,RPM},{Speed,SPEED}
+        };
+        for(auto source:sources) {
+            Id id=source.feed;
+            unsigned ch=source.channel;
+            const Slot &slot=slots[id];
+            if(!slot.count || s.time<slot.received || slot.received<engineAt[ch]) continue;
+            if(slot.received==engineAt[ch] && (s.valid&BIT(ch))) continue;
+            if(fresh(s.time,id)) {
+                put(&s,ch,id==Speed?slot.value/1.609344:slot.value);
+                fromCds|=BIT(ch);
+            } else s.valid&=~BIT(ch);
+        }
+        return fromCds;
+    }
+    // A malformed or rolled-back event must not erase evidence of motion
+    // within the last valid speed sample's original lifetime.
+    bool moving(uint64_t now) const {
+        return recent(now,Speed) && slots[Speed].value>0;
+    }
+    const char *state(uint64_t now,const char *name) const {
+        Id id=index(name);
+        if(id==Count || slots[id].state==Waiting) return "Waiting";
+        if(slots[id].state==Reset) return "Reset";
+        if(slots[id].state==Invalid) return "Invalid";
+        return fresh(now,id)?"Fresh":"Held";
     }
     // Preserve the raw level for parked checks. It is not brake pressure.
     int brake(uint64_t now) const {

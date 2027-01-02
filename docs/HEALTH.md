@@ -63,7 +63,7 @@ Compare the selected routes with `most.tyre_no_destination`, `most.tyre_sent` an
 
 ## Engine transport
 
-Build 19 adds `diag.*` counters for Manager engine reads. `fallback_enabled` and `manager_only` identify the requested mode. `available` indicates SDK channel initialisation. `switched` records a handoff during fallback. Direct MOST remains the default.
+Build 19 adds `diag.*` counters for Manager engine reads. `fallback_enabled` and `manager_only` identify the requested mode. `available` indicates SDK channel initialisation. `switched` records a handoff during fallback. Manager is the default from build 20.
 
 Compare `requests`, `gateway`, `most`, `no_route` and `busy` with `valid_gateway` and `valid_most`. A route alone can accompany a timeout or negative reply. Valid counts require a decoded sample before display-age checks. Gateway covers HSFZ and DoIP. The app cannot force one transport. Direct MOST request counters exclude Manager engine reads. Wheel reports always use the Vehicle service.
 
@@ -76,3 +76,9 @@ Compare `requests`, `gateway`, `most`, `no_route` and `busy` with `valid_gateway
 ## Build 21 tyre report gaps
 
 `tyres.status_fresh` retains the 3.5-second threshold. `tyres.status_available` includes usable status through 30 seconds. The `tyres.status_gap_ms`, `tyres.units_gap_ms`, `tyres.pressure_gap_ms` and `tyres.temperature_gap_ms` metrics measure the longest interval between successive reports of each kind, including unusable reports. A zero can mean fewer than two reports. Gaps exclude the time before the first and after the last report. Wheel sensors can update less frequently than the messages carrying their values.
+
+## Build 25 source selection and groups
+
+For `feed.accelerator`, `feed.rpm` and `feed.speed`, the suffixes `.engine_frames`, `.cds_frames` and `.missing_frames` count selections when building the dashboard snapshot, including snapshots made on service pages. These counts describe availability at draw time. The bare feed counter still counts observed valid events. Rendering one event repeatedly does not create samples. `.max_age_ms` is the oldest selected age from engine request start or first local event observation. No pedal values, road speeds or raw packets are stored.
+
+`group.gateway_trial` records opt-in. Compare `group.success` and `group.failed` with `diag.requests` and per-field refresh. A successful group is one transaction with three fields. `group.slow` counts transitions to singles on cost, `group.recovered` counts successful direct MOST returns after cooldown and `group.rerouted` counts discarded trial groups labelled MOST. `group.fallback` records the latest fallback state. A zero success count can mean the gateway never qualified.

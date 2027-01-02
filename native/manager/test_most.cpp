@@ -552,7 +552,36 @@ static void afrRecovery(MostReader &reader) {
     }),Issue::Timeout,good);
 }
 
+static void timingRecovery() {
+    GroupTiming timing;
+    auto prime=[&](unsigned cost) {
+        timing.single(BOOST,cost,true);
+        timing.single(RPM,cost,true);
+        timing.single(PRESSURE,cost,true);
+    };
+    prime(50);
+    assert(timing.ready(0));
+    timing.group(100,170,true);
+    timing.group(300,170,true);
+    assert(!timing.fallback());
+    timing.group(500,170,true);
+    assert(timing.fallback() && !timing.ready(15500));
+    prime(170);
+    // Even when the last exact singles were slow, newer controls win.
+    for(unsigned cost:{50,50,170,50,170}) timing.single(OIL,cost,true);
+    assert(!timing.ready(15499) && timing.ready(15500));
+    timing.group(15700,220,true);
+    prime(50);
+    assert(!timing.ready(45699) && timing.ready(45700));
+    timing.group(45750,50,true);
+    assert(!timing.fallback() && timing.ready(45800));
+    timing.group(45850,50,false);
+    prime(50);
+    assert(timing.fallback() && !timing.ready(1000000));
+}
+
 int main() {
+    timingRecovery();
     alarm(15);
     unsetenv("NBT_MOST_FD");
     MostReader missing;

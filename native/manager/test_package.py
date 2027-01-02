@@ -94,7 +94,17 @@ class PackageTest(unittest.TestCase):
         adaptive = faster.replace(b"build-20", b"build-24").replace(b"sequence=20", b"sequence=24")
         with self.assertRaises(ValueError):
             manifest_fields(adaptive, "live", 24)
-        manifest_fields(adaptive.replace(b"|30|20,25", b"|15|15,20,25"), "live", 24)
+        current = adaptive.replace(b"|30|20,25", b"|15|15,20,25")
+        manifest_fields(current, "live", 24)
+        trial = current.replace(b"build-24", b"build-25").replace(b"sequence=24", b"sequence=25")
+        with self.assertRaises(ValueError):
+            manifest_fields(trial, "live", 25)
+        trial = trial.replace(b"auto,single", b"auto,single,trial")
+        manifest_fields(trial, "live", 25)
+        with self.assertRaises(ValueError):
+            manifest_fields(trial.replace(b"|auto|auto,", b"|trial|auto,"), "live", 25)
+        with self.assertRaises(ValueError):
+            manifest_fields(current.replace(b"auto,single", b"auto,single,trial"), "live", 24)
         for bad in (b"", b",vehicle.*", b",vehicle.units,vehicle.units"):
             with self.assertRaises(ValueError):
                 manifest_fields(faster.replace(b",vehicle.units", bad), "live", 20)

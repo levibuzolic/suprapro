@@ -34,7 +34,7 @@ struct LiveOptions {
     EngineConnection transport=DefaultEngineConnection;
     sport::Settings units;
     LivePage first=OverviewPage;
-    bool overviewTyres=false,advanced=false,grouped=false,reports=true;
+    bool overviewTyres=false,advanced=false,grouped=false,gatewayTrial=false,reports=true;
 
     static bool selected(const char *key,const char *value) {
         const char *setting=std::getenv(key);
@@ -49,7 +49,8 @@ struct LiveOptions {
         o.advanced=selected("NBT_SETTING_DIAGNOSTICS","extended");
         if(selected("NBT_SETTING_TRANSPORT","fallback")) o.transport=EngineConnection::Fallback;
         if(selected("NBT_SETTING_TRANSPORT","most")) o.transport=EngineConnection::Most;
-        o.grouped=o.transport!=EngineConnection::Manager && !selected("NBT_SETTING_REQUESTS","single");
+        o.gatewayTrial=o.transport==EngineConnection::Manager && selected("NBT_SETTING_REQUESTS","trial");
+        o.grouped=o.gatewayTrial || (o.transport!=EngineConnection::Manager && !selected("NBT_SETTING_REQUESTS","single"));
         if(selected("NBT_SETTING_FIRST","cooling")) o.first=CoolingPage;
         if(selected("NBT_SETTING_FIRST","fuel")) o.first=FuelPage;
         if(selected("NBT_SETTING_TEMPERATURE","fahrenheit")) o.units.temperature=sport::Fahrenheit;

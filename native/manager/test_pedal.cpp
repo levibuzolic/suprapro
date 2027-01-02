@@ -10,11 +10,13 @@ static const char *const pedal=feedNames[0];
 static void fallback(const Feeds &feed,uint64_t now) {
     snapshot s={};
     s.time=now;
+    uint64_t at[CHANNELS]={};
     put(&s,RPM,1240);
-    feed.apply(s);
+    feed.apply(s,at);
     assert(!feed.active(now,pedal) && s.valid==BIT(RPM));
+    at[PEDAL]=now;
     put(&s,PEDAL,22);
-    feed.apply(s);
+    feed.apply(s,at);
     assert(s.valid==(BIT(RPM)|BIT(PEDAL)));
     assert(s.value[PEDAL]==22 && s.value[RPM]==1240);
 }
@@ -22,8 +24,9 @@ static void fallback(const Feeds &feed,uint64_t now) {
 static void sample(const Feeds &feed,uint64_t now,double percent) {
     snapshot s={};
     s.time=now;
+    uint64_t at[CHANNELS]={};
     put(&s,RPM,1240);
-    feed.apply(s);
+    feed.apply(s,at);
     assert(feed.active(now,pedal) && s.valid==(BIT(RPM)|BIT(PEDAL)));
     assert(s.value[PEDAL]==percent && s.value[RPM]==1240);
 }
@@ -41,8 +44,9 @@ int main() {
     fallback(feed,1251);
     feed.observe(1300,3,pedal,full);
     feed.observe(1400,2,pedal,zero);
-    sample(feed,1550,100);
-    fallback(feed,1551);
+    fallback(feed,1400);
+    feed.observe(1410,3,pedal,full);
+    fallback(feed,1550);
     feed.observe(1600,4,pedal,R"({"position":94,"acceleratorPedal":{"ecoPosition":99,"position":32.5}})");
     sample(feed,1600,32.5);
     feed.observe(1700,5,pedal,R"( {"acceleratorPedal": { "position": 5e1 }} )");

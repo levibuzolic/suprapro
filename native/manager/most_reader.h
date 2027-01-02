@@ -1,5 +1,6 @@
 #pragma once
 #include "auxiliary.h"
+#include "engine_group.h"
 #include "tyres.h"
 #include "nbt/app/clock.hpp"
 #include "nbt/most_wire.h"
@@ -19,15 +20,10 @@ namespace suprapro {
 // lease during each read. No caller-supplied service, address or payload.
 class MostReader {
 public:
-    struct Batch {
-        bool grouped=false,fallback=false;
-        Reading rpm,pressure;
-    };
+    using Batch=EngineBatch;
 
 private:
-    unsigned singleCost[3]={},slowBatches=0;
-    bool singlesOnly=false;
-
+    GroupTiming timing;
     int fd=-1;
     uint32_t sequence=0;
     // Aggregate transport counters only. Never retain payloads, addresses,
@@ -246,23 +242,7 @@ private:
         }
         if(reply[0]!=0x62 || reply[1]!=uint8_t(r.id>>8) || reply[2]!=uint8_t(r.id)) return false;
         if(batch) {
-            // Beta.9 collector's Overview group. Validate the *whole* response
-            // before publishing any member, including ordered DID echoes.
-            const scalar &rpm=*instrument(RPM),&pressure=*instrument(PRESSURE);
-            if(size!=13) {
-                value={Diag::kOk,0,false,Issue::BadLength};
-                return true;
-            }
-            if(reply[5]!=uint8_t(rpm.id>>8) || reply[6]!=uint8_t(rpm.id) ||
-               reply[9]!=uint8_t(pressure.id>>8) || reply[10]!=uint8_t(pressure.id)) {
-                value={Diag::kOk,0,false,Issue::NoMatch};
-                return true;
-            }
-            value=decodeScalar(r,reply+3,2);
-            batch->rpm=decodeScalar(rpm,reply+7,2);
-            batch->pressure=decodeScalar(pressure,reply+11,2);
-            if(!batch->rpm.valid || !batch->pressure.valid)
-                value={Diag::kOk,0,false,Issue::OutOfRange};
+            value=batch->decode(reply,size);
             return true;
         }
         // A late triplet can arrive during the first single BOOST fallback.
@@ -345,32 +325,20 @@ public:
     }
 
     // At most one request per lease. Prime from valid individual reads first.
-    // Only replace an existing BOOST turn. Singles remain the fallback for
-    // this launch, without a hidden immediate retry or extra gateway traffic.
+    // Only replace an existing BOOST turn. Never send a follow-up in this call.
     Reading readBatch(const scalar &r,Batch &batch) {
         batch=Batch{};
-        batch.fallback=singlesOnly;
         if(instrument(r.channel)!=&r) return error(Diag::kMalformed);
-        if(singlesOnly || (r.channel!=BOOST && r.channel!=RPM && r.channel!=PRESSURE))
-            return read(r);
-        batch.grouped=r.channel==BOOST && singleCost[0] && singleCost[1] && singleCost[2];
         const uint64_t start=nbt::app::monotonic_ms();
+        batch.grouped=r.channel==BOOST && timing.ready(start);
         Reading result=request(r,batch.grouped?&batch:nullptr);
         const uint64_t finish=nbt::app::monotonic_ms();
         const unsigned cost=unsigned(finish-start)+replyPause(start,finish);
-        if(!batch.grouped) {
-            singleCost[r.channel==BOOST?0:r.channel==RPM?1:2]=result.valid?cost:0;
-        } else if(!result.valid) {
-            batch.rpm=batch.pressure=Reading{};
-            singlesOnly=true;
-        } else {
-            // Account for the mandatory pause between transactions. Revert
-            // if the triplet repeatedly costs almost as much as three singles.
-            unsigned separate=singleCost[0]+singleCost[1]+singleCost[2];
-            slowBatches=cost*10>=separate*9 ? slowBatches+1:0;
-            if(slowBatches>=3) singlesOnly=true;
-        }
-        batch.fallback=singlesOnly;
+        if(batch.grouped) {
+            if(!result.valid) batch.rpm=batch.pressure=Reading{};
+            timing.group(finish,cost,result.valid);
+        } else timing.single(r.channel,cost,result.valid);
+        batch.fallback=timing.fallback();
         return result;
     }
 

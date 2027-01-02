@@ -1,8 +1,15 @@
-# Build 24 parked checks
+# Build 25 parked checks
 
 Keep the parking brake applied, close other diagnostic dashboards and start with the engine off. No driving or gear changes are required. Stop on any battery warning. If iDrive is already awake with ignition off, optionally note the initial Signals count. Do the main checks with ignition on.
 
 Use **Overview** as the opening page, **Auto** for Engine requests and **Standard** for Diagnostics. If Manager consumes the first turn, follow the highlighted name. With **Health reports → Local**, no photos are needed for telemetry. Note any visual or controller problems separately. Keep any vehicle identifiers out of shared images.
+
+## Feed comparison
+
+1. Keep **Manager → Auto** as the baseline. Repeat the same cold launch and warm return with fixed page dwell. Check first usable boost, RPM, speed, accelerator and oil pressure on Overview. Record gaps separately from initially absent events. Feeds should not claim fresh values from unchanged startup files.
+2. Only on an approved setup with the same permissions and a verified baseline, compare **Manager → Trial** separately. Check actual route, successful groups, rejects, age, longest gaps and fallback. Stop on contention or an unexpected route. Restore Auto after comparison. Do not run multiple dashboards together.
+3. Check direct MOST separately where supported. Inspect cost and recovery counters if replies slow naturally. Use synthetic tests for induced delays, contradictory speed, malformed responses and rejection. Keep Travel off for feed comparisons.
+4. Check return from another app in both directions. Verify no dashboard keeps a competing diagnostic session. No new permission should appear.
 
 ## Motion and boost
 

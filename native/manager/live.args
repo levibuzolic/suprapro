@@ -39,7 +39,7 @@ tyres|Tyre pressure|psi|psi,bar,kpa
 --setting
 overview|Overview panel|speed|speed,tyres
 --setting
-requests|Engine requests|auto|auto,single
+requests|Engine requests|auto|auto,single,trial
 --setting
 diagnostics|Diagnostics|standard|standard,extended
 --setting

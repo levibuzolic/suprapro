@@ -40,6 +40,10 @@ assert blocked["diag.manager_only"] and not blocked["most.engine_requests"]
 assert blocked["tyres.requested"] == blocked["tyres.failed"] == 2
 assert blocked["tyres.cds_units"] == 1 and blocked["tyres.wheels_seen"] == 8
 assert blocked["feed.accelerator"] == 2
+assert blocked["feed.accelerator.cds_frames"] == 2
+assert blocked["feed.accelerator.engine_frames"] == blocked["feed.accelerator.missing_frames"] == 0
+assert blocked["feed.rpm.missing_frames"] == blocked["feed.speed.missing_frames"] == 2
+assert not blocked["group.gateway_trial"]
 (Path(sys.argv[1]) / "suprapro-independent.tsv").unlink()
 
 latest, singles = load("health")

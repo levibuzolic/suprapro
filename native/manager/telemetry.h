@@ -2,6 +2,7 @@
 #include "nbt/app/diag.hpp"
 #include "dashboard.h"
 #include "boost_history.h"
+#include "live_options.h"
 
 namespace suprapro {
 using nbt::app::Diag;
@@ -11,6 +12,27 @@ using sport::BoostHistory;
 // Select only the scalars displayed on the DME overview.
 static const unsigned instruments[]={BOOST,RPM,OIL,PRESSURE,COOLANT,TRANS,INTAKE,AFR,SPEED,PEDAL,OUTSIDE};
 enum { InstrumentCount=sizeof instruments/sizeof instruments[0], RequestGap=50 };
+
+// Core channels to bring up first. Overview favours its main gauges.
+// Detail reads, CDS events and wheel reports keep their own schedules.
+inline uint64_t visibleInstruments(LivePage page,bool overviewTyres) {
+    const uint64_t sprint=BIT(BOOST)|BIT(RPM)|BIT(SPEED);
+    const uint64_t inputs=sprint|BIT(PEDAL);
+    const uint64_t temperatures=BIT(OIL)|BIT(COOLANT);
+    switch(page) {
+    case OverviewPage: return (inputs|BIT(PRESSURE)) & ~(overviewTyres?BIT(SPEED):0);
+    case SprintPage: return sprint;
+    case GripPage: return BIT(RPM)|BIT(SPEED)|BIT(PEDAL);
+    case ApexPage: return inputs|temperatures|BIT(TRANS)|BIT(INTAKE)|BIT(PRESSURE);
+    case OrbitPage: case ShiftPage: return inputs|temperatures;
+    case TracePage: return inputs;
+    case VectorPage: case TravelPage: return BIT(SPEED);
+    case CoolingPage: return temperatures|BIT(RPM)|BIT(TRANS)|BIT(PRESSURE);
+    case FuelPage: return BIT(BOOST)|BIT(RPM)|BIT(INTAKE)|BIT(OUTSIDE)|BIT(AFR);
+    case DrivePage: return temperatures|BIT(BOOST)|BIT(RPM)|BIT(TRANS)|BIT(INTAKE);
+    default: return 0; // All core channels or no engine readings.
+    }
+}
 
 // Conservative cadence for MOST and unconfirmed gateways, at most 20 starts/s.
 // The frame clock, per-channel minimums and error backoffs are independent.
@@ -124,12 +146,36 @@ struct Schedule {
         return wait;
     }
 
-    const scalar *next(uint64_t now,bool fast=false) {
+    // Only reorder the first attempt for each identifier. Never reset seen
+    // on a page change, skip a backoff or spend another turn on a failed read.
+    unsigned firstTurn(uint64_t now,uint64_t visible) const {
+        if(!(visible&~seen) && (seen&BIT(SPEED))) return cursor;
+        // On thermal pages, intervening detail reads can let an early RPM
+        // expire before the temperatures arrive. Sample longer-lived values
+        // first. Keep the driving gauges in their usual order.
+        const bool thermal=!(visible&BIT(SPEED)) && (visible&(BIT(OIL)|BIT(INTAKE)));
+        unsigned preferred=InstrumentCount,attempted=0,speed=InstrumentCount;
+        for(unsigned i=0;i<InstrumentCount;++i) {
+            unsigned ch=instruments[i];
+            if(seen&BIT(ch)) { ++attempted; continue; }
+            if(now<due[ch]) continue;
+            if(ch==SPEED) speed=i;
+            if(!(visible&BIT(ch))) continue;
+            if(preferred==InstrumentCount ||
+               (thermal && lifetime(ch)>lifetime(instruments[preferred]))) preferred=i;
+        }
+        // Even across page changes, reserve speed's original turn at latest.
+        if(speed<InstrumentCount && attempted>=speed) return speed;
+        return preferred<InstrumentCount?preferred:cursor;
+    }
+
+    const scalar *next(uint64_t now,bool fast=false,uint64_t visible=0) {
+        const unsigned start=firstTurn(now,visible);
         const scalar *best=nullptr;
         unsigned winner=0;
         double score=0;
         for(unsigned i=0;i<InstrumentCount;i++) {
-            unsigned index=(cursor+i)%InstrumentCount;
+            unsigned index=(start+i)%InstrumentCount;
             unsigned ch=instruments[index];
             if(now<due[ch]) continue;
             const scalar *r=instrument(ch);

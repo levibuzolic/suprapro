@@ -1,5 +1,6 @@
 #pragma once
 #include "auxiliary.h"
+#include "engine_group.h"
 #include "live_options.h"
 
 namespace suprapro {
@@ -27,6 +28,50 @@ inline Reading readInstrument(Diag &diag,const scalar &r,unsigned extraTimeout=5
     result.payloadBytes=int(n-3);
     return result;
 }
+
+// Opt-in experiment on a confirmed fast Manager gateway. The host retains
+// route ownership. Never retry a failed or rerouted group in this launch.
+class GatewayTrial {
+    unsigned primed=0,slow=0;
+    bool disabled=false;
+public:
+    bool eligible(unsigned ch,bool fast) const {
+        return ch==BOOST && fast && !disabled && primed==7;
+    }
+    void observe(unsigned ch,Diag::Via via,bool valid,bool grouped,uint64_t elapsed) {
+        const bool quick=via==Diag::kViaGateway && elapsed<=30;
+        if(grouped) {
+            if(!valid || via!=Diag::kViaGateway) disabled=true;
+            // A single scheduling spike should only drop fast pacing and
+            // require fresh singles. Stop after three costly group attempts.
+            else if(quick) slow=0;
+            else if(++slow>=3) disabled=true;
+        }
+        if(!quick) primed=0;
+        else if(!grouped) {
+            const unsigned bit=ch==BOOST?1:ch==RPM?2:ch==PRESSURE?4:0;
+            if(valid) primed|=bit;
+            else primed&=~bit;
+        }
+    }
+    bool fallback() const { return disabled; }
+    static Reading request(Diag &diag,EngineBatch &batch) {
+        batch=EngineBatch{};
+        batch.grouped=true;
+        const uint8_t uds[]={0x22,0x42,0x05,0x48,0x07,0x44,0x36};
+        uint8_t reply[14]={}; // one guard byte for SDK truncation
+        size_t n=0;
+        auto status=diag.request(0x12,uds,sizeof uds,reply,sizeof reply,&n,500);
+        if(status!=Diag::kOk) return {status};
+        if(diag.last_via()!=Diag::kViaGateway) return {status,0,false,Issue::NoMatch};
+        if(n==3 && reply[0]==0x7f && reply[1]==0x22) {
+            Reading rejected={status,0,false,Issue::Rejected};
+            rejected.negativeCode=reply[2];
+            return rejected;
+        }
+        return batch.decode(reply,n);
+    }
+};
 
 // One-way handoff for this launch. Manager may itself use MOST. Its lease
 // can persist between requests, so never issue direct diagnostics afterwards.

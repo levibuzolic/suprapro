@@ -4,11 +4,17 @@ A property in [Manager 0.43’s car data catalogue](https://github.com/NBTFoundr
 
 | Reading | Candidate source | What to check |
 | --- | --- | --- |
-| RPM and speed | `engine.RPMSpeed` and `driving.speedActual` | Compare fresh events with the corresponding engine readings before switching display units. Fall back to fresh diagnostics when events expire. |
+| RPM and speed | `engine.RPMSpeed` and `driving.speedActual` | Compare fresh events with the corresponding engine readings before switching display units. Use newer fresh diagnostics when available. |
 | Accelerator | `driving.acceleratorPedal` → `acceleratorPedal.position` | Display percentage. A held pedal can produce no changes. Rereading the same sequence does not establish freshness. |
 | Brake | `driving.brakeContact` | Compare released, lightly pressed and firmly pressed while parked. Keep a contact indicator until the range and resolution are established. |
 | G-meter | `driving.acceleration` → `lateral`, `longitudinal` | Check each axis independently, reject the unavailable value 65535 and break the trail across gaps. Verify direction separately from magnitude. |
 | Tyres | Factory Vehicle service on MOST | `sensors.tirePressureWarning` gives a warning status only. Each wheel needs actual pressure and temperature data. |
+
+## Build 25 source selection
+
+At launch the app records any pre-existing sequences for all seven dashboard properties. Registration events at sequence zero or one are baselines. No initial reading appears until a later event, so a steady control can remain unavailable. A rollback invalidates a scalar until its sequence advances beyond the earlier high-water mark or the app restarts. Motion alone can rebase at registration, with a break in the trail.
+
+Each frame compares the last valid event observation and the engine request start. Both are local monotonic times. The bridge provides no physical acquisition time. Raw diagnostic readings remain on Signals and the event stream on Feeds. Invalid and Reset describe the state of the event feed. A fresh movement indication still vetoes Travel until its original expiry even if followed by malformed data.
 
 ## What other dashboards do
 

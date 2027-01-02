@@ -38,7 +38,8 @@ inline void drawFeeds(Canvas &out,const Feeds &feeds,uint64_t now) {
         unsigned age=feeds.age(now,name);
         snprintf(buf,sizeof buf,age>99999?"99999+":"%u",age);
         out.text(count?buf:"–",1030,y,21,muted,Right,true);
-        out.text(active?"Fresh":i==3 && (lateral || longitudinal)?"One axis":count?"Held":"Waiting",1234,y,20,active?green:muted,Right);
+        const bool partial=i==3 && lateral!=longitudinal;
+        out.text(partial?"One axis":feeds.state(now,name),1234,y,20,active?green:muted,Right);
     }
     out.box(46,355,1188,1,divider);
     out.text("Steady inputs may pause. Brake shows the raw contact value.",46,382,18,muted);

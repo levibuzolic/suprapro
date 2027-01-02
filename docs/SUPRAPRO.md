@@ -46,7 +46,7 @@ Keep the RSA-3072 private key outside the checkout at `~/.local/share/SupraPro/s
 # For an existing key, skip generation and run only the desired package command.
 # Examples for a new installation. Increase the sequence for each update.
 ./tools/package-manager.sh 17
-./tools/package-manager.sh --live 24
+./tools/package-manager.sh --live 25
 ```
 
 The command rebuilds, checks the gallery, runs the [0.43.0 packager](https://github.com/NBTFoundry/manager/blob/v0.43.0/tools/package.py), and verifies the signature, manifest, digests, exact executable and presentation assets. It prints the package SHA-256 and the first 16 hex digits of the public key fingerprint. Only `SupraPro.pem` (public) and `SupraPro-demo-<sequence>.nbt` belong in `build/manager/transfer-<sequence>/`. A rebuild can produce a new digest because each package has a fresh package ID.
@@ -55,12 +55,12 @@ The command rebuilds, checks the gallery, runs the [0.43.0 packager](https://git
 
 ```sh
 ./tools/package-manager.sh --check 17
-./tools/package-manager.sh --check --live 24
+./tools/package-manager.sh --check --live 25
 ```
 
 Both checks run the host tests, compare the gallery and build the ARM payload. The pinned packager assembles the assets and manifest in a temporary directory. The check examines the signature request and stops before signing. No developer key is needed and no transfer folder is created. Use `python3 -B native/manager/test_package.py` for just the identity, permission and inventory tests.
 
-Both apps use one SupraPro icon. `./tools/package-manager.sh --live 24` signs SupraPro version `build-24` with the local developer key and verifies the signed package. It writes `build/manager/transfer-live-24/SupraPro-24.nbt` and the public PEM. Check the exact app name, signer and permissions before any transfer. Packaging has no vehicle access.
+Both apps use one SupraPro icon. `./tools/package-manager.sh --live 25` signs SupraPro version `build-25` with the local developer key and verifies the signed package. It writes `build/manager/transfer-live-25/SupraPro-25.nbt` and the public PEM. Check the exact app name, signer and permissions before any transfer. Packaging has no vehicle access.
 
 ## Parked tests
 
@@ -76,7 +76,7 @@ This builds **SupraPro** at `build/manager/suprapro-live`, an unsigned ARM QNX e
 
 The [descriptor](../native/manager/live.args) retains the app ID `suprapro-live`. The first build used Manager’s diagnostics bridge with `12:read`. Since build 2, the [Manager MOST bridge](https://github.com/NBTFoundry/manager/blob/v0.43.0/docs/most-bridge.md) permits `rx:06.F0.050,tx:06.F0.050,ctl:06.F0`. Manager enforces the function boundary and its review includes command transmission. SupraPro limits requests to read-only engine data and the opt-in parked DSC test.
 
-Build 10 expands the read-only [car-data bridge](https://github.com/NBTFoundry/manager/blob/v0.43.0/docs/app-bridge.md#6-car-data-capability-car-data-bridge-16) from the accelerator in build 9 to [five iDrive feeds](telemetry-sources.md). Dashboards prefer accelerator and RPM events for 250 ms and road speed for 1,250 ms, then use fresh engine samples if available. Brake contact expires after one second and only indicates on or off. Build 13 also listens for four factory tyre reports through MOST. No additional engine requests are made.
+Build 10 expands the read-only [car-data bridge](https://github.com/NBTFoundry/manager/blob/v0.43.0/docs/app-bridge.md#6-car-data-capability-car-data-bridge-16) from the accelerator in build 9 to [five iDrive feeds](telemetry-sources.md). Accelerator and RPM events expire after 250 ms and road speed after 1,250 ms. Build 25 compares event age with engine data. Brake contact expires after one second and only indicates on or off. Build 13 also listens for four factory tyre reports through MOST. No additional engine requests are made.
 
 Feeds counts valid events seen by the display, so events between frames can be missed. Age starts when the app observes a new sequence. Feeds retains the last values for comparison. The [acceleration baseline](telemetry-sources.md#acceleration-startup-and-gaps) excludes cached data. The five-second G trail requires two valid axes and clears on gaps over 250 ms. Trace retains eight seconds of observations, including gaps. Changing pages keeps both histories running. Signals and Session describe diagnostic reads. The separate car-data events are counted on Feeds.
 
@@ -91,6 +91,19 @@ Since build 3, the reader accepts outer routing and padding variations while che
 Run the [parked checklist](parked-test.md) with ignition on. A temporary MOST communication loss invalidates wheel data but retains the registered source for the next link-up. A detach forgets the source. Check the Tyres header and all four rows before and after any natural interruption. Do not force a restart.
 
 A busy gateway yields for 300 ms and preserves samples only until their normal expiry. Timeouts back off the affected identifier for five seconds without an extra two-second global pause. Channel errors allow two retries at least two seconds apart. Access refusal or cancellation still stops the engine worker immediately. If the Manager descriptor remains closed, exit and relaunch the app.
+
+### Build 25 feed reliability
+
+The default stays **Manager → Auto** with individual requests. No new permissions, identifiers, workers or background probes. Package validation preserves earlier descriptors and requires the additional **Trial** option from sequence 25.
+
+- [x] Bring up key gauges first during the initial scan. Page changes cannot reset the scan, bypass backoff or postpone the original speed turn. Once seen, each instrument follows the regular scheduler.
+- [x] Compare first observed iDrive event time with engine request start for pedal, speed and RPM. Ties favour a usable engine sample. Do not promote an older reading when a newer one expires. See [source rules](telemetry-sources.md).
+- [x] Require two fresh, distinct zero-speed replies for Travel. A recent positive iDrive speed blocks or stops it. This check cannot establish that the car is parked.
+- [x] On direct MOST Auto, keep a hard stop for a failed group. Three consecutive costly valid groups instead start a 15 s cooldown. Relearn all three single costs on normal turns. Compare against three times the median cost of five other valid core singles when available. Double the delay after an expensive retry up to 120 s. A good group restores the initial delay. No immediate retry.
+- [x] **Manager → Trial** allows only the existing boost, RPM and oil-pressure group on an ordinary boost turn. First require fast gateway pacing and successful quick singles for all three. Manager retains ownership and chooses the actual route. Validate the entire 13-byte reply and route before publishing. Discard a group that comes back via MOST. Failures disable grouping for the launch. A slow reply over 30 ms drops fast pacing and requires new single evidence. Three consecutive slow groups end the trial. The 500 ms group limit leaves ordinary single timeouts unchanged.
+- [ ] Verify actual timings and coexistence on a bench and then in an authorised [parked comparison](parked-test.md). Keep Trial off outside that comparison. Check [local source and timing counters](HEALTH.md) before choosing a default.
+
+With synthetic 100 ms Manager replies and 50 ms display frames, the first frame with the five priority Overview readings together improved from 1,550 to 600 ms. On Sprint the three key readings improved from 1,550 to 350 ms. Cooling and Fuel also brought their priority core readings up earlier, but in a 110 s warm window all eleven core values were fresh together on 1,339 versus 1,375 frames on Cooling and 63 versus 69 on Fuel. Check per-field gaps separately. This host model cannot predict in-car performance.
 
 ### Build 24 display and acceleration checks
 
@@ -130,7 +143,7 @@ The additional read-only `vehicle.units` permission supplies iDrive configuratio
 
 In build 19 **Engine connection** defaulted to direct MOST. Fallback hands engine reads to Manager if the direct channel is lost or after five unsuccessful core single requests with timeouts or routing failures. An engine rejection proves a reply arrived. The app never holds its direct diagnostic lease during a [Manager diagnostics request](https://github.com/NBTFoundry/manager/blob/v0.43.0/docs/diag-bridge.md). Manager owns that lease and chooses Ethernet or MOST. The switch lasts until exit. Select Manager to exercise this path immediately during the [parked comparison](parked-test.md).
 
-The new signed grant is `12:read`. SupraPro sends only service `22` for existing engine identifiers through this channel. Manager mode uses singles and disables the DSC travel test. Tyres continue through the independent Vehicle MOST route. No Ethernet wheel reads, ignition commands or keep-awake requests are added. The grant is required at install time even when direct MOST is selected.
+The new signed grant is `12:read`. SupraPro sends only service `22` for existing engine identifiers through this channel. In build 19, Manager mode uses singles and disables the DSC travel test. Tyres continue through the independent Vehicle MOST route. No Ethernet wheel reads, ignition commands or keep-awake requests are added. The grant is required at install time even when direct MOST is selected.
 
 ### Build 18 tyre discovery
 
@@ -141,7 +154,7 @@ The [combined checklist](parked-test.md) adds an accessory-mode comparison. Perm
 Use the [combined checklist](parked-test.md). The [latest gallery](gallery/manager/README.md#live-overview-fixtures) uses synthetic data. The extra identifiers and grouped reads still need vehicle verification.
 
 - **Drive** records peaks from fresh dashboard observations since launch. The 72 sectors in Vector preserve maximum combined G by direction. These depend on the two iDrive axes. Pressing Session resets request statistics only. Back and relaunch clears drive history.
-- **Auto** begins with individual requests. After valid boost, RPM and oil pressure samples it tries the three together on a boost turn. A successful group must echo all identifiers in order, with exact lengths and valid values. All three measurements use the same timestamp. A failed group, or three consecutive groups costing at least 90% of separate reads, switches to individual requests for that launch. The group deadline is 500 ms. Session shows the mode, successful groups and misses. A failed group adds one miss without publishing partial readings. Choose Single in Manager to disable grouping.
+- **Auto** in build 17 begins with individual requests. After valid boost, RPM and oil pressure samples it tries the three together on a boost turn. A successful group must echo all identifiers in order, with exact lengths and valid values. All three measurements use the same timestamp. A failed group, or three consecutive groups costing at least 90% of separate reads, switches to individual requests for that launch. The group deadline is 500 ms. Session shows the mode, successful groups and misses. A failed group adds one miss without publishing partial readings. Choose Single in Manager to disable grouping.
 - **Cooling** requests radiator outlet temperature, requested fan percentage, turbo pump feedback and target. Feedback supplies speed and current. Speed and target are raw until their scale is verified.
 - **Fuel** requests manifold pressure, actual and requested fuel rail pressure, pre-throttle temperature and fuel temperature. Rail pressures use the oil pressure unit. Boost and manifold use the boost unit. Each rail reading has its own age. Lambda comes from the same validated measurement as AFR.
 - **Polling** uses the existing MOST function and lease. The [detail allowlist](../native/manager/auxiliary.h) is separate from the core schedule. Foreground detail requests run on the matching page after a valid regular read, at most five per second with a 500 ms deadline. A request already in flight may finish after a page turn. Manifold and rail readings expire after two seconds, others after five. Requests rejected with NRC 0x31 or 0x11 are skipped for the rest of the launch. Other invalid replies back off for 15 seconds. The core freshness total stays out of eleven.
@@ -149,7 +162,7 @@ Use the [combined checklist](parked-test.md). The [latest gallery](gallery/manag
 
 ### Brake travel test
 
-With Extended diagnostics enabled and the vehicle parked, open Feeds and turn left to **Travel**. Press to start only with a fresh zero speed from the engine diagnostics. The test adds one request per second at most on the same worker. It checks the DSC identity once, then reads pedal travel in millimetres only on the exact known match. See [sources and limitations](telemetry-sources.md). Compare the minimum and maximum against the raw brake switch reading. No pedal calibration is stored.
+With Extended diagnostics enabled and the vehicle parked, open Feeds and turn left to **Travel**. Press to start only after two distinct fresh engine zero-speed readings and no recent iDrive movement indication. The test adds one request per second at most on the same worker. It checks the DSC identity once, then reads pedal travel in millimetres only on the exact known match. See [sources and limitations](telemetry-sources.md). Compare the minimum and maximum against the raw brake switch reading. No pedal calibration is stored.
 
 Press again or leave Travel to stop. Expired speed, nonzero speed, an unsuccessful check, a failed read or 30 seconds also end the test. Relaunch to repeat. Build 12 reports the failure stage, including a rejection code or unexpected byte count when available. No response can mean the MOST route cannot reach DSC. Engine telemetry continues independently of that result.
 

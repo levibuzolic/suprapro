@@ -238,7 +238,7 @@ class Live {
 #ifdef SUPRAPRO_MOST
     ReportFile report;
     void useManager() {
-        session.singles=true;
+        session.singles=!options.gatewayTrial;
         travel.stop();
         travel.used=true;
         travel.status="Requires direct MOST";
@@ -270,6 +270,7 @@ class Live {
         Schedule schedule;
 #ifdef SUPRAPRO_MOST
         bool allowDetail=false;
+        GatewayTrial trial;
         pthread_mutex_lock(&mutex);
         audit.worker=true;
         pthread_mutex_unlock(&mutex);
@@ -277,11 +278,13 @@ class Live {
         for(;;) {
             uint64_t sent=nbt::app::monotonic_ms();
             unsigned pause=RequestGap;
+            uint64_t visible=0;
             bool testing=false,fast=false,waiting=false;
             const scalar *extra=nullptr;
 #ifdef SUPRAPRO_MOST
             pthread_mutex_lock(&mutex);
             const bool managed=audit.manager.active();
+            visible=visibleInstruments(nav.page,options.overviewTyres);
             waiting=managed && schedule.waiting(sent);
             fast=managed && !waiting && audit.manager.fast();
             testing=!stop && !managed && travel.ready(data,sent);
@@ -292,7 +295,7 @@ class Live {
             pthread_mutex_unlock(&mutex);
             if(!managed && haveCds) vehicleUnits.poll(cds,diag.tyres,sent);
 #endif
-            const scalar *r=(testing || waiting)?nullptr:extra?extra:schedule.next(sent,fast);
+            const scalar *r=(testing || waiting)?nullptr:extra?extra:schedule.next(sent,fast,visible);
             if(fast && !r) pause=schedule.idlePause(sent);
 #ifdef SUPRAPRO_MOST
             const uint64_t deadline=sent+pause;
@@ -320,7 +323,9 @@ class Live {
                     // Manager reserves the shared loopback lease. Wrapping the
                     // SDK request in reserve_gateway() would block our own host.
                     managerStart=nbt::app::monotonic_ms();
-                    reading=probe?readInstrument(manager,*r,BackgroundTimeout):readInstrument(manager,*r);
+                    if(options.gatewayTrial && !extra && trial.eligible(r->channel,fast))
+                        reading=GatewayTrial::request(manager,batch);
+                    else reading=probe?readInstrument(manager,*r,BackgroundTimeout):readInstrument(manager,*r);
                     route=manager.last_via();
                 } else {
                     int lease=reserve_gateway();
@@ -342,7 +347,13 @@ class Live {
                 pthread_mutex_lock(&mutex);
 #ifdef SUPRAPRO_MOST
                 if(!managed) network=diag.snapshot();
-                if(managed) pause=audit.manager.record(reading,route,r->channel,managerStart,received);
+                if(managed) {
+                    pause=audit.manager.record(reading,route,r->channel,managerStart,received);
+                    if(options.gatewayTrial) {
+                        trial.observe(r->channel,route,reading.valid,batch.grouped,received-managerStart);
+                        batch.fallback=trial.fallback();
+                    }
+                }
                 if(probe) pause=backgroundPause(pause,received,deadline);
                 if(!managed && route==Diag::kViaNone) {
                     if(reading.status==Diag::kBusy) ++audit.busy;
@@ -354,6 +365,9 @@ class Live {
                         schedule.channelFailures=0;
                     }
                     if(batch.grouped) {
+                        if(reading.valid && batch.fallback) ++audit.groupSlow;
+                        if(reading.valid && audit.fallback && !batch.fallback) ++audit.groupRecovered;
+                        if(managed && route==Diag::kViaMost) ++audit.groupRerouted;
                         audit.fallback=batch.fallback;
                         if(!reading.valid) ++audit.misses;
                         else {
@@ -369,6 +383,7 @@ class Live {
                     aux.complete(r->channel,sent,received,reading,probe);
                 } else if(batch.grouped) {
                     session.fallback=batch.fallback;
+                    if(managed) schedule.managerResult(BOOST,received,reading);
                     if(reading.valid) {
                         ++session.groups;
                         schedule.complete(BOOST,sent,received,reading);
@@ -383,7 +398,11 @@ class Live {
                     } else {
                         ++session.groupMisses;
                         // No data from a failed group. The next boost turn is a single.
-                        schedule.due[BOOST]=sent+instrument(BOOST)->interval;
+                        // Respect transport backoff, but a rejected group does
+                        // not imply an unsupported individual boost identifier.
+                        if(reading.status!=Diag::kOk) schedule.complete(BOOST,sent,received,reading);
+                        if(reading.status==Diag::kOk || reading.status==Diag::kTimeout)
+                            schedule.due[BOOST]=sent+instrument(BOOST)->interval;
                     }
                 } else
 #endif
@@ -396,6 +415,7 @@ class Live {
                     session.update(r->channel,sent,received,reading);
                     data.update(r->channel,sent,received,reading,route);
                 }
+                travel.observeEngine(data,received);
                 pthread_mutex_unlock(&mutex);
                 if(testing || extra) {
                     if(reading.status==Diag::kCancelled) break;
@@ -436,10 +456,11 @@ public:
         audit.begin(now,nav.page,!options.grouped);
         session.singles=!options.grouped;
 #ifdef SUPRAPRO_MOST
+        audit.gatewayTrial=options.gatewayTrial;
         audit.manager.mode=options.transport;
         if(options.transport!=EngineConnection::Most) audit.manager.available=manager.init();
         haveCds=cds.init();
-        if(haveCds) feeds.primeMotion(cds);
+        if(haveCds) feeds.prime(cds);
         audit.cds=haveCds;
         if(options.reports)
             fileState=report.init(getenv("NBT_DATA_DIR"),now)?"Waiting":"No data folder";
@@ -466,8 +487,17 @@ public:
     }
     void press() {
         if(nav.page==TravelPage) {
+#ifdef SUPRAPRO_MOST
+            // A speed change can arrive between the last frame and Push.
+            char json[201];
+            uint64_t sequence;
+            if(haveCds && cds.read(feedNames[2],json,sizeof json,&sequence))
+                feeds.observe(nbt::app::monotonic_ms(),sequence,feedNames[2],json);
+#endif
             pthread_mutex_lock(&mutex);
-            travel.press(data,nbt::app::monotonic_ms());
+            uint64_t now=nbt::app::monotonic_ms();
+            travel.observeSpeed(feeds,now);
+            travel.press(data,now);
             pthread_mutex_unlock(&mutex);
             return;
         }
@@ -475,7 +505,7 @@ public:
         if(nav.press()) {
             bool fallback=session.fallback;
             session=Session{};
-            session.singles=!options.grouped || audit.manager.active();
+            session.singles=!options.grouped || (audit.manager.active() && !options.gatewayTrial);
             session.fallback=fallback;
         }
         audit.switchTo(nbt::app::monotonic_ms(),nav.page);
@@ -484,7 +514,6 @@ public:
     bool draw(uint32_t *pixels) {
         pthread_mutex_lock(&mutex);
         Session stats=session;
-        TravelTest test=travel;
         Tyres tyres;
 #ifdef SUPRAPRO_MOST
         // Manager owns the separate engine descriptor. After handoff the
@@ -514,13 +543,16 @@ public:
         }
 #endif
         View dashboard=view;
-        feeds.apply(dashboard.s);
+        const uint64_t fromCds=feeds.apply(dashboard.s,view.info.at);
         drive.observe(dashboard.s,feeds.trail);
         tyres.apply(dashboard.s);
         trace.observe(dashboard.s,feeds.brake(view.s.time));
         HealthView healthView;
         pthread_mutex_lock(&mutex);
+        travel.observeSpeed(feeds,view.s.time);
+        TravelTest test=travel;
         audit.observe(feeds,dashboard.s,view.fresh);
+        audit.selected(feeds,dashboard.s,view.info,fromCds);
         if(nav.page==HealthPage) {
             healthView=audit.summary(view.s.time,fileState);
             healthView.dashboard=liveNames[nav.dashboard];

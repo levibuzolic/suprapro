@@ -159,6 +159,14 @@ def hints(m, sensors):
             yield "Manager returned no valid engine samples. Compare gateway, MOST and no-route counts."
     if m.get("diag.gaps_under_50ms"):
         yield "Fast gateway polling active during this session. Compare per-sensor Hz and maximum gaps."
+    if m.get("group.gateway_trial"):
+        yield "Manager gateway trial selected. Check group successes before attributing gains to grouping."
+    if m.get("group.rerouted"):
+        yield "Manager returned a trial group via MOST. Group discarded and trial stopped."
+    if m.get("group.slow"):
+        yield "Group timing triggered a return to single requests."
+    if m.get("group.recovered"):
+        yield "Direct MOST grouping resumed after a cost cooldown."
     if m.get("group.fallback"):
         yield "Grouped reads fell back to singles. Compare Session gaps with singles selected."
     if m.get("lease.busy"):

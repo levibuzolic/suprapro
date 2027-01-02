@@ -46,6 +46,75 @@ static void capture(const char *path,const View &v,LivePage page=OverviewPage,
     assert(out && fwrite(pixels,sizeof pixels,1,out)==1 && !fclose(out));
 }
 
+static void firstSweep() {
+    const uint64_t sprint=BIT(BOOST)|BIT(RPM)|BIT(SPEED);
+    assert(visibleInstruments(SprintPage,false)==sprint);
+    assert(visibleInstruments(OverviewPage,false)==(sprint|BIT(PEDAL)|BIT(PRESSURE)));
+    assert(visibleInstruments(OverviewPage,true)==(BIT(BOOST)|BIT(RPM)|BIT(PRESSURE)|BIT(PEDAL)));
+    assert(visibleInstruments(CoolingPage,false)==(BIT(RPM)|BIT(OIL)|BIT(PRESSURE)|BIT(COOLANT)|BIT(TRANS)));
+    assert(visibleInstruments(FuelPage,false)==(BIT(BOOST)|BIT(RPM)|BIT(INTAKE)|BIT(AFR)|BIT(OUTSIDE)));
+
+    for(int page=0;page<LivePages;++page) for(bool fast:{false,true}) {
+        Schedule schedule;
+        const uint64_t visible=visibleInstruments(LivePage(page),false);
+        const unsigned interval=fast?25:120;
+        uint64_t now=0;
+        for(unsigned turn=0;turn<InstrumentCount;++turn,now+=interval) {
+            const uint64_t before=schedule.seen;
+            const scalar *r=schedule.next(now,fast,visible);
+            assert(r && !(before&BIT(r->channel)));
+            if(visible&~before) assert(visible&BIT(r->channel));
+            if(instruments[turn]==SPEED) assert(schedule.seen&BIT(SPEED));
+            schedule.complete(r->channel,now,now+(fast?17:100),{Diag::kOk,1,true});
+        }
+        for(unsigned ch:instruments) assert(schedule.seen&BIT(ch));
+        // After startup, changing pages must match the normal scoring
+        // exactly, including idle turns and each channel's minimum interval.
+        Schedule baseline=schedule;
+        for(unsigned turn=0;turn<500;++turn,now+=interval) {
+            const uint64_t mask=visibleInstruments(LivePage(turn%LivePages),turn%2);
+            const scalar *r=schedule.next(now,fast,mask);
+            assert(r==baseline.next(now,fast));
+            if(!r) continue;
+            for(Schedule *s:{&schedule,&baseline})
+                s->complete(r->channel,now,now+(fast?17:100),{Diag::kOk,1,true});
+        }
+    }
+
+    // Five core turns interleaved with four detail turns, 100 ms per
+    // reply plus 20 ms pause. An RPM read at launch expires after 1,000 ms.
+    for(auto page:{CoolingPage,FuelPage}) {
+        Schedule detail;
+        Telemetry data;
+        const uint64_t visible=visibleInstruments(page,false);
+        for(unsigned now=0;now<=960;now+=240) {
+            const scalar *r=detail.next(now,false,visible);
+            data.update(r->channel,now,now+100,{Diag::kOk,1,true});
+        }
+        assert((data.view(1100).s.valid&visible)==visible);
+    }
+
+    // Keep switching between pages that share RPM and both hide speed.
+    // All eleven must receive a turn. Speed can be brought forward only.
+    Schedule rotating;
+    for(unsigned i=0;i<InstrumentCount;++i) {
+        const uint64_t before=rotating.seen;
+        const uint64_t mask=visibleInstruments(i%2?CoolingPage:FuelPage,false);
+        const scalar *r=rotating.next(i*120,false,mask);
+        assert(r && !(before&BIT(r->channel)));
+        if(instruments[i]==SPEED) assert(rotating.seen&BIT(SPEED));
+    }
+
+    Schedule changing;
+    assert(changing.next(0,false,sprint)->channel==BOOST);
+    changing.complete(BOOST,0,20,{Diag::kBusy});
+    assert(!changing.next(319,false,BIT(SPEED)));
+    assert(changing.next(320,false,BIT(SPEED))->channel==SPEED);
+    changing.complete(SPEED,320,340,{Diag::kOk,0,false,Issue::Rejected});
+    assert(changing.next(370,false,sprint)->channel==RPM);
+    assert(changing.due[SPEED]==5340);
+}
+
 // A virtual clock keeps multi-minute timing tests independent of host load.
 // Sample every 50 ms like the display, including time spent awaiting replies.
 static void replay(unsigned latency) {
@@ -216,6 +285,7 @@ static void pageTiming() {
 }
 
 int main() {
+    firstSweep();
     pageTiming();
     assert(replyPause(10,10)==50 && replyPause(10,35)==25 && replyPause(10,100)==20);
     for(unsigned ms:{0u,25u,50u,75u,100u,150u,300u}) replay(ms);
@@ -332,7 +402,13 @@ int main() {
         assert(!t.active && !t.used);
         t.press(data,1600);
         assert(!t.active && !t.used);
+        parked.update(SPEED,10,20,{Diag::kOk,0,true});
+        t.observeEngine(parked,20);
+        t.observeEngine(parked,80); // Seeing the same sample twice cannot arm.
+        t.press(parked,90);
+        assert(!t.active && !t.used);
         parked.update(SPEED,100,110,{Diag::kOk,0,true});
+        t.observeEngine(parked,110);
         t.press(parked,120);
         assert(t.ready(parked,120));
         TravelTest rejected=t;
@@ -345,6 +421,7 @@ int main() {
         TravelTest expired=t;
         assert(!expired.ready(parked,2120) && !expired.active);
         parked.update(SPEED,2050,2070,{Diag::kOk,0,true});
+        t.observeEngine(parked,2070);
         t.accept(parked,2120,2150,{Diag::kOk,12.25,true});
         assert(t.high==12.25 && t.samples==2);
         Feeds contact;
@@ -369,6 +446,50 @@ int main() {
         moving.press(parked,30210);
         assert(!moving.active);
     }
+    {
+        Telemetry parked;
+        TravelTest t;
+        Feeds feeds;
+        auto speed=[&](uint64_t sent,double value) {
+            parked.update(SPEED,sent,sent+10,{Diag::kOk,value,true});
+            t.observeEngine(parked,sent+10);
+        };
+        speed(500,0);
+        speed(1000,0);
+        assert(t.stationary(parked,1100));
+        feeds.observe(1100,2,feedNames[2],R"({"speedActual":18})");
+        t.observeSpeed(feeds,1100);
+        t.press(parked,1100);
+        assert(!t.active && !t.used);
+        speed(1200,0);
+        speed(1600,0);
+        feeds.observe(1650,3,feedNames[2],R"({"speedActual":65535})");
+        t.observeSpeed(feeds,1650);
+        assert(t.cdsMoving);
+        t.observeSpeed(feeds,2350);
+        assert(!t.stationary(parked,2350));
+        t.observeSpeed(feeds,2351);
+        t.observeEngine(parked,2351); // The 1600 reply predates the last veto.
+        assert(!t.stationary(parked,2351));
+        speed(2400,0);
+        assert(!t.stationary(parked,2410));
+        speed(2800,0);
+        assert(t.stationary(parked,2810));
+        feeds.observe(2850,4,feedNames[2],R"({"speedActual":0})");
+        t.observeSpeed(feeds,2850);
+        speed(2900,0.01); // Positive, even when it would round to zero.
+        assert(!t.stationary(parked,2910));
+        speed(3000,0);
+        speed(5200,0); // A gap longer than the speed lifetime restarts proof.
+        assert(!t.stationary(parked,5210));
+        speed(5500,0);
+        t.press(parked,5520);
+        assert(t.active);
+        feeds.observe(5530,5,feedNames[2],R"({"speedActual":1})");
+        t.observeSpeed(feeds,5530);
+        t.accept(parked,5520,5550,{Diag::kOk,0,false});
+        assert(!t.active && !t.verified && !t.samples);
+    }
     capture("live.bgra",full);
     Feeds feeds;
     LiveTrace trace;
@@ -392,7 +513,7 @@ int main() {
     feeds.observe(8000,1,feedNames[1],R"({"RPMSpeed":3085})");
     feeds.observe(8000,1,feedNames[2],R"({"speedActual":108})");
     feeds.observe(8000,1,feedNames[4],R"({"brakeContact":0})");
-    feeds.apply(driving.s);
+    feeds.apply(driving.s,driving.info.at);
     for(int n=0;n<=60;n++) {
         char event[64];
         snprintf(event,sizeof event,R"({"clutchPedal":{"position":%d}})",n<=50?2*n:100-4*(n-50));

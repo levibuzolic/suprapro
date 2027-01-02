@@ -226,7 +226,7 @@ static Timeline replay(unsigned page,unsigned delay,bool enabled,Diag::Status fa
     unsigned lastBoost=0,lastBackground=0,last[CHANNELS]={};
     for(unsigned now=0;now<120000;) {
         const scalar *extra=allowDetail?aux.next(now,cooling,fuel):nullptr;
-        const scalar *r=extra?extra:schedule.next(now,path.fast());
+        const scalar *r=extra?extra:schedule.next(now,path.fast(),visibleInstruments(LivePage(page),false));
         const bool background=!r && path.fast() && enabled;
         const unsigned idle=path.fast()?schedule.idlePause(now):RequestGap;
         if(background) r=aux.background(now,schedule,cooling,fuel);
@@ -401,7 +401,8 @@ static void managed(Scenario scenario) {
                     assert(f && fprintf(f,"%s\n",event)>0 && !fclose(f));
                 };
                 publish("vehicle.units",R"(1 {"units":{"airPressure":3,"temperature":1}})");
-                publish(feedNames[0],R"(1 {"acceleratorPedal":{"position":55}})");
+                // Sequence 1 can be the cached registration value.
+                publish(feedNames[0],R"(2 {"acceleratorPedal":{"position":55}})");
                 assert(app.draw(pixels));
                 // A separate Vehicle service remains available. Reject both
                 // gateway Gets as an older Manager would, without touching DME.
@@ -426,7 +427,7 @@ static void managed(Scenario scenario) {
                 notify(Tyres::Status,status,sizeof status);
                 notify(Tyres::Pressure,pressure,sizeof pressure);
                 notify(Tyres::Temperature,temp,sizeof temp);
-                publish(feedNames[0],R"(2 {"acceleratorPedal":{"position":75}})");
+                publish(feedNames[0],R"(3 {"acceleratorPedal":{"position":75}})");
                 assert(app.draw(pixels));
                 publish(feedNames[0],nullptr);
                 publish("vehicle.units",nullptr);
@@ -469,6 +470,86 @@ static void managed(Scenario scenario) {
     unsetenv("NBT_DIAG_FD");
 }
 
+static void gatewayTrial() {
+    GatewayTrial trial;
+    for(unsigned ch:{BOOST,RPM,PRESSURE}) trial.observe(ch,Diag::kViaGateway,true,false,17);
+    assert(trial.eligible(BOOST,true) && !trial.eligible(RPM,true) && !trial.eligible(BOOST,false));
+    trial.observe(OIL,Diag::kViaMost,true,false,17);
+    assert(!trial.eligible(BOOST,true));
+    for(unsigned ch:{BOOST,RPM,PRESSURE}) trial.observe(ch,Diag::kViaGateway,true,false,17);
+    for(int i=0;i<4;++i) {
+        trial.observe(BOOST,Diag::kViaGateway,true,true,31);
+        assert(!trial.eligible(BOOST,true) && trial.fallback()==(i==3));
+        for(unsigned ch:{BOOST,RPM,PRESSURE}) trial.observe(ch,Diag::kViaGateway,true,false,17);
+        assert(trial.eligible(BOOST,true)==(i!=3));
+        if(!i) trial.observe(BOOST,Diag::kViaGateway,true,true,17); // reset streak
+    }
+
+    setenv("NBT_SETTING_TRANSPORT","manager",1);
+    setenv("NBT_SETTING_REQUESTS","trial",1);
+    setenv("NBT_DIAG_FD","10",1);
+    assert(LiveOptions::load().gatewayTrial);
+    for(int fault=0;fault<6;++fault) {
+        Manager host;
+        int pair[2];
+        assert(!socketpair(AF_UNIX,SOCK_DGRAM,0,pair));
+        int peer=pair[1]==10?dup(pair[1]):pair[1];
+        assert(peer>=0 && dup2(pair[0],10)==10);
+        if(pair[0]!=10) close(pair[0]);
+        {
+            Live app;
+            app.start();
+            unsigned groups=0,primed=0,restored=0;
+            for(unsigned i=0;i<100 && restored!=7;++i) {
+                uint8_t wire[128];
+                ssize_t len=recv(peer,wire,sizeof wire,0);
+                nbt_diag_request q={};
+                assert(len>0 && !nbt_diag_request_decode(wire,len,&q));
+                assert(q.ecu==0x12 && q.uds[0]==0x22);
+                uint8_t reply[16]={0x62,q.uds[1],q.uds[2],0x0f,0xa0};
+                unsigned size=0,via=NBT_DIAG_VIA_HSFZ;
+                if(q.size==7) {
+                    const uint8_t expected[]={0x22,0x42,5,0x48,7,0x44,0x36};
+                    assert(!memcmp(q.uds,expected,sizeof expected) && q.timeout_ms==500);
+                    assert(primed==7 && groups<2);
+                    const uint8_t ok[]={0x62,0x42,5,15,160,0x48,7,15,160,0x44,0x36,15,160};
+                    memcpy(reply,ok,sizeof ok);
+                    size=sizeof ok;
+                    if(++groups==2) switch(fault) {
+                    case 0: reply[0]=0x7f; reply[1]=0x22; reply[2]=0x31; size=3; break;
+                    case 1: size=9; break;
+                    case 2: reply[11]=reply[12]=255; break;
+                    case 3: ++size; break;
+                    case 4: reply[5]=0x44; break;
+                    case 5: via=NBT_DIAG_VIA_MOST; break;
+                    }
+                } else {
+                    assert(q.size==3);
+                    unsigned id=q.uds[1]*256+q.uds[2];
+                    detail(id); // asserts the core and auxiliary allowlists
+                    for(const auto &r:channels) if(r.target==0x12 && r.id==id) {
+                        size=3+r.bytes;
+                        if(r.bytes==1) reply[3]=100;
+                        break;
+                    }
+                    assert(size && size<=sizeof reply);
+                    unsigned bit=id==0x4205?1:id==0x4807?2:id==0x4436?4:0;
+                    if(groups==2) restored|=bit;
+                    else primed|=bit;
+                }
+                int n=nbt_diag_reply_encode(0x12,q.id,NBT_DIAG_OK,via,reply,size,wire,sizeof wire);
+                assert(n>0 && send(peer,wire,n,0)==n);
+            }
+            assert(groups==2 && restored==7);
+        }
+        close(peer);
+        close(10);
+    }
+    unsetenv("NBT_DIAG_FD");
+    unsetenv("NBT_SETTING_REQUESTS");
+    unsetenv("NBT_SETTING_TRANSPORT");
+}
+
 int main(int argc,char **argv) {
     assert(argc==2 && argv[1][0]=='/');
     assert(setenv("NBT_DATA_DIR",argv[1],1)==0);
@@ -487,6 +568,8 @@ int main(int argc,char **argv) {
     }
     setenv("NBT_SETTING_REPORTS","off",1);
     manual();
+    gatewayTrial();
+    alarm(20);
     char path[1024];
     snprintf(path,sizeof path,"%s/suprapro-health.tsv",argv[1]);
     assert(access(path,F_OK)==-1 && errno==ENOENT);

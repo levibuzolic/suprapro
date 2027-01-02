@@ -15,9 +15,38 @@ struct TravelTest {
     char reason[64]={};
     const char *status="Park first, then press to test";
 
-    static bool stationary(const Telemetry &d,uint64_t now) {
+    // The engine worker owns zero-speed evidence. The display thread only
+    // publishes a veto, never a substitute for two distinct engine replies.
+    // Both methods run under the same lock as press(), ready() and accept().
+    bool cdsMoving=false;
+    unsigned zeros=0;
+    uint64_t zeroAt=0,lastVeto=0;
+
+    static bool freshZero(const Telemetry &d,uint64_t now) {
         return (d.current.valid&BIT(SPEED)) && d.current.value[SPEED]==0 &&
                now>=d.info.at[SPEED] && now-d.info.at[SPEED]<=lifetime(SPEED);
+    }
+    void observeSpeed(const Feeds &feeds,uint64_t now) {
+        cdsMoving=feeds.moving(now);
+        if(cdsMoving) {
+            lastVeto=now;
+            zeros=0;
+            stop("Road speed indicates movement");
+        }
+    }
+    void observeEngine(const Telemetry &d,uint64_t now) {
+        uint64_t at=d.info.at[SPEED];
+        if(cdsMoving || (lastVeto && at<=lastVeto) || !freshZero(d,now)) {
+            zeros=0;
+            stop("Speed changed or expired");
+            return;
+        }
+        if(zeros && at==zeroAt) return;
+        zeros=(zeros && at>zeroAt && now-zeroAt<=lifetime(SPEED))?2:1;
+        zeroAt=at;
+    }
+    bool stationary(const Telemetry &d,uint64_t now) const {
+        return !cdsMoving && zeros==2 && d.info.at[SPEED]==zeroAt && freshZero(d,now);
     }
     void stop(const char *why="Stopped") {
         if(active) { active=false; status=why; }
@@ -25,7 +54,7 @@ struct TravelTest {
     void press(const Telemetry &d,uint64_t now) {
         if(active) { stop(); return; }
         if(used) return;
-        if(!stationary(d,now)) { status="Need a fresh zero speed reading"; return; }
+        if(!stationary(d,now)) { status="Need two fresh zero speed readings"; return; }
         used=active=true;
         started=due=now;
         status="Checking DSC identity";

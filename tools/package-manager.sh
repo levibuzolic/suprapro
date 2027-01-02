@@ -13,8 +13,8 @@ if [[ $# != 1 || ! $1 =~ ^[1-9][0-9]*$ ]]; then
     exit 2
 fi
 seq=$1
-if [[ $kind == live && $seq -lt 24 ]]; then
-    echo "SupraPro with the new boost settings requires build sequence 24 or later." >&2
+if [[ $kind == live && $seq -lt 25 ]]; then
+    echo "SupraPro with the optional gateway trial requires build sequence 25 or later." >&2
     exit 2
 fi
 python3 -B native/manager/test_package.py
