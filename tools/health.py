@@ -9,8 +9,8 @@ import sys
 
 MAX_BYTES = 65536
 # Up to 21 pages x (1 duration + 4 measurements x 4 counters), plus
-# launch, transport and sensor counters. The total byte cap stays 64 KiB.
-MAX_METRICS = 640
+# launch, transport, sensor and parked check counters. Still capped at 64 KiB.
+MAX_METRICS = 768
 REFRESH = ("boost", "rpm", "accelerator", "oil_pressure")
 COUNTERS = ("valid", "intervals", "span_ms", "max_gap_ms")
 MAX_UINT = (1 << 64) - 1
@@ -112,7 +112,7 @@ def feed_hints(m):
         yield "Manager car data did not open. Check feed permissions before interpreting missing events."
         return
     if m.get("feed.accelerator") == 0 and m.get("feed.rpm"):
-        yield "No accelerator events. Check Feeds separately from engine pedal samples."
+        yield "No accelerator events. Check Sources separately from engine pedal samples."
     levels = m.get("clutch.distinct")
     if levels == 1:
         yield "Only one clutch state observed. A changing input remains unverified."
@@ -127,7 +127,7 @@ def feed_hints(m):
 
 
 def hints(m, sensors):
-    if not m["ended"]:
+    if not m["ended"] and not m.get("check.result"):
         yield "Snapshot taken before normal exit. Counts may still change."
     yield from feed_hints(m)
     if m.get("worker_started") == 0:
@@ -274,6 +274,142 @@ def page_refresh(metrics, sensors):
     return {k: v for k, v in pages.items() if v["duration_ms"]}
 
 
+CHECK_PHASES = {"daily": 12, "sport": 6, "track": 6, "cooling": 15, "fuel": 15, "tyres": 6}
+CHECK_FIELDS = ("ms", "frames", "engine_frames", "complete_frames", "tyre_frames",
+                "fresh_tyre_frames", "max_frame_ms", "gateway", "most", "busy", "valid", "attempts")
+CHECK_RESULTS = ("running", "complete", "cancelled", "interrupted", "stopped for movement or uncertain speed")
+
+
+def parked_check(metrics, sensors):
+    """Separate one check's phase observations from evidence for the entire launch."""
+    def field(name):
+        if "check." + name not in metrics:
+            raise InvalidReport("missing parked check field")
+        return metrics["check." + name]
+
+    check = {key: field(key) for key in ("version", "run", "build", "result", "start_ms", "duration_ms")}
+    if check["version"] != 1 or not check["run"] or check["result"] >= len(CHECK_RESULTS):
+        raise InvalidReport("invalid parked check header")
+    if check["start_ms"] + check["duration_ms"] > metrics["elapsed_ms"]:
+        raise InvalidReport("parked check outside launch")
+    status = CHECK_RESULTS[check["result"]]
+    evidence = ("unknown", "two recent zero speed replies", "CDS indicated movement",
+                "no valid road speed from engine", "nonzero road speed from engine",
+                "expired zero speed reply", "waiting for two distinct zero speed replies")
+    code = metrics.get("check.speed_evidence", 0)
+    if code >= len(evidence):
+        raise InvalidReport("invalid speed evidence")
+    check["speed_evidence"] = evidence[code]
+    phases, steps = {}, []
+    if check["result"] != 1:
+        steps.append({
+            0: "Collect another report after the check finishes.",
+            2: "The driver cancelled the check. Repeat when ready and parked.",
+            3: "Return to the foreground and repeat the check while parked.",
+            4: "Stay parked. Check speed freshness and agreement on Sources before retrying.",
+        }[check["result"]])
+    for name, seconds in CHECK_PHASES.items():
+        row = {key: field(name + "." + key) for key in CHECK_FIELDS}
+        if (max(row["engine_frames"], row["complete_frames"], row["tyre_frames"]) > row["frames"]
+                or row["fresh_tyre_frames"] > row["tyre_frames"] or row["valid"] > row["attempts"]):
+            raise InvalidReport("inconsistent parked check counters")
+        prefix = f"check.{name}.missing."
+        missing = {k[len(prefix):]: n for k, n in metrics.items() if k.startswith(prefix)}
+        if any(not key or n > row["frames"] - row["complete_frames"] for key, n in missing.items()):
+            raise InvalidReport("inconsistent missing frame count")
+        phases[name] = dict(row, planned_ms=seconds * 1000, missing_frames=missing)
+
+    def flag(names, action):
+        if names:
+            steps.append(f"{action} ({', '.join(name.title() for name in names)}).")
+
+    seen = {name: row for name, row in phases.items() if row["frames"]}
+    if status == "complete":
+        flag([name for name in phases if name not in seen], "No frames captured. Recheck these pages")
+    flag([name for name, row in seen.items() if not row["engine_frames"]],
+         "No fresh engine readings. Check the route and Signals")
+    flag([name for name, row in seen.items()
+          if name != "tyres" and row["engine_frames"] and row["complete_frames"] < row["frames"]],
+         "Some frames lacked primary readings. Check individual readings on these pages")
+    flag([name for name, row in seen.items() if row["ms"] >= row["planned_ms"] and not row["attempts"]],
+         "No diagnostic exchanges recorded. Check worker status and repeat")
+    flag([name for name, row in phases.items() if row["attempts"] and not row["valid"]],
+         "No valid diagnostic replies. Check access and transport")
+    flag([name for name, row in phases.items() if row["busy"]],
+         "Diagnostic contention. Close other dashboards before repeating")
+    flag([name for name, row in seen.items() if row["max_frame_ms"] > 100],
+         "Frame gap exceeded two 50 ms intervals. Compare display timing on repeat")
+    wheels = seen.get("tyres")
+    if wheels and not wheels["tyre_frames"]:
+        steps.append("No Tyres frame had all eight values. Check units, status and individual corners.")
+    elif wheels:
+        if wheels["tyre_frames"] < wheels["frames"]:
+            steps.append("Tyre coverage varied. Check for missing corners or expired metadata.")
+        if wheels["fresh_tyre_frames"] < wheels["tyre_frames"]:
+            steps.append("Some complete tyre sets included held values. Review report ages on Tyres.")
+
+    launch = {key: field(key) for key in ("tilts", "turns", "pushes", "resumes")}
+    for key in ("turns", "tilts"):
+        count = metrics.get("check.test_" + key)
+        if count is not None and count > launch[key]:
+            raise InvalidReport("parked input count exceeds launch total")
+        check["test_" + key] = count
+    receipts = {}
+    for name, row in sensors.items():
+        ms = metrics.get("check.first." + name)
+        if ms is not None and (not row["valid"] or not row["first_valid_ms"] <= ms <= metrics["elapsed_ms"]):
+            raise InvalidReport("inconsistent first receipt time")
+        receipts[name] = ms
+    launch["first_receipt_ms"] = receipts
+    missing = [key for key in ("turns", "pushes", "tilts") if not launch[key]]
+    if missing:
+        steps.append("Unverified this launch. Test " + ", ".join(missing) + " separately while parked.")
+    if not launch["resumes"]:
+        steps.append("Foreground recovery remains unverified. Check a normal return separately.")
+    covered = sum(bool(row["complete_frames"]) for row in seen.values())
+    noun = "phase" if covered == 1 else "phases"
+    summary = (f"Check {check['run']} {status}. {len(seen)} of {len(phases)} phases recorded frames. "
+               f"{covered} {noun} showed all primary "
+               "readings together at least once.")
+    return dict(check, status=status, summary=summary, phases=phases, launch=launch, next_steps=steps)
+
+
+def render_check(check):
+    yield check["summary"]
+    yield "Last stationary check    " + check["speed_evidence"]
+    build = "b" + str(check["build"]) if check["build"] else "dev"
+    yield (f"{build}    Started {check['start_ms']/1000:.2f} s after launch    "
+           f"Duration {check['duration_ms']/1000:.2f} s")
+    if check["test_turns"] is not None or check["test_tilts"] is not None:
+        yield f"During check    Turns {show(check['test_turns'])}    Tilts {show(check['test_tilts'])}"
+    yield "Phase       s/plan  Frames   Engine  Primary   Tyres   Fresh   Gap ms   Gateway   MOST   Busy   Valid/tries"
+    for name, row in check["phases"].items():
+        time = f"{row['ms']/1000:.1f}/{row['planned_ms']//1000}"
+        replies = f"{row['valid']}/{row['attempts']}"
+        gap = row["max_frame_ms"] or "–"
+        yield (f"{name.title():8} {time:>9} {row['frames']:>7} {row['engine_frames']:>8} "
+               f"{row['complete_frames']:>8} {row['tyre_frames']:>7} {row['fresh_tyre_frames']:>7} "
+               f"{gap:>8} {row['gateway']:>9} {row['most']:>6} {row['busy']:>6} {replies:>13}")
+    for name, row in check["phases"].items():
+        if row["missing_frames"]:
+            gaps = ", ".join(f"{key} {n}" for key, n in row["missing_frames"].items())
+            yield f"{name.title()}    Frames missing each reading out of {row['frames']}    {gaps}"
+    yield "Engine counts frames with any fresh core reading. Primary requires all primary readings together."
+    yield "On the Tyres page, Primary means all eight wheel values were available, including held readings."
+    yield "Tyres counts complete sets including held values. Fresh requires all eight fresh. Gap is the longest frame interval."
+    yield "Valid/tries counts exchanges. Completion alone does not verify the readings."
+    for step in check["next_steps"]:
+        yield "- " + step
+    launch = check["launch"]
+    yield ""
+    yield "Entire launch    " + "    ".join(f"{key.title()} {launch[key]}" for key in ("turns", "pushes", "tilts", "resumes"))
+    yield "First valid receipts in ms from launch    – means unknown"
+    labels = [f"{name} {show(ms)}" for name, ms in launch["first_receipt_ms"].items()]
+    for i in range(0, len(labels), 4):
+        yield "    ".join(labels[i:i + 4])
+    yield ""
+
+
 def analyse(raw):
     metrics, sensors = parse(raw)
     for name, row in sensors.items():
@@ -290,8 +426,11 @@ def analyse(raw):
         "samples_per_second": rate(valid, metrics["elapsed_ms"]),
         "misses": {k: sum(row[k] for row in sensors.values()) for k in MISSES},
     }
-    return {"metrics": metrics, "sensors": sensors, "summary": summary,
-            "pages": page_refresh(metrics, sensors), "hints": list(hints(metrics, sensors))}
+    report = {"metrics": metrics, "sensors": sensors, "summary": summary,
+              "pages": page_refresh(metrics, sensors), "hints": list(hints(metrics, sensors))}
+    if "check.version" in metrics:
+        report["check"] = parked_check(metrics, sensors)
+    return report
 
 
 def show(value):
@@ -301,6 +440,9 @@ def show(value):
 def render(report):
     m, sensors, total = report["metrics"], report["sensors"], report["summary"]
     yield f"SupraPro    {m['elapsed_ms']/1000:.1f} s    {'Final' if m['ended'] else 'Snapshot'}"
+    if "check" in report:
+        yield from render_check(report["check"])
+        yield "Launch-wide sensor and route totals"
     yield (f"{total['observed']}/{len(sensors)} sensors observed    {total['untested']} not tested"
            f"    {show(total['samples_per_second'])} valid sensor samples/s")
     yield (f"{total['temporarily_unavailable']} temporarily unavailable    "

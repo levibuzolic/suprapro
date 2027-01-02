@@ -56,6 +56,7 @@ Tilt up or down or select **Change layout** in Actions. Each page remembers its 
 ### Diagnostics and display states
 
 - [Sources](live-feeds.png) compares the selected value and age with DME readings and the last valid iDrive events. It shows raw brake contact alongside the switch state. Invalid and Reset distinguish unusable events and sequence rollbacks from held readings. The simulation label replaces the dial hint in these captures.
+- [Parked check](live-check.png) shows the automatic page sequence and optional input tests. [Finished](live-check-done.png) shows the run number and save result. See the [one-minute procedure](../../parked-test.md).
 - [Health](live-health.png) separates untested, unavailable and unsupported engine readings and shows timing, misses and [report status](../../HEALTH.md) since launch. The lower panel shows four engine sample rates for the named dashboard. The footer Hz count measures diagnostic replies. Session reset leaves these counts intact.
 - [Session](live-session.png) shows a 30-second synthetic run. The out-of-range counter remains visible after AFR recovers and clears on Session reset.
 - The default boost scale uses [−0.3 to 1.0 bar](live-bar.png) or [−30 to 100 kPa](live-kpa.png). Both frames show the same pressure as the PSI overview.

@@ -4,7 +4,15 @@ In build 26 press the dial, select **Diagnostics**, then turn left once from **S
 
 ![Simulated Health page](gallery/manager/live-health.png)
 
-## Capture one test
+## One-minute parked check
+
+Start the [guided test](parked-test.md) from Driving with **Health reports** set to **Local**. Use [the desktop reader](PULL-CHECK.md) to fetch only `suprapro-check.tsv`. This dedicated snapshot survives routine launches. Starting another check replaces it. The app stages a private file and renames it at the start, phase changes and finish. A sudden shutdown may leave a running checkpoint. A normal end of the check can precede app exit, so read `check.result` independently of the launch exit flag.
+
+Daily runs for 12 seconds, Sport and Track for six each, Cooling and Fuel for 15 each and Tyres for six. Input counts distinguish the whole launch from optional tilt and turn events during the check. Each phase counts frames, longest frame interval, exchanges by route, busy responses and successful decodes. Primary coverage uses the page's configured core set plus the extra fields on Cooling and Fuel. The reader names each missing primary field and the number of affected frames. Tyres distinguishes complete from fresh sets and names individual corners. Whole-launch counters include first usable diagnostic receipt times, source selection and expiry. Clocks are relative. No raw values, identifiers, locations or diagnostic payloads are added.
+
+The check uses the existing polling policy and selected transport. It never starts brake tests, switches vehicle settings or enables telemetry recording. A foreground reset or gap over 500 ms interrupts it. A separate writer handles file I/O. Disabling reports prevents new checks and retains previously saved files.
+
+## Ordinary launch reports
 
 1. Leave **Health reports** set to **Local** in Manager. Launch SupraPro normally. Manager’s installation check and the separate demo never start recording.
 2. Use the [parked checklist](parked-test.md). Leave Daily open for a minute with Manager selected. A responsive gateway may have time to sample Cooling and Fuel automatically. For any untested readings, visit the corresponding page for 15 seconds.

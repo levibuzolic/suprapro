@@ -59,6 +59,10 @@ Close other diagnostic dashboards first. **Turn** the dial within a group. **Pre
 - With the app stopped, press **OPTION** on its Manager entry to choose units, boost range and **Opening page**. Build 26 offers Daily (default), Sport, Track, Overview, Sprint and Signals. An old Session, Cooling or Fuel opening preference falls back to Daily. Other supported choices persist. Relaunch after changing settings.
 - **SupraPro Demo** retains the eight simulated layouts. Press to pause or resume.
 
+### One-minute parked check
+
+From Daily, Sport or Track, press the dial and turn one step left from Return. Follow [Parked check](parked-test.md) and [pull the result](PULL-CHECK.md) before starting a new check. This is separate from extended Parked tests and telemetry recording.
+
 ### Engine and report settings
 
 - **Engine connection** defaults to **Manager** from build 20. Choose **Most** for direct MOST. **Fallback** starts there and can switch to Manager for the rest of the session. **Manager** uses the host from launch. The host chooses Ethernet or MOST. During Manager engine reads Travel is disabled. Auto and Single use individual requests. The experimental [Trial setting](SUPRAPRO.md#build-25-feed-reliability) is for controlled parked comparisons on Manager only. With Most or Fallback, Trial behaves like Auto and any handoff to Manager uses singles. Tyres stay on MOST. Relaunch to apply.

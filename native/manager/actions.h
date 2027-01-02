@@ -7,6 +7,7 @@ struct MenuState {
     const char *name(Action action) const {
         switch(action) {
         case Action::Return:return "Return";
+        case Action::Check:return "Parked check  /  60 sec";
         case Action::Layout:return "Change layout";
         case Action::Record:return "Start recording";
         case Action::Stop:return "Stop recording";

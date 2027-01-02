@@ -93,6 +93,7 @@ Since build 3, the reader accepts outer routing and padding variations while che
 - [x] **Driving** groups Daily, Sport and Track. **Diagnostics** includes Sources, Signals, Cooling, Fuel, Tyres and Health. **Review** retains the earlier layouts and Session. **Extended** adds Parked tests. See [all controls](INSTALL.md#build-26-controls).
 - [x] Keep the existing app identity and bridge grants. The status strip shows ETH, MOST, CDS, replies per second and the packaged build sequence. An unsigned development build may show `dev`.
 - [x] On return to the foreground, invalidate live samples, clear motion history and stationary evidence, and end any active recording or stint. Rebaseline iDrive files and discard queued pre-return MOST measurements. Retain launch health counters.
+- [x] Add the opt-in [60-second parked check](parked-test.md) with per-page coverage, stationary evidence, controller events, private checkpoints and [single-file SSH retrieval](PULL-CHECK.md). Hardware verification is pending.
 - [ ] Verify dashboard handoff, first input, source timing, storage limits and file retrieval on a supported head unit in one [parked session](parked-test.md). Host tests and package checks establish no vehicle compatibility.
 
 ### Recording files

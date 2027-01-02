@@ -1,5 +1,7 @@
 #pragma once
 #include "manager_reader.h"
+#include "parked_check.h"
+#include <sys/stat.h>
 #include "tyres.h"
 #include "feeds.h"
 #include "live_options.h"
@@ -30,7 +32,7 @@ struct HealthRow {
     double previous=0; // memory only, never serialized
     unsigned changes=0,unsupportedService=0;
     unsigned attempts=0,valid=0,timeouts=0,noMatch=0,rejected=0,nrc=0,invalid=0,late=0,other=0;
-    uint64_t total=0,slowest=0,first=0,last=0,gap=0;
+    uint64_t total=0,slowest=0,firstReceipt=0,first=0,last=0,gap=0;
     void sample(uint64_t sent,uint64_t received,const Reading &r,unsigned limit) {
         if(r.status==Diag::kCancelled) return;
         ++attempts;
@@ -50,7 +52,7 @@ struct HealthRow {
         } else if(!r.valid) ++invalid;
         else if(ms>limit) ++late;
         else {
-            if(!valid) first=sent;
+            if(!valid) { first=sent; firstReceipt=received; }
             else if(sent-last>gap) gap=sent-last;
             if(valid && r.value!=previous) ++changes;
             previous=r.value;
@@ -220,11 +222,12 @@ struct Health {
         for(uint64_t bits=wheelMask;bits;bits&=bits-1) ++h.wheels;
         return h;
     }
-    void write(FILE *f,uint64_t now,bool ended,const Tyres &t) const {
+    void write(FILE *f,uint64_t now,bool ended,const Tyres &t,const ParkedCheck *check=nullptr,unsigned build=0) const {
         fprintf(f,"suprapro-health\t1\n");
         auto metric=[&](const char *key,uint64_t count) {
             fprintf(f,"metric\t%s\t%llu\n",key,(unsigned long long)count);
         };
+        if(check) check->write(f,start,build);
         manager.write(metric);
         background.write(metric);
         metric("elapsed_ms",now-start); metric("ended",ended);
@@ -300,6 +303,16 @@ struct Health {
             metric(key,row[s.ch].changes);
             snprintf(key,sizeof key,"unsupported_service.%s",s.name);
             metric(key,row[s.ch].unsupportedService);
+            if(check && row[s.ch].valid) {
+                snprintf(key,sizeof key,"check.first.%s",s.name);
+                metric(key,row[s.ch].firstReceipt);
+            }
+            if(check) for(unsigned i=0;i<ParkedCheck::Count;++i) {
+                unsigned missing=check->data[i].missing[s.ch];
+                if(!missing) continue;
+                snprintf(key,sizeof key,"check.%s.missing.%s",ParkedCheck::phaseName(i),s.name);
+                metric(key,missing);
+            }
             row[s.ch].write(f,s.name);
         }
     }
@@ -324,8 +337,29 @@ struct ReportFile {
         due=now+5000;
         return true;
     }
+    // Dedicated check file. Ordinary launches never rotate or overwrite it.
+    bool initCheck(const char *dir) {
+        if(!init(dir,0)) return false;
+        snprintf(latest,sizeof latest,"%s/suprapro-check.tsv",dir);
+        snprintf(temp,sizeof temp,"%s/suprapro-stage.tsv",dir);
+        rotated=true;
+        return true;
+    }
+    unsigned nextRun() const {
+        struct stat st;
+        if(lstat(latest,&st)) return errno==ENOENT?1:0;
+        if(!S_ISREG(st.st_mode) || st.st_size>65536 || st.st_nlink!=1) return 0;
+        FILE *f=fopen(latest,"r");
+        if(!f) return 0;
+        char buf[64]={};
+        unsigned n=0;
+        bool ok=fgets(buf,sizeof buf,f) && !strcmp(buf,"suprapro-health\t1\n") &&
+                fgets(buf,sizeof buf,f) && sscanf(buf,"metric\tcheck.run\t%9u",&n)==1;
+        fclose(f);
+        return ok && n && n<999999999?n+1:0;
+    }
     template<class Reader>
-    bool save(const Health &snapshot,const Tyres &t,const Reader &reader,uint64_t now,bool ended) {
+    bool save(const Health &snapshot,const Tyres &t,const Reader &reader,uint64_t now,bool ended,const ParkedCheck *check=nullptr,unsigned build=0) {
         if(!latest[0]) return false;
         due=now+30000;
         if(unlink(temp) && errno!=ENOENT) return false;
@@ -333,10 +367,11 @@ struct ReportFile {
         if(fd<0) return false;
         FILE *f=fdopen(fd,"w");
         if(!f) { close(fd); unlink(temp); return false; }
-        snapshot.write(f,now,ended,t);
+        snapshot.write(f,now,ended,t,check,build);
         reader.writeHealth(f);
         fprintf(f,"end\n");
         bool ok=fflush(f)==0 && !ferror(f);
+        if(ok && check && fsync(fd)) ok=false;
         if(fclose(f)) ok=false;
         if(ok && !rotated) {
             if(rename(latest,previous) && errno!=ENOENT) ok=false;

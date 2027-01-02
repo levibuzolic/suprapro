@@ -22,6 +22,7 @@
 #endif
 
 #include "actions.h"
+#include "check_overlay.h"
 #include <signal.h>
 #include "driving.h"
 #include "recording.h"
@@ -230,6 +231,27 @@ class Live {
     Feeds feeds;
     LiveTrace trace;
     Health audit;
+    ParkedCheck check;
+    bool checkStationary(uint64_t now) {
+        if(travel.stationary(data,now)) check.speed=ParkedCheck::Confirmed;
+        else if(travel.cdsMoving) check.speed=ParkedCheck::CdsMovement;
+        else if(!(data.current.valid&BIT(SPEED))) check.speed=ParkedCheck::Missing;
+        else if(!TravelTest::freshZero(data,now) && data.current.value[SPEED]==0) check.speed=ParkedCheck::Expired;
+        else if(data.current.value[SPEED]!=0) check.speed=ParkedCheck::NonZero;
+        else check.speed=ParkedCheck::NeedTwo;
+        return check.speed==ParkedCheck::Confirmed;
+    }
+    void signalCheck() {
+#ifdef SUPRAPRO_MOST
+        if(check.dirty) pthread_cond_signal(&checkSignal);
+#endif
+    }
+    void finishCheck(ParkedCheck::Result result,uint64_t now) {
+        if(!check.active()) return;
+        check.end(result,nav);
+        audit.switchTo(now,nav.page);
+        signalCheck();
+    }
     Recorder rec;
     Sources sources;
     MenuState ui;
@@ -244,7 +266,44 @@ class Live {
     bool interrupted() const { return resumed && __atomic_load_n(resumed,__ATOMIC_RELAXED); }
     const char *fileState="Off";
 #ifdef SUPRAPRO_MOST
-    ReportFile report;
+    ReportFile report,checkFile;
+    pthread_t checkThread{};
+    pthread_cond_t checkSignal=PTHREAD_COND_INITIALIZER;
+    bool checkRunning=false,checkQuit=false;
+    static void *checkWriter(void *context) {
+        static_cast<Live *>(context)->writeChecks();
+        return nullptr;
+    }
+    // Keep fsync off both the frame and diagnostic threads. A slow disk may
+    // coalesce partial snapshots, but the final result always gets a turn.
+    void writeChecks() {
+        const char *version=SUPRAPRO_BUILD;
+        const unsigned build=version[0]=='b'?unsigned(atoi(version+1)):0;
+        pthread_mutex_lock(&mutex);
+        for(;;) {
+            while(!check.dirty && !checkQuit) pthread_cond_wait(&checkSignal,&mutex);
+            if(!check.dirty) break;
+            check.dirty=false;
+            ParkedCheck state=check;
+            Health copy=audit;
+            copy.background=aux.stats;
+            const auto transport=network;
+            const uint64_t now=nbt::app::monotonic_ms();
+            const bool ended=checkQuit;
+            pthread_mutex_unlock(&mutex);
+            if(!state.run) state.run=checkFile.nextRun();
+            bool ok=state.run && checkFile.save(copy,transport.tyres,transport,now,ended,&state,build);
+            pthread_mutex_lock(&mutex);
+            check.run=state.run;
+            if(state.result!=ParkedCheck::Running) check.saved=ok?1:-1;
+        }
+        pthread_mutex_unlock(&mutex);
+    }
+    bool startWriter() {
+        if(!checkRunning && checkFile.initCheck(getenv("NBT_DATA_DIR")))
+            checkRunning=pthread_create(&checkThread,nullptr,checkWriter,this)==0;
+        return checkRunning;
+    }
     void useManager() {
         session.singles=!options.gatewayTrial;
         travel.stop();
@@ -397,6 +456,7 @@ class Live {
                     continue;
                 }
                 if(!testing) {
+                    check.exchange(sent,route,reading);
                     sources.result(route,received,reading.valid);
                     if(reading.status==Diag::kNoRoute || reading.status==Diag::kNoChannel)
                         sources.lost=true;
@@ -507,6 +567,13 @@ public:
             pthread_join(thread,nullptr);
         }
 #ifdef SUPRAPRO_MOST
+        pthread_mutex_lock(&mutex);
+        finishCheck(ParkedCheck::Interrupted,nbt::app::monotonic_ms());
+        checkQuit=true;
+        pthread_cond_signal(&checkSignal);
+        pthread_mutex_unlock(&mutex);
+        if(checkRunning) pthread_join(checkThread,nullptr);
+        pthread_cond_destroy(&checkSignal);
         // No writer on a Manager health check or cancelled pre-launch.
         checkpoint(true);
 #endif
@@ -549,6 +616,8 @@ public:
         if(reset) {
             pthread_mutex_lock(&mutex);
             if(resumed) __atomic_exchange_n(resumed,0,__ATOMIC_RELAXED);
+            ++check.resumes;
+            finishCheck(ParkedCheck::Interrupted,now);
             rec.interrupt(now);
             ++generation;
             sources=Sources{};
@@ -579,6 +648,11 @@ public:
         return reset;
     }
     bool back() {
+        pthread_mutex_lock(&mutex);
+        const bool shown=check.shown,cancel=check.active();
+        if(cancel) finishCheck(ParkedCheck::Cancelled,nbt::app::monotonic_ms());
+        pthread_mutex_unlock(&mutex);
+        if(shown) return cancel;
         if(!nav.menu && !ui.confirm && !ui.pit && !ui.notice) return false;
         if(ui.notice) ui.notice=nullptr;
         else if(nav.menu || ui.confirm) nav.menu=ui.confirm=false;
@@ -587,12 +661,15 @@ public:
     }
     void layout(int direction) {
         pthread_mutex_lock(&mutex);
-        if(!ui.confirm && !ui.notice) nav.layout(direction);
+        if(direction && (!check.shown || check.active())) ++check.tilts;
+        if(!check.shown && !ui.confirm && !ui.notice) nav.layout(direction);
         pthread_mutex_unlock(&mutex);
     }
     void turn(int steps) {
         if(!steps) return;
         pthread_mutex_lock(&mutex);
+        if(!check.shown || check.active()) ++check.turns;
+        if(check.shown) { pthread_mutex_unlock(&mutex); return; }
         ui.notice=nullptr;
         if(ui.confirm) nav.cursor=(nav.cursor+steps%2+2)%2;
         else {
@@ -612,6 +689,13 @@ public:
 #endif
         pthread_mutex_lock(&mutex);
         const uint64_t now=nbt::app::monotonic_ms();
+        ++check.pushes;
+        if(check.shown) {
+            if(check.active()) finishCheck(ParkedCheck::Cancelled,now);
+            else if(check.saved) check.shown=false;
+            pthread_mutex_unlock(&mutex);
+            return;
+        }
         travel.observeSpeed(feeds,now);
         ui.notice=nullptr;
         if(!nav.menu && !ui.confirm) {
@@ -629,6 +713,22 @@ public:
         case Action::Drive:nav.select(nav.dashboard>=DailyPage?nav.dashboard:DailyPage);break;
         case Action::Diagnose:nav.select(FeedsPage);break;
         case Action::Review:nav.select(OverviewPage);break;
+        case Action::Check:
+#ifdef SUPRAPRO_MOST
+            if(!options.reports) notify("Enable Local reports before checking",now);
+            else if(stint.active || ui.pit || travel.active || rec.state()==Recorder::Active ||
+                    rec.state()==Recorder::Starting || rec.state()==Recorder::Saving)
+                notify("Finish recording, stint or pit first",now);
+            else if(!startWriter()) notify("Check unavailable. Check local storage",now);
+            else {
+                check.begin(now,nav);
+                if(!checkStationary(now)) check.end(ParkedCheck::NoStationary,nav);
+                signalCheck();
+            }
+#else
+            notify("Check requires the Live build",now);
+#endif
+            break;
         case Action::Parked:
             if(travel.stationary(data,now)) nav.select(ManualPage);
             else notify("Park first and wait for fresh zero speed",now);
@@ -727,10 +827,18 @@ public:
             snprintf(text,sizeof text,"%s  %u",rec.label(),rec.slot());
         else if(rec.state()==Recorder::Off) snprintf(text,sizeof text,"PRESS FOR ACTIONS");
         else snprintf(text,sizeof text,"%s",rec.label());
+        if(check.shown) snprintf(text,sizeof text,"PARKED CHECK");
         strip.recording=text;
         strip.active=ui.recording;
         audit.observe(feeds,dashboard.s,view.fresh);
         audit.selected(feeds,dashboard.s,view.info,fromCds);
+        if(check.active()) {
+            const uint64_t now=nbt::app::monotonic_ms();
+            check.frame(now,nav,checkStationary(now),view.fresh,dashboard.s,tyres);
+            audit.switchTo(now,nav.page);
+            signalCheck();
+        }
+        const ParkedCheck status=check;
         if(nav.page==HealthPage) {
             healthView=audit.summary(view.s.time,fileState);
             healthView.dashboard=liveNames[nav.dashboard];
@@ -740,7 +848,9 @@ public:
         pthread_mutex_unlock(&mutex);
         return drawLive(pixels,(nav.page<FeedsPage || nav.page==TyresPage || nav.page>=DailyPage)?dashboard:view,
                         nav.page,options.units,stats,feeds,trace,test,tyres,options.overviewTyres,drive,options.advanced,healthView,strip,stint,ui.pit,nav.tiles())
-               && drawActions(pixels,nav,ui);
+               && (status.shown?drawCheck(pixels,status.index,status.remaining(),status.result,
+                                            status.run,status.saved,status.tilts!=status.initialTilts,
+                                            status.turns!=status.initialTurns):drawActions(pixels,nav,ui));
     }
 };
 }

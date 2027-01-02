@@ -27,7 +27,7 @@ inline PageSet pagesFor(LivePage page) {
 }
 
 enum { LiveTabLeft=214, LiveTabsEnd=952 };
-enum class Action { Return, Layout, Record, Stop, Mark, Drive, Diagnose, Review, Parked, Stint, Pit, Reset, Travel };
+enum class Action { Return, Check, Layout, Record, Stop, Mark, Drive, Diagnose, Review, Parked, Stint, Pit, Reset, Travel };
 struct Navigation {
     bool advanced,menu=false;
     LivePage page,dashboard;
@@ -66,6 +66,7 @@ struct Navigation {
         actions[count++]=Action::Review;
         if(drivingPage()) actions[count++]=Action::Layout;
         if(advanced) actions[count++]=Action::Parked;
+        if(!recording && drivingPage()) actions[count++]=Action::Check;
     }
     void turn(int steps) {
         if(menu) { cursor=(cursor+steps%count+count)%count; return; }

@@ -17,6 +17,8 @@ A native 1280 × 480 dashboard for the Toyota GR Supra. SupraPro runs inside **N
 
 [![Sport with simulated boost, shift lights, driver inputs and G-force](docs/gallery/manager/live-sport.png)](docs/gallery/manager/live-sport.png)
 
+Build 26 adds an optional [one-minute parked check](docs/parked-test.md). [Retrieve the report](docs/PULL-CHECK.md) to review feed timing and coverage without copying screen values.
+
 ## Run on a Mac
 
 Install Xcode Command Line Tools and Python 3, then run

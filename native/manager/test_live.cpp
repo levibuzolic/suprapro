@@ -69,7 +69,7 @@ static void capture(const char *path,const View &v,LivePage page=OverviewPage,
     if(!strcmp(path,"live-actions.bgra")) {
         Navigation nav(DailyPage);
         nav.open(false);
-        nav.turn(-1);
+        nav.turn(-2);
         assert(nav.actions[nav.cursor]==Action::Layout);
         assert(drawActions(pixels,nav,MenuState{}));
     }

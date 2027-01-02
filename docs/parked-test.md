@@ -2,6 +2,20 @@
 
 Use a supported, authorised installation with stable battery support, the parking brake applied and other diagnostic dashboards closed. Begin with the engine off. Stop on any power warning, unexpected requests, control conflict or lost OEM display. No driving, gear changes or induced vehicle faults are needed. Keep files and photos private.
 
+## One minute in the car
+
+1. Use **Local** health reports and the usual **Manager** connection. Leave recording and stints off. Open Daily, Sport or Track. Give the engine feed a few seconds to settle.
+2. Press the controller, turn left one click from Return, select **Parked check / 60 sec** and stay parked. The timer visits six pages automatically. Optionally tilt vertically once and turn once. Back or another press cancels.
+3. Wait for **Report saved**. Remember just the run number. Back exits the app. [Retrieve the check](PULL-CHECK.md) before starting another one. A stopped or interrupted report is useful too. If saving failed, the file may be older or partial.
+
+![Simulated check in progress](gallery/manager/live-check.png)
+
+No need to transcribe readings. A missing or stale road speed, fewer than two recent zero replies or an indication of movement prevents the check from starting or continuing. The report records the last stationary decision. Never move the car to test the guard.
+
+## Optional follow-up only
+
+Use the sections below for specific gaps. A dashboard report cannot establish physical accuracy, display legibility, OEM control handoff, actual coexistence or removable storage behaviour. A completed timer does not certify individual sensors.
+
 Start with **Daily**, **Manager**, **Auto**, **Standard** diagnostics and **Local** health reports. Note the firmware, Manager version, build number and saved choices. Follow the highlighted page if Manager consumes the first turn. [Controls and settings](INSTALL.md#build-26-controls) · [Expected frames](gallery/manager/README.md#live-overview-fixtures)
 
 ## Startup and handoff

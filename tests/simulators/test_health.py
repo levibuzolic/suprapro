@@ -30,7 +30,89 @@ def fixture(*rows):
                        "metric\tended\t1", *rows, "end")) + "\n").encode()
 
 
+def parked(**overrides):
+    values = dict(version=1, run=2, result=1, build=26, start_ms=2500, duration_ms=60120,
+                  tilts=0, turns=2, pushes=3, resumes=0)
+    values["first.rpm"] = 127
+    for phase, seconds in zip("daily sport track cooling fuel tyres".split(), (12, 6, 6, 15, 15, 6)):
+        fields = dict(ms=1000 * seconds + 20, frames=120, engine_frames=115, complete_frames=100,
+                      tyre_frames=105, fresh_tyre_frames=80, max_frame_ms=75, gateway=29,
+                      most=1, busy=0, valid=27, attempts=30)
+        values.update({phase + "." + key: value for key, value in fields.items()})
+    values.update(overrides)
+    return [f"metric\tcheck.{key}\t{value}" for key, value in values.items() if value is not None]
+
+
+def launch(*rows):
+    return fixture(*rows).replace(b"elapsed_ms\t2000", b"elapsed_ms\t66000")
+
+
 class HealthTest(unittest.TestCase):
+    def test_parked_check_scopes(self):
+        raw = launch(BASE, sensor("oil"), *parked(test_turns=1, test_tilts=0)).replace(b"ended\t1", b"ended\t0")
+        report = health.analyse(raw)
+        check = report["check"]
+        self.assertEqual(check["status"], "complete")
+        self.assertEqual(check["test_turns"], 1)
+        self.assertEqual(check["launch"]["turns"], 2)
+        self.assertEqual(check["duration_ms"], 60120)
+        self.assertEqual(check["launch"]["first_receipt_ms"], {"rpm": 127, "oil": None})
+        self.assertEqual(check["phases"]["fuel"]["attempts"], 30)
+        self.assertEqual(check["phases"]["daily"]["planned_ms"], 12000)
+        self.assertEqual(report["sensors"]["rpm"]["attempts"], 5)
+        text = "\n".join(health.render(report))
+        for phrase in ("Snapshot", "6 of 6", "Check 2 complete", "held values", "rpm 127",
+                       "oil –", "Launch-wide", "Test tilts", "recovery remains unverified"):
+            self.assertIn(phrase, text)
+        self.assertNotIn("check", health.analyse(fixture(BASE)))
+        with tempfile.TemporaryDirectory() as directory:
+            file = Path(directory) / "report.tsv"
+            file.write_bytes(raw)
+            result = subprocess.run([sys.executable, "-B", str(SCRIPT), str(file), "--json"],
+                                    capture_output=True, check=True)
+            self.assertEqual(json.loads(result.stdout)["check"], check)
+
+    def test_parked_check_gaps(self):
+        missing = {"tyres." + k: 0 for k in ("fresh_tyre_frames", "tyre_frames")}
+        missing.update({"fuel." + k: 0 for k in ("gateway", "most", "attempts", "valid")})
+        missing.update({"sport.valid": 0, "sport.busy": 2, "sport.max_frame_ms": 250,
+                        "sport.engine_frames": 0, "sport.complete_frames": 0, "tyres.complete_frames": 0})
+        report = health.analyse(launch(BASE, *parked(**missing)))
+        hints = " ".join(report["check"]["next_steps"])
+        for phrase in ("No fresh engine", "No valid diagnostic replies", "Sport", "contention",
+                       "50 ms", "individual corners", "No diagnostic exchanges"):
+            self.assertIn(phrase, hints)
+        self.assertIn("4 phases", report["check"]["summary"])
+        for result, word in ((0, "running"), (2, "cancelled"), (3, "interrupted"), (4, "uncertain speed")):
+            counters = {line.split("\t")[1][6:]: 0 for line in parked()
+                        if line.startswith("metric\tcheck.tyres.")}
+            check = health.analyse(launch(BASE, *parked(result=result, build=0, **counters)))["check"]
+            self.assertIn(word, check["summary"])
+            self.assertIn("5 of 6", check["summary"])
+            self.assertNotIn("individual corners", " ".join(check["next_steps"]))
+
+    def test_parked_missing_frames(self):
+        report = health.analyse(launch(BASE, *parked(**{"fuel.missing.rail_target": 9})))
+        self.assertEqual(report["check"]["phases"]["fuel"]["missing_frames"], {"rail_target": 9})
+        self.assertIn("rail_target 9", "\n".join(health.render(report)))
+        with self.assertRaises(health.InvalidReport):
+            health.analyse(launch(BASE, *parked(**{"fuel.missing.rail_target": 21})))
+
+    def test_parked_speed_reason(self):
+        for code, text in [(2, "movement"), (3, "no valid"), (5, "expired"), (6, "distinct")]:
+            check = health.analyse(launch(BASE, *parked(result=4, speed_evidence=code)))["check"]
+            self.assertIn(text, check["speed_evidence"])
+        with self.assertRaises(health.InvalidReport):
+            health.analyse(launch(BASE, *parked(speed_evidence=7)))
+
+    def test_parked_check_validation(self):
+        for change in (dict(test_tilts=1), dict(run=0), dict(version=2), dict(result=5), dict(duration_ms=66000),
+                       {"first.rpm": 99}, {"first.rpm": 66001}, {"daily.ms": None},
+                       {"track.valid": 31}, {"fuel.engine_frames": 121},
+                       {"track.complete_frames": 121}, {"tyres.fresh_tyre_frames": 106}):
+            with self.subTest(change=change), self.assertRaises(health.InvalidReport):
+                health.analyse(launch(BASE, *parked(**change)))
+
     def test_engine_transport(self):
         metrics = {"ended": 1, "diag.fallback_enabled": 1, "diag.available": 1}
         self.assertIn("did not activate", " ".join(health.hints(metrics, {})))
@@ -127,7 +209,7 @@ class HealthTest(unittest.TestCase):
             for name in health.REFRESH:
                 for key, value in zip(health.COUNTERS, (2, 1, 30, 30)):
                     lines.append(f"metric\trefresh.{page}.{name}.{key}\t{value}")
-        raw = fixture(*lines)
+        raw = launch(*lines, *parked())
         self.assertLess(len(raw), health.MAX_BYTES)
         report = health.analyse(raw)
         self.assertEqual(list(report["pages"]), pages)
