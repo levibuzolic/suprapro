@@ -1,6 +1,7 @@
 #pragma once
 #include <cstdio>
 #include "canvas.h"
+#include "live_lab.h"
 #include "feeds.h"
 #include "telemetry.h"
 #include "tyres.h"
@@ -144,6 +145,10 @@ struct Gauges {
     const snapshot &s;
     const Settings &opts;
     char buf[32];
+    const PanelHistory *history;
+    void bars(unsigned ch,int x,int bottom,int width,int height) {
+        if(history) history->paint(out,ch,x,bottom,width,height);
+    }
 
     bool present(unsigned ch) const { return s.valid&BIT(ch); }
     const char *number(unsigned ch,double value,int decimals=0) {
@@ -156,6 +161,7 @@ struct Gauges {
     bool rpmOverflow() const { return present(RPM) && s.value[RPM]>7000; }
     void tile(int x,int y,const char *title,unsigned ch) {
         out.box(x,y,362,188,surface,PanelRadius);
+        bars(ch,x+12,y+176,338,120);
         out.text(title,x+24,y+33,20,muted);
         out.text(opts.degreeUnit(),x+338,y+33,20,muted,Right);
         const int size=ch==OIL || ch==COOLANT?114:95;
@@ -169,6 +175,7 @@ struct Gauges {
     }
     void mainValue(int x,const char *name,unsigned ch,const TrackStint::Peak *peak) {
         out.box(x,70,404,234,surface,PanelRadius);
+        bars(ch,x+12,256,380,128);
         out.text(name,x+24,105,21,muted);
         const bool oilPressure=ch==PRESSURE;
         out.text(oilPressure?unit(opts.oil):opts.degreeUnit(),x+380,105,21,muted,Right);
@@ -184,8 +191,11 @@ struct Gauges {
 };
 } // namespace driving
 
-inline void drawDaily(Canvas &out,const View &view,const Settings &opts,const Tyres &tyres) {
-    driving::Gauges g={out,view.s,opts,{}};
+#include "track_layout.h"
+#include "road_layout.h"
+
+inline void drawDailyTiles(Canvas &out,const View &view,const Settings &opts,const Tyres &tyres,const PanelHistory *history=nullptr) {
+    driving::Gauges g={out,view.s,opts,{},history};
     g.tile(22,18,"ENGINE OIL",OIL);
     g.tile(22,220,"COOLANT",COOLANT);
     driving::Wheels{view.s,opts,tyres}.panel(out);
@@ -193,40 +203,43 @@ inline void drawDaily(Canvas &out,const View &view,const Settings &opts,const Ty
     g.tile(896,220,"OUTSIDE",OUTSIDE);
 }
 
-inline void drawSport(Canvas &out,const View &view,const Settings &opts,const Feeds &feeds) {
+inline void drawSportTiles(Canvas &out,const View &view,const Settings &opts,const Feeds &feeds,const PanelHistory *history=nullptr) {
     const snapshot &s=view.s;
-    Frame<Canvas> f={out,s,opts,feeds.trail,!(s.valid&BIT(BOOST)),false,view.peak,{}};
-    f.dial(214);
-    out.tick(213,214,opts.scale.range(opts.boost).angle(0),154,174,3,ink);
-    if(const char *overflow=driving::boostOverflow(s,opts))
-        out.text(overflow,24,29,17,muted);
-    driving::Gauges g={out,s,opts,{}};
-    f.panel(422,18,436,230);
-    out.text("RPM",446,52,20,muted);
-    out.text(g.rpmOverflow()?"0 – 7000+":"0 – 7000",834,52,18,muted,Right);
-    out.text(g.number(RPM,s.value[RPM]),834,132,114,g.present(RPM)?ink:dim,Right,true);
-    g.rpm(446,204,388,28);
-    f.panel(422,262,436,146);
-    out.text("ACCEL",446,307,18,muted);
-    const int fill=g.present(PEDAL)?int(2*s.value[PEDAL]+.5):0;
-    out.bar(530,302,200,10,3,fill,track,blue);
+    Frame<Canvas> f={out,s,opts,feeds.trail,false,false,view.peak,{}};
+    sportHeader(f);
+    driving::Gauges g={out,s,opts,{},history};
+    f.panel(426,48,410,174);
+    g.bars(PRESSURE,438,210,386,105);
+    out.text("OIL PRESSURE",450,80,20,muted);
+    out.text(unit(opts.oil),812,80,20,muted,Right);
+    out.text(g.number(PRESSURE,pressure(s.value[PRESSURE],opts.oil),precision(opts.oil)),
+             812,162,95,g.colour(PRESSURE),Right,true);
+    f.panel(426,236,410,174);
+    out.text("ACCEL",450,284,18,muted);
+    const int fill=g.present(PEDAL)?int(1.84*s.value[PEDAL]+.5):0;
+    out.bar(534,279,184,10,3,fill,track,blue);
     char buf[16];
     snprintf(buf,sizeof buf,"%.0f%%",s.value[PEDAL]);
-    out.text(g.present(PEDAL)?buf:"–",834,307,30,g.present(PEDAL)?ink:dim,Right,true);
-    out.box(446,336,388,1,divider);
-    out.text("BRAKE SWITCH",446,376,18,muted);
+    out.text(g.present(PEDAL)?buf:"–",812,284,30,g.colour(PEDAL),Right,true);
+    out.box(450,323,362,1,divider);
+    out.text("BRAKE SWITCH",450,362,18,muted);
     const int brake=feeds.brake(s.time);
-    out.text(brake<0?"–":brake?"ON":"OFF",834,376,28,brake<0?dim:brake?amber:ink,Right);
-    f.panel(872,18,386,390);
-    out.text("SPEED",896,53,20,muted);
-    out.text(g.number(SPEED,opts.velocity(s.value[SPEED])),1065,220,134,g.present(SPEED)?ink:dim,Centre,true);
-    out.text(opts.speedUnit(),1065,329,26,muted,Centre);
+    out.text(brake<0?"–":brake?"ON":"OFF",812,362,28,brake<0?dim:brake?amber:ink,Right);
+    f.panel(850,48,408,174);
+    g.bars(INTAKE,862,210,384,105);
+    out.text("INTAKE AIR",874,80,20,muted);
+    out.text(opts.degreeUnit(),1234,80,20,muted,Right);
+    out.text(g.number(INTAKE,opts.degrees(s.value[INTAKE])),1234,162,95,g.colour(INTAKE),Right,true);
+    f.panel(850,236,408,174);
+    g.bars(AFR,862,398,384,105);
+    out.text("AIR–FUEL RATIO",874,268,20,muted);
+    out.text(g.number(AFR,s.value[AFR],1),1234,350,95,g.colour(AFR),Right,true);
 }
 
-inline void drawTrack(Canvas &out,const View &view,const Settings &opts,const Tyres &tyres,
-                      const TrackStint &stint,bool pit) {
+inline void drawTrackTiles(Canvas &out,const View &view,const Settings &opts,const Tyres &tyres,
+                      const TrackStint &stint,bool pit,const PanelHistory *history=nullptr) {
     const snapshot &s=view.s;
-    driving::Gauges g={out,s,opts,{}};
+    driving::Gauges g={out,s,opts,{},history};
     if(pit) {
         out.text("PIT REVIEW",24,36,25,blue);
         out.text(stint.interrupted?"GAPS IN STINT DATA":"STATIONARY",1256,36,18,stint.interrupted?amber:muted,Right);

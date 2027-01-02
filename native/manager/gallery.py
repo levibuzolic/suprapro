@@ -30,6 +30,7 @@ if (out / icon).stat().st_size > 128 * 1024:
     sys.exit("Launcher artwork exceeds Manager's 128 KiB limit")
 if live:
     pages = ["live-pit","live-actions","live-daily", "live-sport", "live-track", "live", "live-waiting", "live-reconnecting", "live-partial", "live-signals", "live-busy", "live-afr", "live-sprint", "live-session", "live-health", "live-units", "live-bar", "live-kpa"]
+    pages += [f"live-{name}-tiles" for name in ("daily","sport","track","pit")]
     pages += ["live-" + n for n in ("grip", "apex", "orbit", "shift", "trace", "vector", "vector-held", "vector-high", "vacuum", "cooling", "cooling-error", "fuel", "drive", "feeds", "travel", "travel-error", "tyres", "tyres-gateway", "tyres-cds", "tyres-held", "overview-tyres", "manual")]
 else:
     pages = ["overview", "sprint", "grip", "apex", "orbit", "shift", "trace", "vector"]

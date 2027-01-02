@@ -44,17 +44,33 @@ static void capture(const char *path,const View &v,LivePage page=OverviewPage,
     StripView strip=fake.view(v.s.time,feeds,tyres);
     strip.version="b26";
     TrackStint stint;
-    const bool pit=!strcmp(path,"live-pit.bgra");
+    const bool pit=strstr(path,"live-pit")!=nullptr;
+    const bool tiles=strstr(path,"-tiles.bgra")!=nullptr;
     if(pit) {
         stint.start(0);
         stint.observe(v);
         stint.end(v.s.time);
     }
-    assert(drawLive(pixels,v,page,opts,stats,feeds,trace,test,tyres,overviewTyres,drive,false,h,strip,stint,pit));
+    LiveTrace sampleTrace=trace;
+    if(page>=DailyPage) {
+        for(int i=0;i<60;++i) {
+            snapshot sample=v.s;
+            sample.time=i*500;
+            double t=i/59.;
+            for(auto ch:{OIL,COOLANT,TRANS,INTAKE,OUTSIDE,PRESSURE,AFR}) {
+                double amplitude=ch==PRESSURE?17:ch==AFR?1.4:ch==OUTSIDE?.5:5;
+                sample.value[ch]+=amplitude*(.55*std::sin(9*t+ch)+.2*std::sin(17*t+ch)+.55*t-.4)
+                                  *std::min(1.,(1.-t)*8);
+            }
+            sampleTrace.panels.observe(sample);
+        }
+    }
+    assert(drawLive(pixels,v,page,opts,stats,feeds,sampleTrace,test,tyres,overviewTyres,drive,false,h,strip,stint,pit,tiles));
     if(!strcmp(path,"live-actions.bgra")) {
         Navigation nav(DailyPage);
         nav.open(false);
-        nav.turn(1);
+        nav.turn(-1);
+        assert(nav.actions[nav.cursor]==Action::Layout);
         assert(drawActions(pixels,nav,MenuState{}));
     }
     Canvas canvas(pixels);
@@ -385,6 +401,12 @@ int main() {
         n.turn(-1);
         assert(n.actions[n.cursor]==Action::Parked);
     }
+    // Layout state survives page changes. The longest possible menu fits.
+    Navigation trackMenu(TrackPage,true);
+    trackMenu.open(true);
+    assert(trackMenu.count==10 && trackMenu.actions[8]==Action::Layout);
+    trackMenu.turn(8);
+    assert(drawActions(pixels,trackMenu,MenuState{}));
     Sources link;
     Feeds stripFeeds;
     Tyres wheels;
@@ -644,12 +666,16 @@ int main() {
     trace.observe(driving.s,feeds.brake(8000));
     capture("live-tyres.bgra",driving,TyresPage,Settings(),Session(),feeds,trace,TravelTest(),tyres);
     capture("live-daily.bgra",driving,DailyPage,Settings(),Session(),feeds,trace,TravelTest(),tyres);
+    capture("live-daily-tiles.bgra",driving,DailyPage,Settings(),Session(),feeds,trace,TravelTest(),tyres);
     capture("live-sport.bgra",driving,SportPage,Settings(),Session(),feeds,trace,TravelTest(),tyres);
+    capture("live-sport-tiles.bgra",driving,SportPage,Settings(),Session(),feeds,trace,TravelTest(),tyres);
     capture("live-actions.bgra",driving,DailyPage,Settings(),Session(),feeds,trace,TravelTest(),tyres);
     View pit=driving;
     put(&pit.s,SPEED,0);
     capture("live-pit.bgra",pit,TrackPage,Settings(),Session(),feeds,trace,TravelTest(),tyres);
+    capture("live-pit-tiles.bgra",pit,TrackPage,Settings(),Session(),feeds,trace,TravelTest(),tyres);
     capture("live-track.bgra",driving,TrackPage,Settings(),Session(),feeds,trace,TravelTest(),tyres);
+    capture("live-track-tiles.bgra",driving,TrackPage,Settings(),Session(),feeds,trace,TravelTest(),tyres);
     capture("live-overview-tyres.bgra",driving,OverviewPage,Settings(),Session(),feeds,trace,TravelTest(),tyres,true);
     assert(drawLive(pixels,driving,TyresPage,prefs.units,Session(),feeds,trace,TravelTest(),tyres));
     put(&driving.s,RADIATOR,76);

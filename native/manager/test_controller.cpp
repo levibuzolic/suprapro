@@ -3,6 +3,7 @@
 #include "nbt/controller/input.hpp"
 #include "live_options.h"
 #include "controller_resume.h"
+#include "controller_layout.h"
 #include "nbt/most/controller_feed.hpp"
 #include <cassert>
 #include <cstdio>
@@ -13,19 +14,28 @@
 namespace {
 using namespace suprapro;
 constexpr int centre=0x8000;
-constexpr unsigned right=4,left=10; // E5.03 C46 uses a twelve-position clock.
+constexpr unsigned up=1,right=4,down=7,left=10; // E5.03 C46 uses a twelve-position clock.
 
 struct Dashboard {
     nbt::most::ControllerFeed feed;
     nbt::controller::Input input;
     Navigation nav{OverviewPage};
     int sockets[2];
-    unsigned events=0;
+    unsigned events=0,presses=0,layouts=0;
+    int direction=0;
 
-    static void dispatch(void *context,const nbt_controller_wire_state &,const nbt::controller::Event &e) {
+    void turn(int steps) { nav.turn(steps); }
+    void press() { ++presses; }
+    void layout(int steps) {
+        ++layouts;
+        direction=steps;
+        nav.layout(steps);
+    }
+
+    static void dispatch(void *context,const nbt_controller_wire_state &state,const nbt::controller::Event &e) {
         auto &dashboard=*static_cast<Dashboard *>(context);
         ++dashboard.events;
-        dashboard.nav.turn(e.rotation);
+        liveControllerInput(dashboard,state,e);
     }
 
     void poll() { input.poll(sockets[1],dispatch,this); }
@@ -59,6 +69,71 @@ struct Dashboard {
     }
 };
 
+void layouts() {
+    const LivePage pages[]={DailyPage,SportPage,TrackPage};
+    for(auto page:pages) {
+        Dashboard d(true);
+        d.nav.select(page);
+        assert(!d.nav.tiles());
+        d.knob(centre,up);
+        assert(d.layouts==1 && d.direction==-1 && d.nav.tiles());
+        d.knob(centre,up);
+        d.knob(centre);
+        assert(d.layouts==1 && d.nav.tiles());
+        d.knob(centre,down);
+        assert(d.layouts==2 && d.direction==1 && !d.nav.tiles());
+        d.knob(centre);
+        d.knob(centre,down);
+        assert(d.layouts==3 && d.direction==1 && d.nav.tiles());
+        assert(d.nav.page==page && !d.presses);
+    }
+
+    Dashboard d(true);
+    d.nav.select(DailyPage);
+    const unsigned diagonals[]={2,5,8,11};
+    for(auto angle:diagonals) {
+        d.knob(centre,angle);
+        d.knob(centre);
+    }
+    d.knob(centre,right);
+    d.knob(centre,2); // Up is the only new edge while Right stays held.
+    d.knob(centre,up);
+    d.knob(centre,down); // Direction changed without passing through neutral.
+    d.knob(centre);
+    d.knob(centre,down,true);
+    d.knob(centre);
+    d.knob(centre+1,up,true);
+    assert(!d.layouts && !d.presses && d.nav.page==SportPage);
+    d.knob(centre+1);
+    d.knob(centre+1,0,true);
+    d.knob(centre+1,up,true);
+    d.knob(centre+1);
+    assert(!d.layouts && d.presses==1 && !d.nav.tiles());
+
+    // A tilt already held on return cannot trigger a layout change.
+    assert(!drainingController(d.sockets[1],d.input));
+    d.knob(centre+1,up);
+    d.knob(centre+1);
+    assert(!d.layouts);
+    d.knob(centre+1,up);
+    assert(d.layouts==1 && d.nav.tiles());
+
+    d.knob(centre+1);
+    d.nav.open(false);
+    d.knob(centre+1,down);
+    assert(d.nav.menu && !d.nav.cursor && d.nav.tiles());
+    d.knob(centre+1);
+    d.nav.select(FeedsPage);
+    d.knob(centre+1,up);
+    assert(!d.nav.tiles() && d.nav.page==FeedsPage);
+    d.knob(centre+1);
+    d.nav.select(SportPage);
+    assert(d.nav.tiles()); // Per-page choice survived the visit.
+    const unsigned before=d.layouts;
+    d.knob(centre+2,down);
+    assert(d.nav.page==TrackPage && !d.nav.tiles() && d.layouts==before);
+}
+
 void launch(int direction) {
     const LivePage adjacent=direction>0?SprintPage:SessionPage;
     Dashboard cold;
@@ -87,6 +162,7 @@ void launch(int direction) {
 }
 
 int main() {
+    layouts();
     Dashboard resumed(true);
     for(int i=0;i<3;++i) assert(send(resumed.sockets[0],"x",1,0)==1);
     assert(drainingController(resumed.sockets[1],resumed.input,2));
@@ -104,5 +180,5 @@ int main() {
     mixed.knob(centre+2);
     mixed.knob(centre+2,right,true);
     assert(mixed.nav.page==GripPage); // pressing the knob does not also turn the page
-    puts("Manager 0.43: first turn needs a baseline. Tilt alone leaves pages unchanged.");
+    puts("Manager 0.43: first turn needs a baseline. Pure vertical tilts switch layouts once per press.");
 }

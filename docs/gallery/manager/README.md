@@ -22,12 +22,14 @@ Run `./tools/build-manager.sh --gallery` after a shared design change and review
 
 Build 26 opens on Daily by default. Turn to Sport and Track. [Actions](live-actions.png) opens Diagnostics, Review and the optional Parked tests group. See the [control guide](../../INSTALL.md#build-26-controls). These fixtures use the native telemetry renderer and **synthetic** DME replies from host tests. The host test adds the amber simulation label. The live executable contains no fixture data.
 
-| Driving page | Focus |
-| --- | --- |
-| [Daily](live-daily.png) | Four temperatures and tyres |
-| [Sport](live-sport.png) | Boost, RPM, speed, accelerator and brake switch |
-| [Track](live-track.png) | Oil temperature, oil pressure, coolant, intake and stint timer |
-| [Pit review](live-pit.png) | Stationary review from Track after 15 seconds of fresh zero speed |
+Tilt up or down or select **Change layout** in Actions. Each page remembers its choice for this launch. Pit follows Track. The newest half-second of the 30-second history appears at the right of each chart.
+
+| Page | Dials | Tiles |
+| --- | --- | --- |
+| Daily | [Oil temperature, fluid readings and tyres](live-daily.png) | [Four temperatures around a wheel diagram](live-daily-tiles.png) |
+| Sport | [Boost history, shift lights and G-force](live-sport.png) | [Same shift lights, boost dial and larger oil pressure, intake and AFR](live-sport-tiles.png) |
+| Track | [Oil pressure dial and stint peaks](live-track.png) | [Three large engine readings](live-track-tiles.png) |
+| Pit review | [Pressure dial and wheel readings](live-pit.png) | [Temperature peaks and wheel readings](live-pit-tiles.png) |
 
 ![Simulated Daily page](live-daily.png)
 ![Simulated Track page](live-track.png)

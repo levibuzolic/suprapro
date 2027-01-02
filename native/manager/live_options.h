@@ -27,7 +27,7 @@ inline PageSet pagesFor(LivePage page) {
 }
 
 enum { LiveTabLeft=214, LiveTabsEnd=952 };
-enum class Action { Return, Record, Stop, Mark, Drive, Diagnose, Review, Parked, Stint, Pit, Reset, Travel };
+enum class Action { Return, Layout, Record, Stop, Mark, Drive, Diagnose, Review, Parked, Stint, Pit, Reset, Travel };
 struct Navigation {
     bool advanced,menu=false;
     LivePage page,dashboard;
@@ -43,6 +43,12 @@ struct Navigation {
     }
     Action actions[10]={};
     int count=0;
+    bool tileView[3]={};
+    bool drivingPage() const { return page>=DailyPage && page<=TrackPage; }
+    bool tiles() const { return drivingPage() && tileView[page-DailyPage]; }
+    void layout(int direction) {
+        if(!menu && drivingPage() && direction) tileView[page-DailyPage]=!tiles();
+    }
     void open(bool recording) {
         menu=true;
         count=cursor=0;
@@ -58,6 +64,7 @@ struct Navigation {
         actions[count++]=Action::Drive;
         actions[count++]=Action::Diagnose;
         actions[count++]=Action::Review;
+        if(drivingPage()) actions[count++]=Action::Layout;
         if(advanced) actions[count++]=Action::Parked;
     }
     void turn(int steps) {

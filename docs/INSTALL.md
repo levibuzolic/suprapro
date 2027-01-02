@@ -52,7 +52,9 @@ Close other diagnostic dashboards first. **Turn** the dial within a group. **Pre
 | Review | Overview, Sprint, Grip, Apex, Orbit, Shift, Trace, Vector, Drive, Session |
 | Parked tests | Manual, Travel. Requires Extended diagnostics and fresh zero speed. |
 
-- **Daily** shows tyres and temperatures. **Sport** shows boost, RPM, driver inputs and speed. On **Track**, choose **Start stint** or **End stint** to time a session. **Open Pit** requires 15 seconds of continuous stationary evidence. A stint and a recording are independent.
+- **Tilt up or down** on a driving page to switch between Dials and Tiles. Both directions cycle the two choices. If tilt is unavailable, press and choose **Change layout**. Each driving page remembers its own layout until exit. Pit shares the Track choice.
+- **Daily** centres on engine oil temperature and tyres. **Sport** uses the thin shift-light strip and boost dial in both layouts. Dials adds G-force and a short boost trace. Tiles gives oil pressure, intake and air–fuel ratio more space. Speed remains in Review. On **Track**, choose **Start stint** or **End stint** to time a session. **Open Pit** requires 15 seconds of continuous stationary evidence. A stint and a recording are independent.
+- **Faded bars** show 30 seconds of dashboard readings in half-second steps. The newest is on the right. Gaps mean no usable value for that step. The height shows the trend within a signal. Use the number for the current value. Temperature and air–fuel charts scale locally. No bar colour denotes safety.
 - On **Session**, select **Reset session** to clear request statistics. On **Travel**, use **Start brake test** only while parked and using [direct MOST](SUPRAPRO.md#brake-travel-test).
 - With the app stopped, press **OPTION** on its Manager entry to choose units, boost range and **Opening page**. Build 26 offers Daily (default), Sport, Track, Overview, Sprint and Signals. An old Session, Cooling or Fuel opening preference falls back to Daily. Other supported choices persist. Relaunch after changing settings.
 - **SupraPro Demo** retains the eight simulated layouts. Press to pause or resume.

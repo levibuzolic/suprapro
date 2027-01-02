@@ -15,13 +15,14 @@ enum { InstrumentCount=sizeof instruments/sizeof instruments[0], RequestGap=50 }
 
 // Core channels to bring up first. Overview favours its main gauges.
 // Detail reads, CDS events and wheel reports keep their own schedules.
-inline uint64_t visibleInstruments(LivePage page,bool overviewTyres) {
+inline uint64_t visibleInstruments(LivePage page,bool overviewTyres,bool tiles=false) {
     const uint64_t sprint=BIT(BOOST)|BIT(RPM)|BIT(SPEED);
     const uint64_t inputs=sprint|BIT(PEDAL);
     const uint64_t temperatures=BIT(OIL)|BIT(COOLANT);
     switch(page) {
-    case DailyPage: return temperatures|BIT(INTAKE)|BIT(OUTSIDE);
-    case SportPage: return inputs;
+    case DailyPage: return temperatures|BIT(INTAKE)|BIT(OUTSIDE)|
+        (tiles?0:BIT(TRANS)|BIT(PRESSURE));
+    case SportPage: return BIT(BOOST)|BIT(RPM)|BIT(PEDAL)|BIT(AFR)|BIT(INTAKE)|(tiles?BIT(PRESSURE):0);
     case TrackPage: return temperatures|BIT(PRESSURE)|BIT(RPM)|BIT(INTAKE);
     case OverviewPage: return (inputs|BIT(PRESSURE)) & ~(overviewTyres?BIT(SPEED):0);
     case SprintPage: return sprint;
@@ -156,7 +157,7 @@ struct Schedule {
         // On thermal pages, intervening detail reads can let an early RPM
         // expire before the temperatures arrive. Sample longer-lived values
         // first. Keep the driving gauges in their usual order.
-        const bool thermal=!(visible&BIT(SPEED)) && (visible&(BIT(OIL)|BIT(INTAKE)));
+        const bool thermal=!(visible&(BIT(SPEED)|BIT(PEDAL))) && (visible&(BIT(OIL)|BIT(INTAKE)));
         unsigned preferred=InstrumentCount,attempted=0,speed=InstrumentCount;
         for(unsigned i=0;i<InstrumentCount;++i) {
             unsigned ch=instruments[i];

@@ -72,10 +72,16 @@ static void ranges() {
 
 static void layouts() {
     const uint64_t air=BIT(INTAKE)|BIT(OUTSIDE),fluids=BIT(OIL)|BIT(COOLANT);
-    assert(visibleInstruments(DailyPage,false)==(air|fluids));
-    assert(visibleInstruments(SportPage,false)==(BIT(BOOST)|BIT(RPM)|BIT(PEDAL)|BIT(SPEED)));
+    assert(visibleInstruments(DailyPage,false,true)==(air|fluids));
+    assert(visibleInstruments(DailyPage,false)==(air|fluids|BIT(TRANS)|BIT(PRESSURE)));
+    assert(visibleInstruments(SportPage,false)==(BIT(BOOST)|BIT(RPM)|BIT(PEDAL)|BIT(AFR)|BIT(INTAKE)));
+    assert(visibleInstruments(SportPage,false,true)==(visibleInstruments(SportPage,false)|BIT(PRESSURE)));
     assert(visibleInstruments(TrackPage,false)==(fluids|BIT(PRESSURE)|BIT(INTAKE)|BIT(RPM)));
 
+    // The dash already shows speed. Changing only that signal cannot
+    // change any of the driving layouts or its initial priority mask.
+    for(auto page:{DailyPage,SportPage,TrackPage})
+        for(bool tiles:{false,true}) assert(!(visibleInstruments(page,false,tiles)&BIT(SPEED)));
     Canvas out(pixels);
     Feeds feeds;
     Settings opts;
@@ -87,11 +93,15 @@ static void layouts() {
     assert(!strcmp(wheels.state(label),"WAITING"));
     auto paint=[&]() {
         out.box(0,0,Width,Height,bg);
-        drawDaily(out,v,opts,tyres);
+        drawDailyTiles(out,v,opts,tyres,nullptr);
+        drawSportTiles(out,v,opts,feeds);
+        drawTrackTiles(out,v,opts,tyres,stint,false,nullptr);
+        drawTrackTiles(out,v,opts,tyres,stint,true);
+        drawDaily(out,v,opts,tyres,nullptr);
         out.box(0,0,Width,426,bg);
-        drawSport(out,v,opts,feeds);
+        drawSport(out,v,opts,feeds,LiveTrace{});
         out.box(0,0,Width,426,bg);
-        drawTrack(out,v,opts,tyres,stint,false);
+        drawTrack(out,v,opts,tyres,stint,false,nullptr);
         memcpy(trackFrame,pixels,sizeof pixels);
         out.box(0,0,Width,426,bg);
         drawTrack(out,v,opts,tyres,stint,true);
@@ -115,7 +125,7 @@ static void layouts() {
     assert(!*wheels.state(label));
     stint.start(200);
     for(auto digits:{111,181,888}) {
-        for(auto ch:{RPM,SPEED,PRESSURE,OIL,COOLANT,INTAKE,OUTSIDE}) {
+        for(auto ch:{RPM,SPEED,PRESSURE,OIL,COOLANT,INTAKE,OUTSIDE,TRANS}) {
             put(&v.s,ch,ch==PRESSURE?digits:ch==RPM?digits*10:ch==SPEED?digits/10.:88);
             v.info.at[ch]=v.s.time;
         }
@@ -130,6 +140,35 @@ static void layouts() {
         }
         ++v.s.time;
     }
+    for(bool tiles:{false,true}) for(auto page:{DailyPage,SportPage,TrackPage}) {
+        auto draw=[&]() {
+            out.box(0,0,Width,Height,bg);
+            if(page==DailyPage) (tiles?drawDailyTiles:drawDaily)(out,v,opts,tyres,nullptr);
+            if(page==SportPage) {
+                if(tiles) drawSportTiles(out,v,opts,feeds);
+                else drawSport(out,v,opts,feeds,LiveTrace{});
+            }
+            if(page==TrackPage) (tiles?drawTrackTiles:drawTrack)(out,v,opts,tyres,stint,false,nullptr);
+        };
+        put(&v.s,SPEED,0);
+        draw();
+        memcpy(trackFrame,pixels,sizeof pixels);
+        put(&v.s,SPEED,124);
+        draw();
+        assert(!memcmp(trackFrame,pixels,sizeof pixels));
+    }
+    // Both Sport variants share the established thin shift-light strip.
+    for(int rpm:{0,3085,5750,6750,7300}) {
+        put(&v.s,RPM,rpm);
+        out.box(0,0,Width,Height,bg);
+        drawSport(out,v,opts,feeds,LiveTrace{});
+        memcpy(trackFrame,pixels,sizeof pixels);
+        out.box(0,0,Width,Height,bg);
+        drawSportTiles(out,v,opts,feeds);
+        assert(!memcmp(trackFrame,pixels,Width*44*sizeof *pixels));
+        for(int y=44;y<426;y++) for(int x=0;x<426;x++)
+            assert(pixels[y*Width+x]==trackFrame[y*Width+x]);
+    }
     v.s.time=3800;
     tyres.observe(v.s.time,Tyres::Status,status,sizeof status);
     tyres.observe(v.s.time,Tyres::Temperature,temp,sizeof temp);
@@ -143,7 +182,44 @@ static void layouts() {
     paint();
 }
 
+static void history() {
+    PanelHistory plot;
+    Canvas out(pixels);
+    snapshot s={};
+    auto observe=[&](uint64_t now,double c) {
+        s.time=now;
+        put(&s,OIL,c);
+        plot.observe(s);
+    };
+    auto paint=[&]() {
+        out.box(0,0,Width,Height,surface);
+        plot.paint(out,OIL,0,100,360,90);
+    };
+    auto bar=[&](int i) { return pixels[99*Width+i*6+2]!=surface; };
+    observe(0,90);
+    observe(490,93);
+    paint();
+    assert(!bar(59)); // No invented history from repeated frames.
+    observe(1000,96);
+    paint();
+    assert(bar(57) && !bar(58) && bar(59));
+    s.valid=0;
+    plot.observe(s);
+    paint();
+    assert(!bar(59));
+    observe(29500,95);
+    paint();
+    assert(bar(0) && bar(59));
+    observe(30000,97);
+    paint();
+    assert(!bar(0) && bar(58) && bar(59));
+    observe(200,80);
+    paint();
+    for(int i=0;i<60;i++) assert(!bar(i));
+}
+
 int main() {
+    history();
     stints();
     ranges();
     layouts();

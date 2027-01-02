@@ -2,16 +2,19 @@
 #include "canvas.h"
 #include "telemetry.h"
 #include "lab.h"
+#include "panel_history.h"
 
 namespace suprapro {
 // Eight seconds of dashboard observations, sampled in 50 ms slots. The
 // masks distinguish an unavailable input from a measured zero or open switch.
 struct LiveTrace {
+    PanelHistory panels;
     InputTrace history={};
     uint8_t mask[InputTrace::Steps+1]={};
     uint64_t last=0;
 
     void observe(const snapshot &s,int brakeContact=-1) {
+        panels.observe(s);
         constexpr int end=InputTrace::Steps;
         constexpr int interval=InputTrace::Interval;
         uint64_t slots=s.time<last?end+1:s.time/interval-last/interval;

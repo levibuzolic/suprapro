@@ -8,6 +8,7 @@
 #ifdef SUPRAPRO_LIVE
 #include "live.h"
 #include "controller_resume.h"
+#include "controller_layout.h"
 #else
 #include "demo.h"
 #endif
@@ -33,9 +34,8 @@ struct Controls {
         screen.start();
     }
     void advance(uint64_t) {}
-    void input(const controller::Event &event) {
-        if(event.rotation) screen.turn(event.rotation);
-        else if(event.pressed&NBT_CONTROLLER_PUSH) screen.press();
+    void input(const nbt_controller_wire_state &state,const controller::Event &event) {
+        liveControllerInput(screen,state,event);
     }
     bool redraw() const { return true; }
 #else
@@ -48,7 +48,7 @@ struct Controls {
         if(!screen.paused && now>=last) screen.elapsed+=now-last;
         last=now;
     }
-    void input(const controller::Event &event) {
+    void input(const nbt_controller_wire_state &,const controller::Event &event) {
         if(event.pressed&NBT_CONTROLLER_PUSH) screen.paused=!screen.paused;
         screen.turn(event.rotation);
         dirty=true;
@@ -61,7 +61,7 @@ struct Controls {
 #endif
 };
 
-void input(void *ctx,const nbt_controller_wire_state &,const controller::Event &event) {
+void input(void *ctx,const nbt_controller_wire_state &state,const controller::Event &event) {
     auto &controls=*static_cast<Controls *>(ctx);
     if(controls.quit) return;
 #ifdef SUPRAPRO_LIVE
@@ -74,7 +74,7 @@ void input(void *ctx,const nbt_controller_wire_state &,const controller::Event &
         controls.quit=true;
         return;
     }
-    controls.input(event);
+    controls.input(state,event);
 }
 
 int run(app::Lifecycle &life) {

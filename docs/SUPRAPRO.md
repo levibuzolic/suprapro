@@ -88,6 +88,8 @@ Since build 3, the reader accepts outer routing and padding variations while che
 
 ### Build 26 controls and recording
 
+- [x] **Layouts** default to Dials. Vertical tilt or Actions → Change layout cycles Dials and Tiles for each driving page. Choices last until app exit. Pit uses the Track choice. The driving pages leave speed to the instrument cluster. The speed poll retains its startup deadline for motion checks.
+- [x] **History** stores the latest valid or missing dashboard state per half-second for 30 seconds, shared across layouts, without adding requests. Resume resets it. Minimum plot spans are 12 °C for temperatures and 4 for AFR. Oil pressure starts at zero with a minimum display range of 90 PSI. The Daily oil dial spans 0–150 °C or 0–300 °F. The Track pressure dial spans 0–90 PSI, 0–6 bar or 0–600 kPa. The number remains visible beyond the sweep. These are display scales only.
 - [x] **Driving** groups Daily, Sport and Track. **Diagnostics** includes Sources, Signals, Cooling, Fuel, Tyres and Health. **Review** retains the earlier layouts and Session. **Extended** adds Parked tests. See [all controls](INSTALL.md#build-26-controls).
 - [x] Keep the existing app identity and bridge grants. The status strip shows ETH, MOST, CDS, replies per second and the packaged build sequence. An unsigned development build may show `dev`.
 - [x] On return to the foreground, invalidate live samples, clear motion history and stationary evidence, and end any active recording or stint. Rebaseline iDrive files and discard queued pre-return MOST measurements. Retain launch health counters.
@@ -193,7 +195,7 @@ Choose **Actions → Stop test** or leave Travel to stop. Expired speed, nonzero
 
 ### First dial turn
 
-Manager 0.43 can start without an absolute dial position. Its [decoder](https://github.com/NBTFoundry/manager/blob/v0.43.0/src/most/controller_feed.cpp#L95-L110) consumes the first position as a baseline. SupraPro cannot infer the missing direction. The tilt shortcut was removed because it did not fix the first rotary step. A reliable fix needs Manager to obtain the previous physical position before the first turn. Run `./tools/test-controller.sh` after packaging to reproduce both launch paths with the pinned Manager and SDK sources.
+Manager 0.43 can start without an absolute dial position. Its [decoder](https://github.com/NBTFoundry/manager/blob/v0.43.0/src/most/controller_feed.cpp#L95-L110) consumes the first position as a baseline. SupraPro cannot infer the missing direction. Vertical tilt changes layouts only on driving pages. It cannot recover a missing rotary step. A reliable fix needs Manager to obtain the previous physical position before the first turn. Run `./tools/test-controller.sh` after packaging to reproduce both launch paths with the pinned Manager and SDK sources.
 
 ### Reading the diagnostics
 

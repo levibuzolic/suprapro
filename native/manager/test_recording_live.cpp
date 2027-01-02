@@ -109,6 +109,10 @@ int main() {
         deadline=monotonic_ms()+450;
         while(monotonic_ms()<deadline) drawAndRespond(app,peer);
         assert(!access(partial.c_str(),F_OK));
+        app.layout(1);
+        assert(app.draw(pixels));
+        select(app,-1); // Change layout from Actions without stopping the recorder.
+        assert(app.draw(pixels));
         select(app,2); // Mark while recording.
         __atomic_store_n(&resume,1,__ATOMIC_RELAXED);
         app.foreground(monotonic_ms(),false);

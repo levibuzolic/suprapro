@@ -10,12 +10,12 @@ A native 1280 × 480 dashboard for the Toyota GR Supra. SupraPro runs inside **N
 
 | App | What you can try |
 | --- | --- |
-| **SupraPro** | Turn between **Daily**, **Sport** and **Track**. Press for Actions to open Diagnostics or Review, or to start recording. Extended diagnostics adds parked tests. |
+| **SupraPro** | Turn between **Daily**, **Sport** and **Track**. Tilt up or down for Dials or Tiles. Press for Actions to open Diagnostics or Review, or to start recording. Extended diagnostics adds parked tests. |
 | **SupraPro Demo** | Eight animated layouts with simulated data. Pause the drive to compare screens. No diagnostic access. |
 
 **Development status.** Check [GitHub Releases](https://github.com/levibuzolic/suprapro/releases) for signed downloads. If a package is unavailable, use the Mac preview or a self-built package. Build 26 keeps Manager engine reads as the default. [Sources](docs/telemetry-sources.md) compares engine and iDrive data. [Health reports](docs/HEALTH.md) contain counts and timing. [Optional recordings](docs/INSTALL.md#record-and-export) also contain values, including speed and driver inputs. All gallery images are simulations. The [parked checks](docs/parked-test.md) still need vehicle validation.
 
-[![Sport with simulated boost, RPM, accelerator, brake switch and speed](docs/gallery/manager/live-sport.png)](docs/gallery/manager/live-sport.png)
+[![Sport with simulated boost, shift lights, driver inputs and G-force](docs/gallery/manager/live-sport.png)](docs/gallery/manager/live-sport.png)
 
 ## Run on a Mac
 

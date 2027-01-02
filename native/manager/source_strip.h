@@ -66,7 +66,7 @@ struct Sources {
 };
 
 inline void liveFooter(Canvas &out,const View &v,LivePage page,const TravelTest &,bool,
-                       const StripView &strip=StripView()) {
+                       const StripView &strip=StripView(),bool tiles=false) {
     out.box(0,426,Width,54,surface);
     out.box(0,426,Width,1,divider);
     const PageSet set=pagesFor(page);
@@ -74,9 +74,20 @@ inline void liveFooter(Canvas &out,const View &v,LivePage page,const TravelTest 
     const int left=LiveTabLeft+w*set.index(page);
     out.box(left,427,w,53,selectedTab);
     out.box(left,426,w,3,red);
-    for(int i=0;i<set.count;i++)
+    for(int i=0;i<set.count;i++) {
+        if(page>=DailyPage && set.pages[i]==page) {
+            const int mid=left+w/2;
+            out.text(liveNames[page],mid-41,453,20,ink,Centre);
+            out.text(tiles?"Tiles":"Dials",mid+24,453,17,muted,Centre);
+            for(int dy:{-1,1}) {
+                out.line(mid+61,453+dy*4,mid+67,453+dy*10,2,ink,true);
+                out.line(mid+67,453+dy*10,mid+73,453+dy*4,2,ink,true);
+            }
+            continue;
+        }
         out.text(liveNames[set.pages[i]],LiveTabLeft+w*i+w/2,453,set.count>7?16:19,
                  set.pages[i]==page?ink:muted,Centre);
+    }
     out.text(v.status,18,442,16,v.fresh?muted:amber);
     out.text(strip.recording,18,465,16,strip.active?red:muted,Left,true);
     auto source=[&](int x,Activity state,const char *label) {

@@ -7,13 +7,13 @@ Start with **Daily**, **Manager**, **Auto**, **Standard** diagnostics and **Loca
 ## Startup and handoff
 
 1. Check the app identity, signer, build and unchanged grants. An update should retain supported settings and existing private data. Confirm the default page if an old opening preference was removed.
-2. Turn through **Daily → Sport → Track** and back. Press for Actions. Verify Return, Back, Diagnostics and Review. Back should dismiss an overlay before exiting a page. Check OEM input after exit.
+2. Turn through **Daily → Sport → Track** and back. Press for Actions. Verify Return, Back, Diagnostics and Review. Tilt vertically once per layout change. Test Change layout via Actions as well. Switch pages, then confirm the previous selection returns. Check both Sport strips, the 30-second bars and their reset on resume. Back should dismiss an overlay before exiting a page. Check OEM input after exit.
 3. Check the footer for ETH, MOST, CDS, valid replies per second and build number. Compare **Waiting for engine**, **DME connected** and **Reconnecting** with actual signal ages. iDrive and tyre events can arrive independently.
 4. On a normal foreground return, verify no hidden turn or push takes effect. Expect fresh evidence before readings, motion history or parked actions return. Verify that a previously active stint or recording does not restart. Test another dashboard only after fully exiting SupraPro.
 
 ## Feed comparison
 
-1. In a separate parked session, compare cold launch and warm return with the same page dwell. On **Sport**, note time to first usable boost, RPM, speed and accelerator. On **Track**, check oil pressure. Compare only like-for-like sessions.
+1. In a separate parked session, compare cold launch and warm return with the same page dwell. On **Sport**, note time to first usable boost, RPM, intake, AFR and accelerator. On **Track**, check oil pressure. Compare only like-for-like sessions.
 2. Open **Actions → Diagnostics → Sources**. Compare the selected source and age with DME and last CDS. A steady pedal may pause. Look for Held, Reset, Invalid, partial axes and unknown brake codes. Repeated file reads must not add events.
 3. In **Signals**, inspect individual engine failures and AFR. In **Health**, compare untested, unavailable and unsupported counts. A later parked run outdoors at steady idle can show which readings require a running engine.
 4. For background coverage, leave Daily open for 60 seconds after useful engine replies, then check Health before opening Cooling or Fuel. Compare the four named rates with **Review → Session**. Use **Reset session** and confirm Health remains intact. Exit and collect the [report](HEALTH.md) before another comparison.

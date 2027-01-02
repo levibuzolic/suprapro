@@ -131,17 +131,20 @@ inline bool drawLive(uint32_t *pixels,const View &view,LivePage page=OverviewPag
                      const TravelTest &test=TravelTest(),const Tyres &tyres=Tyres(),
                      bool overviewTyres=false,const Drive &drive=Drive(),bool advanced=false,
                      const HealthView &healthView=HealthView(),const StripView &strip=StripView(),
-                     const TrackStint &stint=TrackStint(),bool pit=false) {
+                     const TrackStint &stint=TrackStint(),bool pit=false,bool tiles=false) {
     Canvas out(pixels);
     const snapshot &s=view.s;
     const Trail &trail=feeds.trail;
     Frame<Canvas> frame={out,s,opts,trail,false,false,view.peak,{}};
     out.box(0,0,Width,Height,bg);
-    liveFooter(out,view,page,test,advanced || page>=ManualPage,strip);
+    liveFooter(out,view,page,test,advanced || page>=ManualPage,strip,tiles);
     if(page!=OverviewPage) {
-        if(page==DailyPage) drawDaily(out,view,opts,tyres);
-        if(page==SportPage) drawSport(out,view,opts,feeds);
-        if(page==TrackPage) drawTrack(out,view,opts,tyres,stint,pit);
+        if(page==DailyPage) (tiles?drawDailyTiles:drawDaily)(out,view,opts,tyres,&trace.panels);
+        if(page==SportPage) {
+            if(tiles) drawSportTiles(out,view,opts,feeds,&trace.panels);
+            else drawSport(out,view,opts,feeds,trace);
+        }
+        if(page==TrackPage) (tiles?drawTrackTiles:drawTrack)(out,view,opts,tyres,stint,pit,&trace.panels);
         if(page==SprintPage) drawSprint(out,view,opts,trail);
         if(page==GripPage) {
             frame.unavailable=!(s.valid&BIT(RPM));
@@ -308,7 +311,7 @@ class Live {
                     vehicleUnits=VehicleUnits{};
                 }
             }
-            visible=visibleInstruments(nav.page,options.overviewTyres);
+            visible=visibleInstruments(nav.page,options.overviewTyres,nav.tiles());
             waiting=managed && schedule.waiting(sent);
             fast=managed && !waiting && audit.manager.fast();
             testing=!stop && !managed && travel.ready(data,sent);
@@ -322,7 +325,7 @@ class Live {
 #ifndef SUPRAPRO_MOST
             pthread_mutex_lock(&mutex);
             epoch=generation;
-            visible=visibleInstruments(nav.page,options.overviewTyres);
+            visible=visibleInstruments(nav.page,options.overviewTyres,nav.tiles());
             pthread_mutex_unlock(&mutex);
 #endif
             const scalar *r=(testing || waiting)?nullptr:extra?extra:schedule.next(sent,fast,visible);
@@ -582,6 +585,11 @@ public:
         else ui.pit=false;
         return true;
     }
+    void layout(int direction) {
+        pthread_mutex_lock(&mutex);
+        if(!ui.confirm && !ui.notice) nav.layout(direction);
+        pthread_mutex_unlock(&mutex);
+    }
     void turn(int steps) {
         if(!steps) return;
         pthread_mutex_lock(&mutex);
@@ -617,6 +625,7 @@ public:
         nav.menu=ui.confirm=false;
         switch(choice) {
         case Action::Return:break;
+        case Action::Layout:nav.layout(1);break;
         case Action::Drive:nav.select(nav.dashboard>=DailyPage?nav.dashboard:DailyPage);break;
         case Action::Diagnose:nav.select(FeedsPage);break;
         case Action::Review:nav.select(OverviewPage);break;
@@ -730,7 +739,7 @@ public:
         }
         pthread_mutex_unlock(&mutex);
         return drawLive(pixels,(nav.page<FeedsPage || nav.page==TyresPage || nav.page>=DailyPage)?dashboard:view,
-                        nav.page,options.units,stats,feeds,trace,test,tyres,options.overviewTyres,drive,options.advanced,healthView,strip,stint,ui.pit)
+                        nav.page,options.units,stats,feeds,trace,test,tyres,options.overviewTyres,drive,options.advanced,healthView,strip,stint,ui.pit,nav.tiles())
                && drawActions(pixels,nav,ui);
     }
 };

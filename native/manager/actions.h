@@ -7,6 +7,7 @@ struct MenuState {
     const char *name(Action action) const {
         switch(action) {
         case Action::Return:return "Return";
+        case Action::Layout:return "Change layout";
         case Action::Record:return "Start recording";
         case Action::Stop:return "Stop recording";
         case Action::Mark:return "Mark event";
@@ -41,17 +42,20 @@ inline bool drawActions(uint32_t *pixels,const Navigation &nav,const MenuState &
             out.text(i?"Start recording":"Cancel",x+155,308,24,ink,Centre);
         }
     } else if(nav.menu) {
-        const int height=54+38*nav.count,top=(426-height)/2;
+        const int step=nav.count>9?36:38;
+        const int height=54+step*nav.count,top=(426-height)/2;
         out.box(381,top-2,518,height+4,divider,14);
         out.box(383,top,514,height,surface,12);
         out.text("ACTIONS",409,top+26,18,muted);
         out.text(liveNames[nav.page],869,top+26,18,muted,Right);
         for(int i=0;i<nav.count;i++) {
-            const int y=top+44+i*38;
+            const int y=top+44+i*step;
             if(nav.cursor==i) {
-                out.box(393,y,494,37,selectedTab,4);
-                out.box(393,y,5,37,red);
+                out.box(393,y,494,step-1,selectedTab,4);
+                out.box(393,y,5,step-1,red);
             }
+            if(nav.actions[i]==Action::Layout)
+                out.text(nav.tiles()?"Switch to Dials":"Switch to Tiles",863,y+19,17,muted,Right);
             out.text(ui.name(nav.actions[i]),414,y+19,22,nav.cursor==i?ink:muted);
         }
     }
